@@ -6,6 +6,7 @@ using EnsembleRoot.Common.Utils;
 using EnsembleRoot.GdCore.Assets;
 using EnsembleRoot.GdCore.Plots;
 using EnsembleRoot.Replication.Actions;
+using EnsembleRoot.Sessions.Actions;
 using EnsembleRoot.Tooling.Tools;
 using Godot;
 using Serilog;
@@ -681,7 +682,7 @@ public partial class MobileHud : Node, IAutoload
 
 	public override void _Notification(int what)
 	{
-		if (what is NotificationApplicationFocusOut or NotificationApplicationPaused)
+		if (what == NotificationApplicationFocusOut || what == NotificationApplicationPaused)
 			ResetControls();
 	}
 
