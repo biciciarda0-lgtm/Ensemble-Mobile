@@ -1,0 +1,81 @@
+name: Android ARM64 test
+on:
+  push:
+    branches: [android-arm64]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-arm64-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: Prepare Android debug export in temporary checkout
+        run: |
+          set -euo pipefail
+          echo "GODOT_VERSION=$(sh .github/scripts/godot-version.sh)" >> "$GITHUB_ENV"
+          test -s addons/terrain_3d/bin/libterrain.android.debug.arm64.so
+          mv addons/terrain_3d/plugin.cfg addons/terrain_3d/plugin.cfg.off
+          printf '\n[editor]\nimport/use_multiple_threads=false\n' >> project.godot
+          cat >> export_presets.cfg <<'CFG'
+
+          [preset.8]
+          name="Android ARM64"
+          platform="Android"
+          runnable=true
+          export_filter="all_resources"
+          exclude_filter="addons/rider-plugin/*,global.json"
+          export_path="bin/android/Ensemble-Mobile.apk"
+
+          [preset.8.options]
+          gradle_build/use_gradle_build=false
+          architectures/armeabi-v7a=false
+          architectures/arm64-v8a=true
+          architectures/x86=false
+          architectures/x86_64=false
+          package/unique_name="io.github.biciciarda.ensemblemobile"
+          package/name="Ensemble Mobile Test"
+          package/signed=true
+          permissions/internet=true
+          dotnet/include_debug_symbols=false
+          CFG
+          dotnet build EnsembleGame.csproj
+      - name: Install verified editor and templates
+        run: .github/scripts/setup-godot.sh templates
+      - name: Configure SDK and ephemeral test signing
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.config/godot ~/.android bin/android
+          keytool -genkeypair -keystore "$HOME/.android/ensemble-test.keystore" -storepass android -keypass android -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 365
+          cat > "$HOME/.config/godot/editor_settings-4.8.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/debug_keystore = "$HOME/.android/ensemble-test.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+          "$GODOT" --headless --import
+          "$GODOT" --headless --export-debug "Android ARM64" "$PWD/bin/android/Ensemble-Mobile.apk"
+          apk=bin/android/Ensemble-Mobile.apk
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$tools" verify "$apk"
+          unzip -Z1 "$apk" | awk -F/ '$1=="lib"{print $2}' | sort -u > /tmp/abis
+          test "$(cat /tmp/abis)" = arm64-v8a
+          du -h "$apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ensemble-Mobile-arm64-test
+          path: bin/android/Ensemble-Mobile.apk
+          if-no-files-found: error
+          retention-days: 5
