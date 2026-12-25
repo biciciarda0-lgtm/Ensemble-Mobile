@@ -36,10 +36,11 @@ jobs:
           script: |
             adb shell getprop ro.product.cpu.abilist
             adb shell getprop ro.product.cpu.abilist | grep arm64-v8a
+            adb shell settings put secure immersive_mode_confirmations confirmed
             adb logcat -c
             adb install --no-streaming Ensemble-Mobile.apk
             adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p io.github.biciciarda.ensemblemobile
-            sleep 25
+            sleep 110
             adb logcat -d -v brief > startup.txt
             adb exec-out screencap -p > screen.png
             adb shell pidof io.github.biciciarda.ensemblemobile
