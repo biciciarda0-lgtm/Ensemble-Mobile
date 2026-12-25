@@ -69,7 +69,12 @@ public abstract partial class DrivenHinge : AssetHandle, ISimulationTicked, IRep
 	protected override void OnInitialized()
 	{
 		if (!IsLive)
+		{
+			UpdateArrow(SpeedKey, Instance.Properties.GetValue(SpeedKey));
+			Instance.Properties.Changed += UpdateArrow;
+			TreeExiting += () => Instance.Properties.Changed -= UpdateArrow;
 			return;
+		}
 
 		_keys = new DrivingKeys(
 			GetKeyProperty(ForwardBinding), GetKeyProperty(ReverseBinding),
@@ -77,6 +82,15 @@ public abstract partial class DrivenHinge : AssetHandle, ISimulationTicked, IRep
 
 		Speed = GetNumberProperty(SpeedKey, -MaxSpeed, MaxSpeed) * float.Tau / TimeSpan.SecondsPerMinute;
 		Torque = GetNumberProperty(TorqueKey, 0, MaxTorque);
+	}
+
+	// Viewed from +Y (the shaft), positive rotation takes +X towards -Z.
+	private void UpdateArrow(string key, Variant value)
+	{
+		if (key != SpeedKey || Head.GetNodeOrNull<Node3D>("Direction") is not { } arrow)
+			return;
+		arrow.Visible = value.AsDouble() != 0;
+		arrow.Scale = new Vector3(1, 1, value.AsDouble() < 0 ? -1 : 1);
 	}
 
 	protected abstract void Drive(bool isDirectionChanged, in SimulationTick tick);

@@ -39,7 +39,7 @@ public readonly record struct InputState(ulong Mask)
 
 		foreach (var key in keys)
 			if (BitsByKey.TryGetValue(key, out var bit) &&
-			    (Godot.Input.IsKeyPressed(key) || IsTouchPressed(key, move, jump)))
+			    (Godot.Input.IsKeyPressed(key) || TouchInput.HeldKeys.Contains(key) || IsTouchPressed(key, move, jump)))
 				mask |= 1UL << bit;
 
 		return new InputState(mask);

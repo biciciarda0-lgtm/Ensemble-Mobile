@@ -1,5 +1,6 @@
 [gd_scene format=3 uid="uid://cpjdka33c6ypj"]
 
+[ext_resource type="Script" path="res://scenes/test_range.gd" id="range"]
 [ext_resource type="Texture2D" path="res://assets/textures/ground_grass_dirt.png" id="1_ground"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_ground"]
@@ -30,3 +31,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
 cast_shadow = 0
 mesh = SubResource("PlaneMesh_ground")
 surface_material_override/0 = SubResource("StandardMaterial3D_ground")
+
+[node name="TestRange" type="StaticBody3D" parent="."]
+position = Vector3(460, 80.4, -736)
+script = ExtResource("range")

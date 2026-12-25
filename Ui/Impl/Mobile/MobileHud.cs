@@ -162,6 +162,7 @@ public partial class MobileHud : Node, IAutoload
 		if (_layer is not { Visible: true } || _statsLabel is null)
 			return;
 
+		UpdateDriveMode();
 		_statsTimer += delta;
 		if (_statsTimer < 0.5)
 			return;
@@ -184,6 +185,7 @@ public partial class MobileHud : Node, IAutoload
 
 	private void OnSessionStopped()
 	{
+		CloseGarage();
 		ResetControls();
 		SetInventoryVisible(false);
 		SetPauseVisible(false);
@@ -206,7 +208,7 @@ public partial class MobileHud : Node, IAutoload
 
 	private void EquipAfterClaim()
 	{
-		if (IsInsideTree() && IsLocalPlotSpawned is false && _hotbarAssetIds[_selectedHotbarSlot] > 0)
+		if (IsInsideTree() && IsLocalPlotSpawned is false && _assetsLoaded && _hotbarAssetIds[_selectedHotbarSlot] >= 0)
 			EquipAsset(_hotbarAssetIds[_selectedHotbarSlot]);
 	}
 
@@ -265,6 +267,7 @@ public partial class MobileHud : Node, IAutoload
 		BuildJoystick(_playLayer);
 		BuildActionButtons(_playLayer);
 		BuildHotbar(_playLayer);
+		BuildGarage(_playLayer, _root);
 		BuildInventoryOverlay(_root);
 		BuildPauseOverlay(_root);
 
@@ -362,6 +365,7 @@ public partial class MobileHud : Node, IAutoload
 			if (LocalPlot is not null && IsPlotOwner is true)
 				new SetPlotSpawnedAction(IsLocalPlotSpawned is not true).Submit();
 		};
+		topBar.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore });
 		topBar.AddChild(_spawnButton);
 
 		var spacer = new Control
@@ -454,7 +458,7 @@ public partial class MobileHud : Node, IAutoload
 			var btnH = 70f * scale;
 			var sep = 14f * scale;
 			var totalW = btnW * 2f + sep;
-			var totalH = btnH * 3f + sep * 2f;
+			var totalH = btnH * 2f + sep;
 
 			_actionGrid.AddThemeConstantOverride("h_separation", (int)sep);
 			_actionGrid.AddThemeConstantOverride("v_separation", (int)sep);
@@ -550,7 +554,8 @@ public partial class MobileHud : Node, IAutoload
 
 		var invBtn = MakeButton("INV", 110, 70, ButtonBg);
 		invBtn.Pressed += () => SetInventoryVisible(_inventoryOverlay is not { Visible: true });
-		_actionGrid.AddChild(invBtn);
+		_inventoryKey = invBtn;
+		Pin(parent, invBtn, 18, 96);
 
 		_rotateButton = MakeButton("ROT", 110, 70, ButtonBg);
 		_rotateButton.Pressed += OnRotatePressed;
@@ -566,7 +571,8 @@ public partial class MobileHud : Node, IAutoload
 
 		var useBtn = MakeButton("EXIT SEAT", 110, 70, ButtonBg);
 		useBtn.Pressed += OnUsePressed;
-		_actionGrid.AddChild(useBtn);
+		_exitKey = useBtn;
+		Pin(parent, useBtn, 18, 96);
 
 		var jumpBtn = MakeButton("JUMP", 110, 70, ButtonBg);
 		jumpBtn.ButtonDown += static () => TouchInput.JumpPressed = true;
@@ -996,7 +1002,7 @@ public partial class MobileHud : Node, IAutoload
 	private void UpdatePlayLayer()
 	{
 		if (_playLayer is not null)
-			_playLayer.Visible = _pauseOverlay?.Visible != true && _inventoryOverlay?.Visible != true;
+			_playLayer.Visible = _garage?.Visible != true && _pauseOverlay?.Visible != true && _inventoryOverlay?.Visible != true;
 	}
 
 	private void SetInventoryVisible(bool visible)
@@ -1052,7 +1058,7 @@ public partial class MobileHud : Node, IAutoload
 		{
 			var btn = _hotbarButtons[i];
 			var id = _hotbarAssetIds[i];
-			var name = id > 0 && GAssets.GetAsset(id) is { } asset ? ShortLabel(MobileLanguage.T(asset.Name)) : $"{i + 1}";
+			var name = _assetsLoaded && id >= 0 && GAssets.GetAsset(id) is { } asset ? ShortLabel(MobileLanguage.T(asset.Name)) : $"{i + 1}";
 			btn.Text = name;
 			var bg = i == _selectedHotbarSlot && !_isDestructMode ? ActiveBg : ButtonBg;
 			btn.AddThemeStyleboxOverride("normal", MakeStyle(bg, 8));
@@ -1125,7 +1131,7 @@ public partial class MobileHud : Node, IAutoload
 		TryPopulateHotbar();
 
 		var assetId = _hotbarAssetIds[slot];
-		if (assetId > 0)
+		if (assetId >= 0)
 			EquipAsset(assetId);
 	}
 
@@ -1171,7 +1177,7 @@ public partial class MobileHud : Node, IAutoload
 
 		TryPopulateHotbar();
 		var assetId = _hotbarAssetIds[_selectedHotbarSlot];
-		if (assetId > 0 && GToolManager.Construct.AssetId != assetId)
+		if (assetId >= 0 && GToolManager.Construct.AssetId != assetId)
 			GToolManager.Construct.SetAsset(assetId);
 
 		if (!GToolManager.IsEnabled<ConstructTool>())

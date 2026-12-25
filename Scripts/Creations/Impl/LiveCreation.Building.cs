@@ -219,6 +219,8 @@ public partial class LiveCreation
 
 			if (isRidden)
 			{
+				if (instance.Properties.GetValue("ghost") is { VariantType: Variant.Type.Bool } ghost && ghost.AsBool())
+					handle.CollisionLayer = PhysicsLayers.QueryOnly;
 				assembly.AddPiece(handle, transform, instance.Asset.Id, 0, material);
 				handle.Assembly = assembly;
 			}

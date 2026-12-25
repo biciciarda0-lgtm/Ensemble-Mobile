@@ -18,6 +18,8 @@ public static class TouchInput
 	public static Vector2 MoveVector { get; set; }
 
 	/// <summary>Whether the touch Jump button is currently held down.</summary>
+	public static readonly HashSet<Key> HeldKeys = [];
+
 	public static bool JumpPressed { get; set; }
 
 	/// <summary>Accumulates camera look delta in screen pixels from the right touch drag zone.</summary>
@@ -35,6 +37,7 @@ public static class TouchInput
 	public static void Reset()
 	{
 		MoveVector = Vector2.Zero;
+		HeldKeys.Clear();
 		JumpPressed = false;
 		_pendingLookDelta = Vector2.Zero;
 	}

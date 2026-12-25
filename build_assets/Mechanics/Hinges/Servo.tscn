@@ -5,6 +5,8 @@
 [ext_resource type="Texture2D" path="res://assets/textures/motor_housing.png" id="99_tex1"]
 [ext_resource type="Texture2D" path="res://assets/textures/metal_brushed.png" id="99_tex2"]
 
+[ext_resource type="Script" path="res://scenes/rotation_arrow.gd" id="arrow"]
+
 [sub_resource type="BoxShape3D" id="BoxShape3D_1dwf4"]
 size = Vector3(0.5, 0.1, 0.5)
 
@@ -35,9 +37,34 @@ uv1_triplanar = true
 uv1_scale = Vector3(2, 2, 2)
 
 
-[sub_resource type="BoxMesh" id="BoxMesh_opxt8"]
+[sub_resource type="CylinderMesh" id="BoxMesh_opxt8"]
 material = SubResource("StandardMaterial3D_opxt8")
-size = Vector3(0.25, 0.4, 0.25)
+top_radius = 0.09
+bottom_radius = 0.09
+height = 0.4
+radial_segments = 24
+rings = 0
+
+[sub_resource type="StandardMaterial3D" id="accent"]
+albedo_color = Color(0.08,0.65,1,1)
+roughness = 0.36
+
+[sub_resource type="CylinderMesh" id="collar"]
+material = SubResource("accent")
+top_radius = 0.145
+bottom_radius = 0.145
+height = 0.075
+radial_segments = 24
+rings = 0
+
+[sub_resource type="BoxMesh" id="mark"]
+material = SubResource("accent")
+size = Vector3(0.4, 0.036, 0.052)
+
+[sub_resource type="StandardMaterial3D" id="directionMat"]
+shading_mode = 0
+cull_mode = 2
+albedo_color = Color(1, 0.9, 0.14, 1)
 
 [node name="Servo" type="StaticBody3D" unique_id=494993986 node_paths=PackedStringArray("Hinge", "Base", "Head")]
 script = ExtResource("1_vwyu1")
@@ -90,3 +117,19 @@ transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 0, 0
 node_a = NodePath("../Base")
 node_b = NodePath("../Head")
 exclude_nodes_from_collision = false
+
+[node name="Collar" type="MeshInstance3D" parent="Head"]
+position = Vector3(0, 0.19, 0)
+mesh = SubResource("collar")
+cast_shadow = 0
+
+[node name="Index" type="MeshInstance3D" parent="Head"]
+position = Vector3(0, 0.231, 0)
+mesh = SubResource("mark")
+cast_shadow = 0
+
+[node name="Direction" type="MeshInstance3D" parent="Head"]
+position = Vector3(0,0.256,0)
+material_override = SubResource("directionMat")
+cast_shadow = 0
+script = ExtResource("arrow")
