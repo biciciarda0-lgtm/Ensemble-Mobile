@@ -40,6 +40,8 @@ internal static class MobileLanguage
 		["TUNE"] = "AYARLA",
 		["Undo"] = "Geri",
 		["Redo"] = "Yinele",
+		["LEFT"] = "SOL",
+		["RIGHT"] = "SAĞ",
 		["GAS"] = "GAZ",
 		["REV"] = "GERİ",
 		["Part Inventory"] = "Parça envanteri",

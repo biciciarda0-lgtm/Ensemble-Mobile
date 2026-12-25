@@ -18,6 +18,58 @@ public partial class MobileHud
 	private GridContainer _drive = null!;
 	private Control _history = null!;
 	private bool? _driving;
+	private HBoxContainer _steering = null!;
+	private readonly Dictionary<Button, Key> _pedals = [];
+	private readonly Dictionary<int, Button> _driveFingers = [];
+
+	// Take ownership only on a press inside a driving button. Other fingers keep
+	// controlling the camera, menus or their own pedals.
+	public override void _Input(InputEvent input)
+	{
+		if (_driving != true || _playLayer?.IsVisibleInTree() != true) return;
+		if (input is InputEventScreenTouch touch)
+		{
+			if (_driveFingers.Remove(touch.Index, out var old))
+			{
+				ReleasePedal(old);
+				GetViewport().SetInputAsHandled();
+			}
+			if (!touch.Pressed || touch.Canceled) return;
+			foreach (var (button, key) in _pedals)
+			{
+				if (!button.IsVisibleInTree() || !button.GetGlobalRect().HasPoint(touch.Position)) continue;
+				_driveFingers[touch.Index] = button;
+				TouchInput.HeldKeys.Add(key);
+				button.SetPressedNoSignal(true);
+				GetViewport().SetInputAsHandled();
+				break;
+			}
+		}
+		else if (input is InputEventScreenDrag drag && _driveFingers.TryGetValue(drag.Index, out var held))
+		{
+			if (!held.GetGlobalRect().Grow(12).HasPoint(drag.Position))
+			{
+				_driveFingers.Remove(drag.Index);
+				ReleasePedal(held);
+			}
+			GetViewport().SetInputAsHandled();
+		}
+	}
+
+	private void ReleasePedal(Button button)
+	{
+		if (_driveFingers.ContainsValue(button)) return;
+		button.SetPressedNoSignal(false);
+		TouchInput.HeldKeys.Remove(_pedals[button]);
+	}
+
+	private void ClearPedals()
+	{
+		_driveFingers.Clear();
+		foreach (var button in _pedals.Keys)
+			if (IsInstanceValid(button)) button.SetPressedNoSignal(false);
+	}
+
 	private static string L(string tr, string en) => MobileLanguage.IsTurkish ? tr : en;
 
 	private static void Pin(Control parent, Control child, float x, float y)
@@ -48,13 +100,30 @@ public partial class MobileHud
 		_drive.OffsetTop = -230;
 		_drive.OffsetRight = -24;
 		_drive.OffsetBottom = -38;
-		void Pedal(string label, Key key, Color color)
+		_steering = new HBoxContainer();
+		parent.AddChild(_steering);
+		_steering.SetAnchorsPreset(Control.LayoutPreset.BottomLeft);
+		_steering.OffsetLeft = 32;
+		_steering.OffsetTop = -164;
+		_steering.OffsetRight = 336;
+		_steering.OffsetBottom = -38;
+		_steering.AddThemeConstantOverride("separation", 16);
+		void Pedal(string label, Key key, Color color, bool steering = false)
 		{
 			var button = MakeButton(label, 116, 90, color);
+			button.ToggleMode = true;
+			button.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
+			button.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+			button.AddThemeStyleboxOverride("pressed", MakeStyle(ActiveBg,8));
+			_pedals.Add(button,key);
 			button.ButtonDown += () => TouchInput.HeldKeys.Add(key);
-			button.ButtonUp += () => TouchInput.HeldKeys.Remove(key);
-			_drive.AddChild(button);
+			button.ButtonUp += () => ReleasePedal(button);
+			button.Pressed += () => button.SetPressedNoSignal(_driveFingers.ContainsValue(button));
+			if (steering) _steering.AddChild(button);
+			else _drive.AddChild(button);
 		}
+		Pedal("LEFT", Key.A, ButtonBg, true);
+		Pedal("RIGHT", Key.D, ButtonBg, true);
 		Pedal("1 +", Key.T, ButtonBg);
 		Pedal("2 +", Key.R, ButtonBg);
 		Pedal("GAS", Key.W, AccentBg);
@@ -85,6 +154,8 @@ public partial class MobileHud
 		ResetControls();
 		if (_exitKey is not null) _exitKey.Visible = seated;
 		if (_drive is not null) _drive.Visible = seated;
+		_steering.Visible = seated;
+		if (_joystickArea is not null) _joystickArea.Visible = !seated;
 		if (_inventoryKey is not null) _inventoryKey.Visible = !seated;
 		if (_toolsKey is not null) _toolsKey.Visible = !seated;
 		if (_history is not null) _history.Visible = !seated;

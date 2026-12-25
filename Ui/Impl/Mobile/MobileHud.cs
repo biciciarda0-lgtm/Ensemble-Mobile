@@ -1010,6 +1010,7 @@ public partial class MobileHud : Node, IAutoload
 	private void ResetControls()
 	{
 		_garageRequested = false;
+		ClearPedals();
 		_lookFinger = _joystickFinger = -1;
 		ResetJoystickKnob();
 		TouchInput.Reset();
