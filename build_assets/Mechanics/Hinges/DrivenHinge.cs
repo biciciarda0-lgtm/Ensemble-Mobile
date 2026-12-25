@@ -68,9 +68,9 @@ public abstract partial class DrivenHinge : AssetHandle, ISimulationTicked, IRep
 
 	protected override void OnInitialized()
 	{
+		UpdateArrow(SpeedKey, Instance.Properties.GetValue(SpeedKey));
 		if (!IsLive)
 		{
-			UpdateArrow(SpeedKey, Instance.Properties.GetValue(SpeedKey));
 			Instance.Properties.Changed += UpdateArrow;
 			TreeExiting += () => Instance.Properties.Changed -= UpdateArrow;
 			return;

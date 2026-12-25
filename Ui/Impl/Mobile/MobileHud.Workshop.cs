@@ -9,6 +9,7 @@ using EnsembleRoot.Scripts.Players;
 using EnsembleRoot.Scripts.Plots;
 using EnsembleRoot.Scripts.Plots.Placement;
 using EnsembleRoot.Sessions;
+using EnsembleRoot.Sessions.Api;
 using EnsembleRoot.Sessions.Actions;
 using EnsembleRoot.Tooling.Tools;
 using Godot;
@@ -237,7 +238,7 @@ public partial class MobileHud
 				SpawnTestVehicle();
 		}
 		if (!CanEditWorkshop && _workshopMode.Length > 0) SetWorkshopMode("");
-		if (!CanRemote) TouchInput.RemoteActive = false;
+		if (!CanRemote || IsLocalPlayerSeated()) TouchInput.RemoteActive = false;
 		_wireTimer += delta;
 		if (_wireTimer >= .2) { _wireTimer = 0; UpdateWorkshopLines(); }
 		_saveTimer += delta;
@@ -285,8 +286,14 @@ public partial class MobileHud
 		if (!CanEditWorkshop || LocalPlot is not { } plot || ToolCommon.LocalHandle is not { } handle) return;
 		// Find vacant space, never clear existing creations.
 		var center = handle.WorldToGrid(handle.BoundaryTransform.Origin);
+		if (PlayerManager.Instance?.LocalHandle is { } player)
+		{
+			var near = handle.WorldToGrid(player.Body.GlobalPosition);
+			var bounds = PlotPlacement.GetBounds(handle);
+			if (bounds.HasPoint(new Vector3(near.X * GridToWorldScale, bounds.Position.Y + .01f, near.Z * GridToWorldScale))) center = near;
+		}
 		var floor = PlotPlacement.GetBounds(handle).Position.Y / GridToWorldScale;
-		for (var i = 0; i < 25; i++)
+		foreach (var i in Enumerable.Range(0, 25).OrderBy(i => Math.Abs(i % 5 - 2) + Math.Abs(i / 5 - 2)))
 		{
 			var origin = new Vector3(MathF.Round(center.X) + (i % 5 - 2) * 11, floor, MathF.Round(center.Z) + (i / 5 - 2) * 9);
 			var specs = TestVehicleBlueprint.Create(origin);

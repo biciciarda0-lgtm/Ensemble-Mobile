@@ -1,4 +1,7 @@
 using EnsembleRoot.Common.Input;
+using EnsembleRoot.Replication.Actions;
+using EnsembleRoot.Sessions.Actions;
+using EnsembleRoot.Tooling.Tools;
 using Godot;
 
 namespace EnsembleRoot.Ui.Mobile;
@@ -49,6 +52,31 @@ public partial class MobileHud
 			SetDriving(false);
 			if (TouchInput.HeldKeys.Count != 0 || !_joystickArea.Visible || _drive.Visible)
 				throw new InvalidOperationException("Controls did not reset");
+			SetProcess(true);
+			if (LocalPlot is null) OnClaimPlotPressed();
+			for (int i = 0; i < 30 && IsPlotOwner is not true; i++) await ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
+			if (LocalPlot is not { } plot || IsPlotOwner is not true) throw new InvalidOperationException("Plot claim failed");
+			if (plot.Instances.Count == 0) SpawnTestVehicle();
+			for (int i = 0; i < 5; i++) await ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
+			if (plot.Instances.Count != 20) throw new InvalidOperationException($"Expected 20 vehicle parts, got {plot.Instances.Count}");
+			var refs = plot.Instances.GetAll().Select(InstanceReference.From).ToArray();
+			var before = refs[0];
+			new MoveStructureAction(refs, Vector3.Up, 0).Submit();
+			for (int i = 0; i < 5; i++) await ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
+			if (plot.Instances.GetInstance(before.Id)?.Position != before.Position + Vector3.Up) throw new InvalidOperationException("Lift edit failed");
+			new SetPlotSpawnedAction(true).Submit();
+			for (int i = 0; i < 10; i++) await ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
+			var handle = ToolCommon.LocalHandle ?? throw new InvalidOperationException("Missing plot handle");
+			if (handle.Creation is not { } creation || creation.Assemblies.Count != 11)
+				throw new InvalidOperationException($"Vehicle weld/joint groups incorrect: {handle.Creation?.Assemblies.Count}");
+			TouchInput.RemoteActive = true;
+			UpdateDriveMode();
+			TouchInput.HeldKeys.Add(Key.W);
+			for (int i = 0; i < 15; i++) await ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
+			if (!creation.Input.IsPressed(Key.W)) throw new InvalidOperationException("Remote control input failed");
+			TouchInput.RemoteActive = false;
+			ResetControls();
+			new SetPlotSpawnedAction(false).Submit();
 			GD.Print("MOBILE_HUD_SMOKE_OK");
 			tree.Quit();
 		}

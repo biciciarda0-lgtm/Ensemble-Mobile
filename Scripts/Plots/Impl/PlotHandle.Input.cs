@@ -22,6 +22,7 @@ public partial class PlotHandle
 	private readonly TokenGate _inputRelayGate = new(InputRelaysPerSecond, GTimeProvider);
 
 	private InputState _sentInput;
+	private PlayerHandle? _lastInputController;
 	private double _sinceInputHeard;
 	private double _sinceInputSent;
 
@@ -54,6 +55,13 @@ public partial class PlotHandle
 			return;
 
 		var controller = GetController();
+		if (!ReferenceEquals(controller, _lastInputController))
+		{
+			_lastInputController = controller;
+			creation.Input = default;
+			_sentInput = default;
+			_sinceInputSent = InputResendInterval;
+		}
 
 		if (controller is null)
 		{

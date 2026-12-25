@@ -38,6 +38,9 @@ public partial class PlayerHandle
 
 	private double _clock;
 	private bool _lastReplicatedIsFlashlightOn;
+	private bool _lastReplicatedCrouch;
+	private bool _shownCrouch;
+	private CapsuleShape3D? _remoteCapsule;
 	private Vector3 _lastReplicatedPosition;
 	private ushort _lastReplicatedSequence;
 	private float _lastReplicatedYaw;
@@ -61,7 +64,7 @@ public partial class PlayerHandle
 
 		// Held until live states arrive, which start the timeline
 		Show(position, yaw, false, true);
-		_states[0] = new CharacterState(double.NegativeInfinity, position, yaw, false);
+		_states[0] = new CharacterState(double.NegativeInfinity, position, yaw, false, false);
 		_stateCount = 1;
 	}
 
@@ -76,6 +79,7 @@ public partial class PlayerHandle
 		var position = Body.GlobalPosition;
 		var yaw = Body.GlobalRotation.Y;
 		var isFlashlightOn = _flashlight.Visible;
+		var crouch = _controller?.IsCrouching == true && Seat is null;
 
 		// A seated character's pose is its seat's, which every peer follows itself, so only its flashlight is news
 		var isStill =
@@ -83,7 +87,7 @@ public partial class PlayerHandle
 			(position.DistanceTo(_lastReplicatedPosition) < MinReplicatedDistance &&
 			 MathF.Abs(Mathf.AngleDifference(_lastReplicatedYaw, yaw)) < MinReplicatedYaw);
 
-		var isIdle = isStill && isFlashlightOn == _lastReplicatedIsFlashlightOn;
+		var isIdle = isStill && isFlashlightOn == _lastReplicatedIsFlashlightOn && crouch == _lastReplicatedCrouch;
 
 		if (isIdle && (ushort)(sequence - _lastReplicatedSequence) < IdleReplicationStates)
 			return;
@@ -92,11 +96,12 @@ public partial class PlayerHandle
 		_lastReplicatedPosition = position;
 		_lastReplicatedYaw = yaw;
 		_lastReplicatedIsFlashlightOn = isFlashlightOn;
+		_lastReplicatedCrouch = crouch;
 
 		if (GSessionManager.IsServer)
-			Relay(sequence, position, yaw, isFlashlightOn, GSessionManager.LocalPeerId);
+			Relay(sequence, position, yaw, isFlashlightOn, crouch, GSessionManager.LocalPeerId);
 		else
-			RpcId(MultiplayerPeer.TargetPeerServer, MethodName.RpcReplicate, sequence, position, yaw, isFlashlightOn);
+			RpcId(MultiplayerPeer.TargetPeerServer, MethodName.RpcReplicate, sequence, position, yaw, isFlashlightOn, crouch);
 	}
 
 	// Between the buffered states around the moment shown, held at the latest one when the next is late
@@ -116,7 +121,7 @@ public partial class PlayerHandle
 		if (index < 0 || index == _stateCount - 1)
 		{
 			ref readonly var held = ref _states[Math.Max(index, 0)];
-			Show(held.Position, held.Yaw, held.IsFlashlightOn, false);
+			Show(held.Position, held.Yaw, held.IsFlashlightOn, false, held.Crouch);
 
 			return;
 		}
@@ -125,20 +130,20 @@ public partial class PlayerHandle
 		ref readonly var to = ref _states[index + 1];
 		var t = (float)((time - from.Time) / (to.Time - from.Time));
 
-		Show(from.Position.Lerp(to.Position, t), Mathf.LerpAngle(from.Yaw, to.Yaw, t), from.IsFlashlightOn, false);
+		Show(from.Position.Lerp(to.Position, t), Mathf.LerpAngle(from.Yaw, to.Yaw, t), from.IsFlashlightOn, false, from.Crouch);
 	}
 
 	[Rpc(
 		MultiplayerApi.RpcMode.AnyPeer,
 		TransferMode = MultiplayerPeer.TransferModeEnum.UnreliableOrdered,
 		TransferChannel = NetworkChannels.Characters)]
-	private void RpcReplicate(ushort sequence, Vector3 position, float yaw, bool isFlashlightOn)
+	private void RpcReplicate(ushort sequence, Vector3 position, float yaw, bool isFlashlightOn, bool crouch)
 	{
 		var senderId = Multiplayer.GetRemoteSenderId();
-		NetworkConditions.Receive(this, () => ReceiveReplicated(senderId, sequence, position, yaw, isFlashlightOn));
+		NetworkConditions.Receive(this, () => ReceiveReplicated(senderId, sequence, position, yaw, isFlashlightOn, crouch));
 	}
 
-	private void ReceiveReplicated(int senderId, ushort sequence, Vector3 position, float yaw, bool isFlashlightOn)
+	private void ReceiveReplicated(int senderId, ushort sequence, Vector3 position, float yaw, bool isFlashlightOn, bool crouch)
 	{
 		if (GSessionManager.IsServer)
 		{
@@ -147,14 +152,14 @@ public partial class PlayerHandle
 				!IsValidState(position, yaw) || !_relayGate.TryTake())
 				return;
 
-			Relay(sequence, position, yaw, isFlashlightOn, senderId);
+			Relay(sequence, position, yaw, isFlashlightOn, crouch, senderId);
 		}
 		else if (senderId != MultiplayerPeer.TargetPeerServer || !IsValidState(position, yaw))
 			return;
 
 		// It follows its seat instead, so only the flashlight is taken; a state sent just before sitting is simply late
 		if (Seat is null)
-			AddState(new CharacterState(_timeline.GetTime(sequence, _clock), position, yaw, isFlashlightOn));
+			AddState(new CharacterState(_timeline.GetTime(sequence, _clock), position, yaw, isFlashlightOn, crouch));
 		else
 			ShowFlashlight(isFlashlightOn);
 	}
@@ -173,7 +178,7 @@ public partial class PlayerHandle
 		var time = state.Time;
 
 		if (_stateCount is 0)
-			Show(state.Position, state.Yaw, state.IsFlashlightOn, true);
+			Show(state.Position, state.Yaw, state.IsFlashlightOn, true, state.Crouch);
 		else
 		{
 			var latest = _states[_stateCount - 1];
@@ -213,10 +218,29 @@ public partial class PlayerHandle
 		_shownIsFlashlightOn = isOn;
 	}
 
+	private void ShowCrouch(bool crouch)
+	{
+		if (_controller is not null || _shownCrouch == crouch) return;
+		_shownCrouch = crouch;
+		if (Body.GetNodeOrNull<CollisionShape3D>("Collider") is { Shape: CapsuleShape3D original } collider)
+		{
+			if (_remoteCapsule is null) { _remoteCapsule = (CapsuleShape3D)original.Duplicate(); collider.Shape = _remoteCapsule; }
+			var blend = crouch ? 1f : 0f;
+			_remoteCapsule.Height = CrouchMath.GetCapsuleHeight(blend);
+			collider.Position = collider.Position with { Y = CrouchMath.GetColliderCenterY(blend) };
+			if (Body.GetNodeOrNull<Node3D>("Mesh") is { } mesh)
+			{
+				var scale = CrouchMath.GetVisualScaleY(blend);
+				mesh.Scale = new Vector3(1, scale, 1);
+				mesh.Position = new Vector3(0, (scale - 1) * CrouchMath.StandingHeight * .5f, 0);
+			}
+		}
+	}
 	// Remembers what it last showed, so a character standing still costs no interop
-	private void Show(Vector3 position, float yaw, bool isFlashlightOn, bool isJump)
+	private void Show(Vector3 position, float yaw, bool isFlashlightOn, bool isJump, bool crouch = false)
 	{
 		ShowFlashlight(isFlashlightOn);
+		ShowCrouch(crouch);
 
 		// ReSharper disable once CompareOfFloatsByEqualityOperator
 		if (!isJump && position == _shownPosition && yaw == _shownYaw)
@@ -233,13 +257,13 @@ public partial class PlayerHandle
 		_shownYaw = yaw;
 	}
 
-	private void Relay(ushort sequence, Vector3 position, float yaw, bool isFlashlightOn, int sourcePeerId)
+	private void Relay(ushort sequence, Vector3 position, float yaw, bool isFlashlightOn, bool crouch, int sourcePeerId)
 	{
 		foreach (var peerId in GSessionManager.Peers.Keys)
 			if (peerId != sourcePeerId && GSessionManager.IsPeerSynced(peerId))
-				RpcId(peerId, MethodName.RpcReplicate, sequence, position, yaw, isFlashlightOn);
+				RpcId(peerId, MethodName.RpcReplicate, sequence, position, yaw, isFlashlightOn, crouch);
 	}
 
 	[StructLayout(LayoutKind.Auto)]
-	private readonly record struct CharacterState(double Time, Vector3 Position, float Yaw, bool IsFlashlightOn);
+	private readonly record struct CharacterState(double Time, Vector3 Position, float Yaw, bool IsFlashlightOn, bool Crouch);
 }

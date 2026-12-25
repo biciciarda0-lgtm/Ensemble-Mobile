@@ -29,6 +29,7 @@ internal static class MobileLanguage
 	{
 		["MENU"] = "MENÜ",
 		["WORLD"] = "DÜNYA",
+		["SYM PLANE"] = "DÜZLEM",
 		["CLAIM PLOT"] = "ALAN SEÇ",
 		["INV"] = "ENVANTER",
 		["INVENTORY"] = "ENVANTER",
