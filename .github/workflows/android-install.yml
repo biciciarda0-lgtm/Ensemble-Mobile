@@ -15,7 +15,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: 51823223250
+          run-id: 51824408521
           name: Ensemble-Mobile-arm64-test
       - name: Check signed APK
         run: |
@@ -40,7 +40,7 @@ jobs:
             adb logcat -c
             adb install --no-streaming Ensemble-Mobile.apk
             adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p io.github.biciciarda.ensemblemobile
-            sleep 125
+            sleep 240
             adb logcat -d -v brief > startup.txt
             adb exec-out screencap -p > screen.png
             adb shell pidof io.github.biciciarda.ensemblemobile
