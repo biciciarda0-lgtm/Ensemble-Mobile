@@ -86,7 +86,17 @@ jobs:
           export/android/debug_keystore_pass = "android"
           EOF
           "$GODOT" --headless --import
-          "$GODOT" --headless --install-android-build-template
+      - name: Install Gradle project
+        run: |
+          mkdir -p android/build
+          touch android/build/.gdignore
+          echo "$GODOT_VERSION.stable.mono" > android/.build_version
+          unzip -qo "$HOME/.local/share/godot/export_templates/$GODOT_VERSION.stable.mono/android_source.zip" -d android/build
+          chmod +x android/build/gradlew
+      - name: Export and verify APK
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
           "$GODOT" --headless --export-debug "Android ARM64" "$PWD/bin/android/Ensemble-Mobile.apk"
           apk=bin/android/Ensemble-Mobile.apk
           tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
