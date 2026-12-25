@@ -6,6 +6,7 @@ on:
       - 'Ensemble-Mobile-alpha-0.2.2-reviewed.zip'
 permissions:
   contents: write
+  actions: write
 concurrency:
   group: apply-alpha-0.2.2
   cancel-in-progress: false
@@ -42,3 +43,9 @@ jobs:
           git add -A
           git commit -m 'Alpha 0.2.2: textured materials, first-person camera and mobile controls'
           git push origin HEAD:alpha-0.2.2
+
+      - name: Trigger Android build after import
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run android-arm64.yml --ref alpha-0.2.2 || echo '::warning::Please manually dispatch Android ARM64 test workflow.'
