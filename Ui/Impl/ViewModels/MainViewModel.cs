@@ -76,6 +76,9 @@ public sealed partial class MainViewModel : ViewModelBase
 	}
 
 	public bool ShowDesktopChrome => !OS.HasFeature("android") && !OS.HasFeature("mobile");
+	public bool ShowWatermark => ShowDesktopChrome || Main is not GameViewModel;
+
+	partial void OnMainChanged(ViewModelBase? value) => OnPropertyChanged(nameof(ShowWatermark));
 
 	[ObservableProperty]
 	[DisposeOldObservableValueOnChanging]

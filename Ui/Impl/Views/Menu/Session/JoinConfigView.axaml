@@ -16,10 +16,10 @@
         HorizontalAlignment="Center" VerticalAlignment="Center"
         MaxWidth="384">
 
-        <TextBlock Text="Multi-Player Join Config:" />
+        <TextBlock x:Name="LocalizedControl1" Text="Multi-Player Join Config:" />
 
         <StackPanel>
-            <TextBlock Text="Method:" FontSize="16" />
+            <TextBlock x:Name="LocalizedControl2" Text="Method:" FontSize="16" />
 
             <StackPanel Orientation="Horizontal" Spacing="8">
                 <RadioButton
@@ -40,18 +40,18 @@
 
         <StackPanel Spacing="8" IsVisible="{Binding #ManualRadioButton.IsChecked}">
             <StackPanel>
-                <TextBlock Text="Address:" FontSize="16" />
+                <TextBlock x:Name="LocalizedControl5" Text="Address:" FontSize="16" />
 
-                <TextBox
+                <TextBox x:Name="LocalizedControl6"
                     Text="{Binding Address}"
                     PlaceholderText="&lt;Address&gt;"
                     ToolTip.Tip="The host's IP address (IPv4 or IPv6) or host name." />
             </StackPanel>
 
             <StackPanel>
-                <TextBlock Text="Port Number (1024&#x2013;65,535):" FontSize="16" />
+                <TextBlock x:Name="LocalizedControl7" Text="Port Number (1024&#x2013;65,535):" FontSize="16" />
 
-                <NumericUpDown
+                <NumericUpDown x:Name="LocalizedControl8"
                     Value="{Binding Port}"
                     PlaceholderText="&lt;Port&gt;"
                     ToolTip.Tip="The host's UDP port."
@@ -63,16 +63,16 @@
         </StackPanel>
 
         <StackPanel IsVisible="{Binding #CodeRadioButton.IsChecked}">
-            <TextBlock Text="Code:" FontSize="16" />
+            <TextBlock x:Name="LocalizedControl9" Text="Code:" FontSize="16" />
 
-            <TextBox
+            <TextBox x:Name="LocalizedControl10"
                 Text="{Binding Code}"
                 PlaceholderText="&lt;Address&gt;:&lt;Port&gt;"
                 ToolTip.Tip="The host's address (IPv4, [IPv6], or host name) and port,&#x0a;separated by a colon, e.g., 192.168.1.2:7777." />
         </StackPanel>
 
         <StackPanel>
-            <TextBlock Text="Password:" FontSize="16" />
+            <TextBlock x:Name="LocalizedControl11" Text="Password:" FontSize="16" />
 
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                 <TextBox
@@ -82,7 +82,7 @@
                     ToolTip.Tip="The host's password, if enforced."
                     PasswordChar="*" />
 
-                <CheckBox
+                <CheckBox x:Name="LocalizedControl13"
                     Grid.Column="1"
                     Content="Show"
                     IsChecked="{Binding #PasswordBox.RevealPassword}"
@@ -92,9 +92,9 @@
         </StackPanel>
 
         <StackPanel>
-            <TextBlock Text="Display Name (Alphanumeric, &#x2264;24):" FontSize="16" />
+            <TextBlock x:Name="LocalizedControl14" Text="Display Name (Alphanumeric, &#x2264;24):" FontSize="16" />
 
-            <TextBox
+            <TextBox x:Name="LocalizedControl15"
                 Text="{Binding DisplayName}"
                 PlaceholderText="&lt;Short GUID&gt;"
                 ToolTip.Tip="The name shown to other players. Remembered for next time.&#x0a;Leave empty to derive one from your server-assigned player ID."
@@ -119,13 +119,13 @@
         </DockPanel>
 
         <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-            <Button
+            <Button x:Name="LocalizedControl16"
                 Content="&lt;- Back"
                 Command="{Binding GoBackCommand}"
                 ToolTip.Tip="Goes back. (Bound to Backspace)" />
 
             <Border Grid.Column="1" Classes="primary">
-                <Button
+                <Button x:Name="LocalizedControl17"
                     Content="Join!"
                     Command="{Binding JoinCommand}"
                     ToolTip.Tip="Connects to the host. Going back cancels a pending join." />

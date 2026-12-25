@@ -84,9 +84,47 @@ internal static class MobileLanguage
 		["Session Mode:"] = "Oturum türü",
 		["Single-Player (Offline)"] = "Tek oyunculu (çevrimdışı)",
 		["Multi-Player (Online)"] = "Çok oyunculu (çevrimiçi)",
-		["<- Back"] = "<- Geri"
+		["<- Back"] = "<- Geri",
+		["Single-Player Config:"] = "Tek oyunculu ayarları",
+		["Display Name (Alphanumeric, ≤24):"] = "Görünen ad (harf/rakam, en fazla 24)",
+		["<Short GUID>"] = "<Otomatik ad>",
+		["Start!"] = "Başlat!",
+		["Multi-Player Role:"] = "Çok oyunculu oturum",
+		["Join (Client)"] = "Katıl (istemci)",
+		["Host (Server)"] = "Kur (sunucu)",
+		["Multi-Player Host Config:"] = "Sunucu kurma ayarları",
+		["Port Number (1024–65,535):"] = "Port numarası (1024–65535)",
+		["<Default>"] = "<Varsayılan>",
+		["Auto Forward Port (UPnP)"] = "Otomatik port yönlendirme (UPnP)",
+		["Password (Optional):"] = "Şifre (isteğe bağlı)",
+		["<Not Enforced>"] = "<Şifre yok>",
+		["Show"] = "Göster",
+		["Max Clients (1–4,095):"] = "En fazla oyuncu (1–4095)",
+		["<Unlimited>"] = "<Sınırsız>",
+		["Profanity Filter"] = "Küfür filtresi",
+		["Host!"] = "Sunucu kur!",
+		["Multi-Player Join Config:"] = "Oturuma katılma ayarları",
+		["Method:"] = "Yöntem",
+		["Manual"] = "Manuel",
+		["Code"] = "Kod",
+		["Address:"] = "Adres",
+		["<Address>"] = "<Adres>",
+		["<Port>"] = "<Port>",
+		["Code:"] = "Kod",
+		["<Address>:<Port>"] = "<Adres>:<Port>",
+		["Password:"] = "Şifre",
+		["Join!"] = "Katıl!",
 	};
 
-	public static string T(string key) =>
-		IsTurkish && Turkish.TryGetValue(key, out var translated) ? translated : key;
+	public static string T(string key)
+	{
+		if (!IsTurkish)
+			return key;
+		if (Turkish.TryGetValue(key, out var translated))
+			return translated;
+		var sizeIndex = key.IndexOf(" x", StringComparison.OrdinalIgnoreCase);
+		if (sizeIndex > 0 && Turkish.TryGetValue(key[..sizeIndex], out translated))
+			return translated + key[sizeIndex..];
+		return key;
+	}
 }

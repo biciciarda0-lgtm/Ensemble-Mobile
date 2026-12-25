@@ -138,7 +138,7 @@ public partial class MobileHud : Node, IAutoload
 		TouchInput.IsEnabled = _isEnabledOnPlatform;
 		UpdateVisibility();
 		TryPopulateHotbar();
-		UpdatePlotButton();
+		RefreshLanguage();
 	}
 
 	private void OnSessionStopped()

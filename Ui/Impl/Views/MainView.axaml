@@ -97,7 +97,7 @@
                     Background="{DynamicResource TranslucentBackgroundBrush}" />
             </StackPanel>
 
-            <Panel HorizontalAlignment="Right" VerticalAlignment="Bottom" IsHitTestVisible="False">
+            <Panel HorizontalAlignment="Right" VerticalAlignment="Bottom" IsHitTestVisible="False" IsVisible="{Binding ShowWatermark}">
                 <Border Name="WatermarkBackground" Background="Black" />
 
                 <TextBlock

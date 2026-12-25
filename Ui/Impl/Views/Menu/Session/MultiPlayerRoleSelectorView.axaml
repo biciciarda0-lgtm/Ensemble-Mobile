@@ -13,22 +13,22 @@
         Spacing="8"
         HorizontalAlignment="Center" VerticalAlignment="Center">
 
-        <TextBlock Text="Multi-Player Role:" />
+        <TextBlock x:Name="LocalizedControl1" Text="Multi-Player Role:" />
 
         <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-            <Button
+            <Button x:Name="LocalizedControl2"
                 Content="Join (Client)"
                 Command="{Binding GoToJoinCommand}"
                 ToolTip.Tip="Configures a connection to another player's session." />
 
-            <Button
+            <Button x:Name="LocalizedControl3"
                 Grid.Column="1"
                 Content="Host (Server)"
                 Command="{Binding GoToHostCommand}"
                 ToolTip.Tip="Configures a session of your own for others to join." />
         </Grid>
 
-        <Button
+        <Button x:Name="LocalizedControl4"
             Content="&lt;- Back"
             Command="{Binding GoBackCommand}"
             ToolTip.Tip="Goes back. (Bound to Backspace)" />
