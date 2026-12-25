@@ -4,7 +4,7 @@ on:
     branches: [alpha-0.2.2]
     paths:
       - 'Ensemble-Mobile-alpha-0.2.2-reviewed.zip'
-  workflow_dispatch:
+      - '.github/workflows/apply-alpha-022.yml'
 permissions:
   contents: write
   actions: write
