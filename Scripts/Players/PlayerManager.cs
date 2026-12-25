@@ -16,9 +16,15 @@ public partial class PlayerManager : Node
 	[Export] public PackedScene PlayerScene { get; set; } = null!;
 	[Export] public Node3D TerrainNode { get; set; } = null!;
 
+	public static PlayerManager? Instance { get; private set; }
+
 	public PlayerHandle? LocalHandle => GPlayers.Local is { } local ? GetHandleOrNull(local.Id) : null;
 
-	public override void _EnterTree() => GPlayerManager = this;
+	public override void _EnterTree()
+	{
+		Instance = this;
+		GPlayerManager = this;
+	}
 
 	public override void _Ready()
 	{
@@ -33,6 +39,9 @@ public partial class PlayerManager : Node
 	{
 		GPlayers.Added -= OnPlayerAdded;
 		GPlayers.Removed -= OnPlayerRemoved;
+
+		if (ReferenceEquals(Instance, this))
+			Instance = null;
 
 		if (ReferenceEquals(GPlayerManager, this))
 			GPlayerManager = null!;

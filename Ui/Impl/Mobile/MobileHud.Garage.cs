@@ -4,7 +4,9 @@ using EnsembleRoot.Common.Utils;
 using EnsembleRoot.GdCore.Assets;
 using EnsembleRoot.GdCore.Utils;
 using EnsembleRoot.Scripts.Assets;
+using EnsembleRoot.Scripts.Players;
 using EnsembleRoot.Tooling.Tools;
+using Serilog;
 using Godot;
 
 namespace EnsembleRoot.Ui.Mobile;
@@ -26,14 +28,14 @@ public partial class MobileHud
 
 	private void BuildGarage(Control parent, Control root)
 	{
-		_toolsKey = MakeButton(L("AYARLA", "TUNE"), 120, 64, AccentBg);
+		_toolsKey = MakeButton("TUNE", 120, 64, AccentBg);
 		_toolsKey.Pressed += OpenGarage;
 		Pin(parent, _toolsKey, 18, 178);
 		var history = new HBoxContainer();
 		_history = history;
 		Pin(parent, history, 156, 99);
-		var undo = MakeButton(L("Geri", "Undo"), 88, 56, ButtonBg);
-		var redo = MakeButton(L("Yinele", "Redo"), 88, 56, ButtonBg);
+		var undo = MakeButton("Undo", 88, 56, ButtonBg);
+		var redo = MakeButton("Redo", 88, 56, ButtonBg);
 		undo.Pressed += () => { if (GToolManager.UndoRedo.CanUndo) GToolManager.UndoRedo.Undo(); };
 		redo.Pressed += () => { if (GToolManager.UndoRedo.CanRedo) GToolManager.UndoRedo.Redo(); };
 		history.AddChild(undo);
@@ -55,10 +57,10 @@ public partial class MobileHud
 		}
 		Pedal("1 +", Key.T, ButtonBg);
 		Pedal("2 +", Key.R, ButtonBg);
-		Pedal(L("GAZ", "GAS"), Key.W, AccentBg);
+		Pedal("GAS", Key.W, AccentBg);
 		Pedal("1 −", Key.G, ButtonBg);
 		Pedal("2 −", Key.F, ButtonBg);
-		Pedal(L("GERİ", "REV"), Key.S, DangerBg);
+		Pedal("REV", Key.S, DangerBg);
 		_garage = new PanelContainer { Visible = false };
 		_garage.AddThemeStyleboxOverride("panel", MakeStyle(new Color(.055f,.08f,.12f,.98f), 16));
 		root.AddChild(_garage);
@@ -66,20 +68,31 @@ public partial class MobileHud
 		_garage.AnchorRight = .85f;
 		_garage.AnchorTop = .06f;
 		_garage.AnchorBottom = .94f;
-		parent.Modulate = new Color(1,1,1,UserData.GetValue(Section,"hud_alpha",1f).AsSingle());
+		var hudAlpha = Math.Clamp(UserData.GetValue(Section, "hud_alpha", 1f).AsSingle(), 0.4f, 1f);
+		parent.Modulate = new Color(1, 1, 1, hudAlpha);
+		Log.Information("MobileHud: Garage controls built (hudAlpha={HudAlpha:F2})", hudAlpha);
 		UpdateDriveMode();
 	}
 
+	private static bool IsLocalPlayerSeated() =>
+		GSessionManager.IsActive && PlayerManager.Instance?.LocalHandle?.Seat is not null;
+
 	private void UpdateDriveMode()
 	{
-		var seated = GPlayerManager?.LocalHandle?.Seat is not null;
+		var seated = IsLocalPlayerSeated();
 		if (_driving == seated || _playLayer is null) return;
 		_driving = seated;
 		ResetControls();
-		_exitKey.Visible = _drive.Visible = seated;
-		_inventoryKey.Visible = _toolsKey.Visible = _history.Visible = !seated;
-		_actionGrid!.Visible = _rotateAxisBar!.Visible = !seated;
-		_playLayer.GetNode<Control>("Hotbar").Visible = !seated;
+		if (_exitKey is not null) _exitKey.Visible = seated;
+		if (_drive is not null) _drive.Visible = seated;
+		if (_inventoryKey is not null) _inventoryKey.Visible = !seated;
+		if (_toolsKey is not null) _toolsKey.Visible = !seated;
+		if (_history is not null) _history.Visible = !seated;
+		if (_actionGrid is not null) _actionGrid.Visible = !seated;
+		if (_rotateAxisBar is not null) _rotateAxisBar.Visible = !seated;
+		if (_playLayer.GetNodeOrNull<Control>("Hotbar") is { } hotbar)
+			hotbar.Visible = !seated;
+		Log.Information("MobileHud: Drive mode updated (seated={Seated})", seated);
 	}
 
 	private void CloseGarage()

@@ -126,11 +126,25 @@ public partial class MobileHud : Node, IAutoload
 	public void Initialize()
 	{
 		_isEnabledOnPlatform = IsMobilePlatform || IsHudEnabled;
+		Log.Information(
+			"MobileHud: Initialize started (isMobile={IsMobile}, hudEnabledSetting={HudEnabled}, active={Active}, sessionActive={SessionActive})",
+			IsMobilePlatform, IsHudEnabled, _isEnabledOnPlatform, GSessionManager.IsActive);
 		if (!_isEnabledOnPlatform)
+		{
+			Log.Information("MobileHud: Disabled on this platform/settings");
 			return;
+		}
 		TouchInput.IsEnabled = _isEnabledOnPlatform;
 
-		BuildUi();
+		try
+		{
+			BuildUi();
+		}
+		catch (Exception ex)
+		{
+			Log.Error(ex, "MobileHud: Failed while building UI");
+			throw;
+		}
 
 		GSessionManager.SessionStarted += OnSessionStarted;
 		GSessionManager.SessionStopped += OnSessionStopped;
@@ -141,6 +155,7 @@ public partial class MobileHud : Node, IAutoload
 		MobileGraphicsSettings.SettingsChanged += RefreshSettingsButtons;
 
 		UpdateVisibility();
+		Log.Information("MobileHud: Initialize completed (layerVisible={LayerVisible})", _layer?.Visible);
 	}
 
 	public override void _ExitTree()
@@ -220,6 +235,9 @@ public partial class MobileHud : Node, IAutoload
 		var show = GSessionManager.IsActive && _isEnabledOnPlatform;
 		_layer.Visible = show;
 		TouchInput.IsEnabled = show;
+		Log.Information(
+			"MobileHud: UpdateVisibility show={Show} (sessionActive={SessionActive}, enabled={Enabled}, playLayerVisible={PlayVisible}, rootAlpha={Alpha:F2})",
+			show, GSessionManager.IsActive, _isEnabledOnPlatform, _playLayer?.Visible, _playLayer?.Modulate.A);
 
 		if (!show)
 			ResetControls();
@@ -274,6 +292,9 @@ public partial class MobileHud : Node, IAutoload
 		ApplyControlLayout();
 		RefreshSettingsButtons();
 		RefreshHotbarVisuals();
+		Log.Information(
+			"MobileHud: UI tree built (layer={LayerName}, children={ChildCount}, hotbarSlots={HotbarCount})",
+			_layer.Name, _playLayer.GetChildCount(), _hotbarButtons.Length);
 	}
 
 	private void BuildCrosshair(Control parent)
@@ -1227,7 +1248,7 @@ public partial class MobileHud : Node, IAutoload
 
 	private static void OnUsePressed()
 	{
-		if (GPlayerManager?.LocalHandle?.Seat is not null && !InputSink.IsSunk)
+		if (IsLocalPlayerSeated() && !InputSink.IsSunk)
 			EnsembleRoot.Scripts.Assets.Components.Seat.RequestLeave();
 	}
 
