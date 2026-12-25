@@ -1,0 +1,56 @@
+name: Android install check
+on:
+  push:
+    branches: [android-arm64]
+    paths: ['.github/workflows/android-install.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51818344307
+          name: Ensemble-Mobile-arm64-test
+      - name: Check original signed APK
+        run: |
+          echo 'e90ae85f64311d2d3114e6ad41c05d1d7154bdf26b87de63e60b8327edae9bdd  Ensemble-Mobile.apk' | sha256sum -c
+          unzip -tq Ensemble-Mobile.apk
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$tools" verify --verbose Ensemble-Mobile.apk
+          "${tools%/*}/aapt" dump badging Ensemble-Mobile.apk | grep -E 'package:|sdkVersion|launchable-activity|native-code'
+      - name: Allow runner to use KVM
+        run: sudo setfacl -m u:"$(id -un)":rw /dev/kvm
+      - name: Install and launch on Android 15
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb shell getprop ro.product.cpu.abilist
+            adb shell getprop ro.product.cpu.abilist | grep arm64-v8a
+            adb logcat -c
+            adb install --no-streaming Ensemble-Mobile.apk
+            adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p io.github.biciciarda.ensemblemobile
+            sleep 25
+            adb logcat -d -v brief > startup.txt
+            adb exec-out screencap -p > screen.png
+            adb shell pidof io.github.biciciarda.ensemblemobile
+            adb shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' | grep io.github.biciciarda.ensemblemobile
+      - if: always()
+        run: grep -Ei 'godot|fatal|exception|crash|abort message' startup.txt | tail -60 || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: launch-diagnostics
+          path: |
+            startup.txt
+            screen.png
+          retention-days: 3
