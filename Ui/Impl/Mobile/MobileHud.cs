@@ -46,6 +46,9 @@ public partial class MobileHud : Node, IAutoload
 	private Control? _lookArea;
 	private Label? _statsLabel;
 	private Button? _claimPlotButton;
+	private Button? _spawnButton;
+	private Button? _languageButton;
+	private Button? _editorPanelsButton;
 	private Button? _placeButton;
 	private Button? _deleteButton;
 	private Button? _rotateButton;
@@ -92,6 +95,8 @@ public partial class MobileHud : Node, IAutoload
 		GSessionManager.SessionStopped += OnSessionStopped;
 		GSessionManager.SnapshotsFinished += OnSnapshotsFinished;
 		LocalPlotChanged += OnLocalPlotChanged;
+		IsLocalPlotSpawnedChanged += OnSpawnStateChanged;
+		IsPlotOwnerChanged += OnSpawnStateChanged;
 		MobileGraphicsSettings.SettingsChanged += RefreshSettingsButtons;
 
 		UpdateVisibility();
@@ -103,6 +108,8 @@ public partial class MobileHud : Node, IAutoload
 		GSessionManager.SessionStopped -= OnSessionStopped;
 		GSessionManager.SnapshotsFinished -= OnSnapshotsFinished;
 		LocalPlotChanged -= OnLocalPlotChanged;
+		IsLocalPlotSpawnedChanged -= OnSpawnStateChanged;
+		IsPlotOwnerChanged -= OnSpawnStateChanged;
 		MobileGraphicsSettings.SettingsChanged -= RefreshSettingsButtons;
 
 		ResetControls();
@@ -120,7 +127,7 @@ public partial class MobileHud : Node, IAutoload
 
 		_statsTimer = 0;
 		var fps = Engine.GetFramesPerSecond();
-		var res = MobileGraphicsSettings.GetResolutionLabel(MobileGraphicsSettings.Resolution);
+		var res = MobileLanguage.T(MobileGraphicsSettings.GetResolutionLabel(MobileGraphicsSettings.Resolution));
 		_statsLabel.Text = string.Create(CultureInfo.InvariantCulture, $"{fps:F0} FPS | {res}");
 	}
 
@@ -175,12 +182,19 @@ public partial class MobileHud : Node, IAutoload
 			ResetControls();
 	}
 
+	private void OnSpawnStateChanged(bool? _) => UpdatePlotButton();
+
 	private void UpdatePlotButton()
 	{
 		if (_claimPlotButton is null)
 			return;
 
 		_claimPlotButton.Visible = LocalPlot is null;
+		if (_spawnButton is not null)
+		{
+			_spawnButton.Visible = LocalPlot is not null && IsPlotOwner is true;
+			_spawnButton.Text = MobileLanguage.T(IsLocalPlotSpawned is true ? "STOP" : "START");
+		}
 	}
 
 	private void BuildUi()
@@ -298,6 +312,15 @@ public partial class MobileHud : Node, IAutoload
 		_claimPlotButton = MakeButton("CLAIM PLOT", 170, 52, AccentBg);
 		_claimPlotButton.Pressed += OnClaimPlotPressed;
 		topBar.AddChild(_claimPlotButton);
+
+		_spawnButton = MakeButton("START", 130, 52, AccentBg);
+		_spawnButton.Visible = false;
+		_spawnButton.Pressed += () =>
+		{
+			if (LocalPlot is not null && IsPlotOwner is true)
+				new SetPlotSpawnedAction(IsLocalPlotSpawned is not true).Submit();
+		};
+		topBar.AddChild(_spawnButton);
 
 		var spacer = new Control
 		{
@@ -504,7 +527,8 @@ public partial class MobileHud : Node, IAutoload
 		_inventoryOverlay.AddChild(vbox);
 
 		var header = new HBoxContainer();
-		var title = new Label { Text = "Part Inventory", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+		var title = new Label { Text = MobileLanguage.T("Part Inventory"), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+		title.SetMeta("mobile_text", "Part Inventory");
 		title.AddThemeFontSizeOverride("font_size", 24);
 		header.AddChild(title);
 
@@ -553,7 +577,8 @@ public partial class MobileHud : Node, IAutoload
 		vbox.AddThemeConstantOverride("separation", 12);
 		scroll.AddChild(vbox);
 
-		var title = new Label { Text = "Pause & Settings", HorizontalAlignment = HorizontalAlignment.Center };
+		var title = new Label { Text = MobileLanguage.T("Pause & Settings"), HorizontalAlignment = HorizontalAlignment.Center };
+		title.SetMeta("mobile_text", "Pause & Settings");
 		title.AddThemeFontSizeOverride("font_size", 26);
 		vbox.AddChild(title);
 
@@ -562,7 +587,16 @@ public partial class MobileHud : Node, IAutoload
 		resumeBtn.Pressed += () => SetPauseVisible(false);
 		vbox.AddChild(resumeBtn);
 
-		var resLabel = new Label { Text = "3D Render Resolution (UI stays sharp):" };
+		_languageButton = MakeButton(MobileLanguage.Choice, 0, 48, ButtonBg);
+		_languageButton.Pressed += () =>
+		{
+			MobileLanguage.IsTurkish = !MobileLanguage.IsTurkish;
+			RefreshLanguage();
+		};
+		vbox.AddChild(_languageButton);
+
+		var resLabel = new Label { Text = MobileLanguage.T("3D Render Resolution (UI stays sharp):") };
+		resLabel.SetMeta("mobile_text", "3D Render Resolution (UI stays sharp):");
 		resLabel.AddThemeFontSizeOverride("font_size", 18);
 		vbox.AddChild(resLabel);
 
@@ -582,7 +616,8 @@ public partial class MobileHud : Node, IAutoload
 		}
 		vbox.AddChild(resRow);
 
-		var fpsLabel = new Label { Text = "FPS Limit:" };
+		var fpsLabel = new Label { Text = MobileLanguage.T("FPS Limit:") };
+		fpsLabel.SetMeta("mobile_text", "FPS Limit:");
 		fpsLabel.AddThemeFontSizeOverride("font_size", 18);
 		vbox.AddChild(fpsLabel);
 
@@ -633,6 +668,15 @@ public partial class MobileHud : Node, IAutoload
 		togglesRow.AddChild(_touchToggleButton);
 		_touchToggleButton.Visible = !IsMobilePlatform;
 
+		_editorPanelsButton = MakeButton("Editor panels: Off", 210, 48, ButtonBg);
+		_editorPanelsButton.Visible = IsMobilePlatform;
+		_editorPanelsButton.Pressed += () =>
+		{
+			MobileEditorPanels.Toggle();
+			RefreshSettingsButtons();
+		};
+		togglesRow.AddChild(_editorPanelsButton);
+
 		vbox.AddChild(togglesRow);
 
 		var quitBtn = MakeButton("Quit to Menu", 0, 54, DangerBg);
@@ -641,8 +685,35 @@ public partial class MobileHud : Node, IAutoload
 		vbox.AddChild(quitBtn);
 	}
 
+	private void RefreshLanguage()
+	{
+		if (_root is not null)
+			RefreshLocalizedText(_root);
+		if (_languageButton is not null)
+			_languageButton.Text = MobileLanguage.Choice;
+		RefreshSettingsButtons();
+		RefreshHotbarVisuals();
+		UpdatePlotButton();
+	}
+
+	private static void RefreshLocalizedText(Node node)
+	{
+		if (node.HasMeta("mobile_text"))
+		{
+			var text = MobileLanguage.T(node.GetMeta("mobile_text").AsString());
+			if (node is Button button)
+				button.Text = text;
+			else if (node is Label label)
+				label.Text = text;
+		}
+		foreach (var child in node.GetChildren())
+			RefreshLocalizedText(child);
+	}
+
 	private void RefreshSettingsButtons()
 	{
+		if (_editorPanelsButton is not null)
+			_editorPanelsButton.Text = MobileLanguage.T(MobileEditorPanels.IsVisible ? "Editor panels: On" : "Editor panels: Off");
 		foreach (var (res, btn) in _resButtons)
 			btn.AddThemeStyleboxOverride(
 				"normal", MakeStyle(res == MobileGraphicsSettings.Resolution ? ActiveBg : ButtonBg, 8));
@@ -653,21 +724,21 @@ public partial class MobileHud : Node, IAutoload
 
 		if (_shadowsButton is not null)
 		{
-			_shadowsButton.Text = MobileGraphicsSettings.ShadowsEnabled ? "Shadows: On" : "Shadows: Off";
+			_shadowsButton.Text = MobileLanguage.T(MobileGraphicsSettings.ShadowsEnabled ? "Shadows: On" : "Shadows: Off");
 			_shadowsButton.AddThemeStyleboxOverride(
 				"normal", MakeStyle(MobileGraphicsSettings.ShadowsEnabled ? ActiveBg : ButtonBg, 8));
 		}
 
 		if (_glowButton is not null)
 		{
-			_glowButton.Text = MobileGraphicsSettings.GlowEnabled ? "Glow: On" : "Glow: Off";
+			_glowButton.Text = MobileLanguage.T(MobileGraphicsSettings.GlowEnabled ? "Glow: On" : "Glow: Off");
 			_glowButton.AddThemeStyleboxOverride(
 				"normal", MakeStyle(MobileGraphicsSettings.GlowEnabled ? ActiveBg : ButtonBg, 8));
 		}
 
 		if (_touchToggleButton is not null)
 		{
-			_touchToggleButton.Text = _isEnabledOnPlatform ? "Touch HUD: On" : "Touch HUD: Off";
+			_touchToggleButton.Text = MobileLanguage.T(_isEnabledOnPlatform ? "Touch HUD: On" : "Touch HUD: Off");
 			_touchToggleButton.AddThemeStyleboxOverride(
 				"normal", MakeStyle(_isEnabledOnPlatform ? ActiveBg : ButtonBg, 8));
 		}
@@ -745,7 +816,7 @@ public partial class MobileHud : Node, IAutoload
 		{
 			var btn = _hotbarButtons[i];
 			var id = _hotbarAssetIds[i];
-			var name = id > 0 && GAssets.GetAsset(id) is { } asset ? ShortLabel(asset.Name) : $"{i + 1}";
+			var name = id > 0 && GAssets.GetAsset(id) is { } asset ? ShortLabel(MobileLanguage.T(asset.Name)) : $"{i + 1}";
 			btn.Text = name;
 			var bg = i == _selectedHotbarSlot && !_isDestructMode ? ActiveBg : ButtonBg;
 			btn.AddThemeStyleboxOverride("normal", MakeStyle(bg, 8));
@@ -908,7 +979,7 @@ public partial class MobileHud : Node, IAutoload
 	private async Task QuitSessionAsync()
 	{
 		SetPauseVisible(false);
-		if (await Main.ConfirmEndingSessionAsync("End Session?", "Quitting the session").ConfigureAwait(true))
+		if (await Main.ConfirmEndingSessionAsync(MobileLanguage.T("End Session?"), MobileLanguage.T("Quitting the session")).ConfigureAwait(true))
 			GSessionManager.StopSession();
 	}
 
@@ -919,10 +990,11 @@ public partial class MobileHud : Node, IAutoload
 	{
 		var btn = new Button
 		{
-			Text = text,
+			Text = MobileLanguage.T(text),
 			CustomMinimumSize = new Vector2(minWidth, minHeight),
 			FocusMode = Control.FocusModeEnum.None
 		};
+		btn.SetMeta("mobile_text", text);
 		btn.AddThemeFontSizeOverride("font_size", 16);
 		btn.AddThemeStyleboxOverride("normal", MakeStyle(bg, 8));
 		btn.AddThemeStyleboxOverride("hover", MakeStyle(bg.Lightened(0.1f), 8));

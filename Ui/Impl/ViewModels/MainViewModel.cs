@@ -53,8 +53,11 @@ public sealed partial class MainViewModel : ViewModelBase
 		_services = services;
 		_dispatcher = dispatcher;
 
-		UpdateStats(UserData.GetValue(Section, IsStatsShownKey, true).AsBool());
-		Clock = services.Create<ClockViewModel>();
+		if (ShowDesktopChrome)
+		{
+			UpdateStats(UserData.GetValue(Section, IsStatsShownKey, true).AsBool());
+			Clock = services.Create<ClockViewModel>();
+		}
 		Toaster = services.Create<ToasterViewModel>();
 
 		dispatcher.Input += OnInput;
@@ -71,6 +74,8 @@ public sealed partial class MainViewModel : ViewModelBase
 		GSessionManager.SessionStarted += OnSessionStarted;
 		GSessionManager.SessionStopped += OnSessionStopped;
 	}
+
+	public bool ShowDesktopChrome => !OS.HasFeature("android") && !OS.HasFeature("mobile");
 
 	[ObservableProperty]
 	[DisposeOldObservableValueOnChanging]

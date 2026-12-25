@@ -42,7 +42,8 @@ public sealed partial class MainView : UserControl, IViewFor<MainViewModel>
 
 #if DEBUG
 		// Not the layout time graph: showing each pass's timing changes the composition target, so all of it redraws
-		_topLevel?.RendererDiagnostics.DebugOverlays =
+		if (!OS.HasFeature("android") && !OS.HasFeature("mobile"))
+			_topLevel?.RendererDiagnostics.DebugOverlays =
 			RendererDebugOverlays.Fps |
 			RendererDebugOverlays.RenderTimeGraph;
 #endif

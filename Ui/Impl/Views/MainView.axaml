@@ -80,6 +80,7 @@
             </Border>
 
             <StackPanel
+                IsVisible="{Binding ShowDesktopChrome}"
                 Orientation="Horizontal" Spacing="4"
                 HorizontalAlignment="Right" VerticalAlignment="Top">
 

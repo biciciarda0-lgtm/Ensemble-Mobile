@@ -13,20 +13,20 @@
         Spacing="8"
         HorizontalAlignment="Center" VerticalAlignment="Center">
 
-        <TextBlock Text="Session Mode:" />
+        <TextBlock x:Name="SessionModeLabel" Text="Session Mode:" />
 
         <Button
-            Content="Single-Player (Offline)"
+            x:Name="SingleButton" Content="Single-Player (Offline)"
             Command="{Binding GoToSinglePlayerCommand}"
             ToolTip.Tip="Configures a local session only you can play in." />
 
         <Button
-            Content="Multi-Player (Online)"
+            x:Name="MultiButton" Content="Multi-Player (Online)"
             Command="{Binding GoToMultiPlayerCommand}"
             ToolTip.Tip="Configures a networked session others can join." />
 
         <Button
-            Content="&lt;- Back"
+            x:Name="BackButton" Content="&lt;- Back"
             Command="{Binding GoBackCommand}"
             ToolTip.Tip="Goes back. (Bound to Backspace)" />
     </StackPanel>

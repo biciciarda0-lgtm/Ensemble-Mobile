@@ -87,7 +87,7 @@
 
                 <Border Classes="primary">
                     <Button
-                        Content="Play (Esc)"
+                        x:Name="PlayButton" Content="Play (Esc)"
                         Command="{Binding GoToSessionCommand}"
                         ToolTip.Tip="Opens the session menu.&#x0a;Escape skips it and starts a single-player session." />
                 </Border>
@@ -97,24 +97,26 @@
                     HorizontalAlignment="Center">
 
                     <Button
-                        Content="Doc-Files"
+                        x:Name="DocsButton" Content="Doc-Files"
                         Command="{Binding GoToDocFileViewerCommand}"
                         ToolTip.Tip="Opens the documentation viewer, including README.md, licenses, etc." />
 
+                    <Button x:Name="LanguageButton" Content="English / Türkçe" Click="OnLanguageClicked" IsVisible="False" />
+
                     <Button
-                        Content="Settings"
+                        x:Name="SettingsButton" Content="Settings"
                         ToolTip.Tip="Opens the settings menu."
                         IsEnabled="False" />
                 </StackPanel>
 
                 <Button
-                    Content="Web Browser"
+                    x:Name="BrowserButton" Content="Web Browser"
                     Command="{Binding GoToWebBrowserCommand}"
                     ToolTip.Tip="Opens the web browser.&#x0a;It currently needs Linux and WPE WebKit,&#x0a;plus GStreamer's good plugins for sound&#x0a;(install them via your package manager)." />
 
                 <Border Classes="danger">
                     <Button
-                        Content="Quit (2x)"
+                        x:Name="QuitButton" Content="Quit (2x)"
                         DoubleTapped="OnQuitButtonDoubleTapped"
                         ToolTip.Tip="Shuts down the game. (Double-click)" />
                 </Border>
