@@ -22,6 +22,14 @@ public partial class CharacterController : CharacterBody3D
 	private static readonly StringName[] MoveActions =
 		[MoveLeftAction, MoveRightAction, MoveForwardAction, MoveBackwardAction];
 
+	private CollisionShape3D? _collider;
+	private CapsuleShape3D? _capsule;
+	private Node3D? _meshNode;
+	private CapsuleShape3D? _standCheckShape;
+	private PhysicsShapeQueryParameters3D? _standCheckQuery;
+	private bool _crouchKeyToggleHeld;
+	private bool _keyboardCrouchToggled;
+
 	[Export(PropertyHint.Range, "0,0,or_greater,hide_slider,suffix:m/s")]
 	public float WalkSpeed { get; set; } = 6f;
 
@@ -43,12 +51,45 @@ public partial class CharacterController : CharacterBody3D
 
 	internal bool IsSeated { get; set; }
 
+	/// <summary>When true, FreeBuild camera owns movement input so the character remains anchored.</summary>
+	internal bool IsMovementPausedForFreeCam { get; set; }
+
+	/// <summary>True while physically crouched (including while blocked under a ceiling/vehicle).</summary>
+	public bool IsCrouching { get; private set; }
+
+	/// <summary>Smooth 0..1 crouch interpolation blend (0 = standing, 1 = crouched).</summary>
+	public float CrouchBlend { get; private set; }
+
+	/// <summary>Current eye offset Y relative to body origin, driven by <see cref="CrouchBlend" />.</summary>
+	public float CurrentEyeOffsetY => CrouchMath.GetEyeOffsetY(CrouchBlend);
+
 	[Export] public Camera3D Camera { get; set; } = null!;
 	[Export] public Node3D Terrain { get; set; } = null!; // Terrain3D, whose C# bindings the game leaves out
 
 	public override void _Ready()
 	{
 		PhysicsServer3D.BodySetEnableContinuousCollisionDetection(GetRid(), true);
+
+		_collider = GetNodeOrNull<CollisionShape3D>("Collider");
+		_meshNode = GetNodeOrNull<Node3D>("Mesh");
+		if (_collider?.Shape is CapsuleShape3D originalCapsule)
+		{
+			// Duplicate so modifying capsule height never mutates the shared resource for remote players
+			_capsule = (CapsuleShape3D)originalCapsule.Duplicate();
+			_collider.Shape = _capsule;
+		}
+
+		_standCheckShape = new CapsuleShape3D
+		{
+			Radius = CrouchMath.CapsuleRadius * 0.94f,
+			Height = CrouchMath.StandingHeight - 0.04f
+		};
+		_standCheckQuery = new PhysicsShapeQueryParameters3D
+		{
+			Shape = _standCheckShape,
+			CollisionMask = CollisionMask,
+			Exclude = [GetRid()]
+		};
 
 		Camera.MakeCurrent();
 
@@ -65,20 +106,28 @@ public partial class CharacterController : CharacterBody3D
 		Visible = !isFirstPerson;
 
 		if (IsSeated)
+		{
+			UpdateCrouchState(false, delta);
 			return;
+		}
+
+		var wantsCrouch = ReadCrouchIntent();
+		UpdateCrouchState(wantsCrouch, delta);
 
 		var velocity = Velocity;
 
 		if (!IsOnFloor())
 			velocity += GetGravity() * (float)delta;
-		else if (!InputSink.IsSunk && (Input.IsActionPressed(JumpAction) || TouchInput.JumpPressed))
+		else if (!IsMovementPausedForFreeCam && !InputSink.IsSunk &&
+		         (Input.IsActionPressed(JumpAction) || TouchInput.JumpPressed) &&
+		         (!IsCrouching || CanStandUp()))
 			velocity.Y = MathF.Sqrt(2 * JumpHeight * -GetGravity().Y);
 
-		var inputDirection = InputSink.IsSunk
+		var inputDirection = InputSink.IsSunk || IsMovementPausedForFreeCam
 			? Vector2.Zero
 			: Input.GetVector(MoveLeftAction, MoveRightAction, MoveForwardAction, MoveBackwardAction);
 
-		if (!InputSink.IsSunk && TouchInput.MoveVector != Vector2.Zero)
+		if (!InputSink.IsSunk && !IsMovementPausedForFreeCam && TouchInput.MoveVector != Vector2.Zero)
 		{
 			inputDirection += TouchInput.MoveVector;
 			if (inputDirection.LengthSquared() > 1f)
@@ -91,7 +140,8 @@ public partial class CharacterController : CharacterBody3D
 		{
 			var moveDirection = new Vector3(inputDirection.X, 0, inputDirection.Y).Rotated(Vector3.Up, cameraYaw);
 
-			var speed = Input.IsActionPressed(RunAction) ? RunSpeed : WalkSpeed;
+			var baseSpeed = Input.IsActionPressed(RunAction) ? RunSpeed : WalkSpeed;
+			var speed = IsCrouching ? WalkSpeed * CrouchMath.CrouchSpeedMultiplier : baseSpeed;
 			velocity.X = moveDirection.X * speed;
 			velocity.Z = moveDirection.Z * speed;
 
@@ -112,13 +162,77 @@ public partial class CharacterController : CharacterBody3D
 
 		// In first person, the character faces wherever the camera does, moving or not. The camera looks down its
 		// -Z, and the character faces its +Z.
-		if (isFirstPerson)
+		if (isFirstPerson && !IsMovementPausedForFreeCam)
 			Rotation = Rotation with { Y = Mathf.Wrap(cameraYaw + float.Pi, -float.Pi, float.Pi) };
 
 		Velocity = velocity;
 		MoveAndSlide();
 
 		PressOnFloor();
+	}
+
+	private bool ReadCrouchIntent()
+	{
+		if (InputSink.IsSunk)
+			return IsCrouching;
+
+		var cDown = Input.IsPhysicalKeyPressed(Key.C);
+		if (cDown && !_crouchKeyToggleHeld)
+			_keyboardCrouchToggled = !_keyboardCrouchToggled;
+		_crouchKeyToggleHeld = cDown;
+
+		var ctrlHeld = Input.IsPhysicalKeyPressed(Key.Ctrl);
+		return TouchInput.CrouchToggled || _keyboardCrouchToggled || ctrlHeld;
+	}
+
+	private void UpdateCrouchState(bool wantsCrouch, double delta)
+	{
+		if (wantsCrouch)
+			IsCrouching = true;
+		else if (IsCrouching && CanStandUp())
+			IsCrouching = false;
+
+		var target = IsCrouching ? 1f : 0f;
+		CrouchBlend = float.Lerp(CrouchBlend, target, Smoothing.GetWeight(CrouchMath.TransitionRate, delta));
+		if (MathF.Abs(CrouchBlend - target) < 0.002f)
+			CrouchBlend = target;
+
+		ApplyCapsuleHeight(CrouchBlend);
+	}
+
+	private void ApplyCapsuleHeight(float blend)
+	{
+		if (_collider is not null && _capsule is not null)
+		{
+			_capsule.Height = CrouchMath.GetCapsuleHeight(blend);
+			var pos = _collider.Position;
+			pos.Y = CrouchMath.GetColliderCenterY(blend);
+			_collider.Position = pos;
+		}
+
+		if (_meshNode is not null)
+		{
+			var scaleY = CrouchMath.GetVisualScaleY(blend);
+			_meshNode.Scale = new Vector3(1f, scaleY, 1f);
+			var meshPos = _meshNode.Position;
+			meshPos.Y = (scaleY - 1f) * (CrouchMath.StandingHeight * 0.5f);
+			_meshNode.Position = meshPos;
+		}
+	}
+
+	/// <summary>
+	///     Tests whether there is enough overhead clearance (e.g. under vehicles or low ceilings)
+	///     to safely expand the player's physical collision capsule back to standing height.
+	/// </summary>
+	public bool CanStandUp()
+	{
+		if (_standCheckQuery is null || GetWorld3D()?.DirectSpaceState is not { } space)
+			return true;
+
+		var checkPos = GlobalPosition + new Vector3(0f, CrouchMath.GetStandingCheckCenterY(), 0f);
+		_standCheckQuery.Transform = new Transform3D(Basis.Identity, checkPos);
+		var hits = space.IntersectShape(_standCheckQuery, 1);
+		return hits.Count == 0;
 	}
 
 	/// <summary>

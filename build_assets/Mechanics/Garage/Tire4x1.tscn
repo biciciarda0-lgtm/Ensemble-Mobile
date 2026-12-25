@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" uid="uid://chfhof1o4nmth" path="res://Scripts/Assets/AssetHandle.cs" id="1_ipjm3"]
 [ext_resource type="Script" uid="uid://ceyc15wgcmlmc" path="res://Scripts/Assets/Components/Paintable.cs" id="2_siylb"]
+[ext_resource type="Script" path="res://Scripts/Assets/Wheels/WheelVisual.cs" id="3_wheel"]
 [ext_resource type="Texture2D" path="res://assets/textures/rubber_tire_tread.png" id="99_tex1"]
 
 [sub_resource type="CylinderShape3D" id="CylinderShape3D_gflwd"]
@@ -11,27 +12,27 @@ radius = 0.999
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_puxdk"]
 shading_mode = 2
 albedo_texture = ExtResource("99_tex1")
-roughness = 0.92
+roughness = 0.90
 uv1_triplanar = true
 uv1_scale = Vector3(2, 2, 2)
-
 
 [sub_resource type="CylinderMesh" id="CylinderMesh_dvw24"]
 material = SubResource("StandardMaterial3D_puxdk")
 top_radius = 1.0
 bottom_radius = 1.0
 height = 0.5
-radial_segments = 32
+radial_segments = 24
 rings = 0
 
 [sub_resource type="StandardMaterial3D" id="rimMat"]
-albedo_color = Color(0.65,0.73,0.8,1)
-metallic = 0.4
+albedo_color = Color(0.86, 0.72, 0.16, 1)
+metallic = 0.35
+roughness = 0.42
 
 [sub_resource type="CylinderMesh" id="rim"]
 material = SubResource("rimMat")
-top_radius = 0.536
-bottom_radius = 0.536
+top_radius = 0.52
+bottom_radius = 0.52
 height = 0.502
 radial_segments = 16
 rings = 0
@@ -40,14 +41,14 @@ rings = 0
 script = ExtResource("1_ipjm3")
 AssetId = 122
 AssetName = &"Tire 4x1"
-Description = &"Tire 4x1"
+Description = &"Tractor tire (heavy steel yellow rim, V-chevron lugs)"
 Properties = Dictionary[StringName, Variant]({
 &"ghost": false,
 &"_colorHex": "404040",
 &"_materialId": 1
 })
 MaxInstanceCount = 500
-Density = 46.875
+Density = 52.0
 
 [node name="Collider" type="CollisionShape3D" parent="." unique_id=262735334]
 shape = SubResource("CylinderShape3D_gflwd")
@@ -58,6 +59,10 @@ mesh = SubResource("CylinderMesh_dvw24")
 [node name="Rim" type="MeshInstance3D" parent="."]
 mesh = SubResource("rim")
 cast_shadow = 0
+
+[node name="WheelVisual" type="Node3D" parent="."]
+script = ExtResource("3_wheel")
+ArchetypeId = 3
 
 [node name="Paintable" type="Node" parent="." node_paths=PackedStringArray("Excluded") unique_id=1136470923]
 script = ExtResource("2_siylb")

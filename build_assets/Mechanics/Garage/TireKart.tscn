@@ -1,0 +1,70 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" uid="uid://chfhof1o4nmth" path="res://Scripts/Assets/AssetHandle.cs" id="1_ipjm3"]
+[ext_resource type="Script" uid="uid://ceyc15wgcmlmc" path="res://Scripts/Assets/Components/Paintable.cs" id="2_siylb"]
+[ext_resource type="Script" path="res://Scripts/Assets/Wheels/WheelVisual.cs" id="3_wheel"]
+[ext_resource type="Texture2D" path="res://assets/textures/rubber_tire_tread.png" id="99_tex1"]
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_kart"]
+height = 0.375
+radius = 0.3115
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_kart"]
+shading_mode = 2
+albedo_texture = ExtResource("99_tex1")
+roughness = 0.86
+uv1_triplanar = true
+uv1_scale = Vector3(2, 2, 2)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_kart"]
+material = SubResource("StandardMaterial3D_kart")
+top_radius = 0.3125
+bottom_radius = 0.3125
+height = 0.375
+radial_segments = 16
+rings = 0
+
+[sub_resource type="StandardMaterial3D" id="rimMat_kart"]
+albedo_color = Color(0.84, 0.87, 0.92, 1)
+metallic = 0.78
+roughness = 0.26
+
+[sub_resource type="CylinderMesh" id="rim_kart"]
+material = SubResource("rimMat_kart")
+top_radius = 0.18
+bottom_radius = 0.18
+height = 0.377
+radial_segments = 12
+rings = 0
+
+[node name="Tire Kart" type="StaticBody3D" unique_id=726135626]
+script = ExtResource("1_ipjm3")
+AssetId = 126
+AssetName = &"Tire Kart"
+Description = &"Small karting tire (semi-slick tread, 4-spoke racing hub)"
+Properties = Dictionary[StringName, Variant]({
+&"ghost": false,
+&"_colorHex": "2D2F33",
+&"_materialId": 1
+})
+MaxInstanceCount = 500
+Density = 40.0
+
+[node name="Collider" type="CollisionShape3D" parent="." unique_id=262735426]
+shape = SubResource("CylinderShape3D_kart")
+
+[node name="Mesh" type="MeshInstance3D" parent="." unique_id=529259826]
+mesh = SubResource("CylinderMesh_kart")
+
+[node name="Rim" type="MeshInstance3D" parent="."]
+mesh = SubResource("rim_kart")
+cast_shadow = 0
+
+[node name="WheelVisual" type="Node3D" parent="."]
+script = ExtResource("3_wheel")
+ArchetypeId = 6
+
+[node name="Paintable" type="Node" parent="." node_paths=PackedStringArray("Excluded") unique_id=1136471026]
+script = ExtResource("2_siylb")
+Excluded = [NodePath("../Rim")]
+metadata/_custom_type_script = "uid://ceyc15wgcmlmc"

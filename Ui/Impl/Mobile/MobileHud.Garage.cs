@@ -80,14 +80,14 @@ public partial class MobileHud
 
 	private void BuildGarage(Control parent, Control root)
 	{
-		_toolsKey = MakeButton("TUNE", 120, 64, AccentBg);
+		_toolsKey = MakeButton("TUNE", 132, 54, AccentBg);
 		_toolsKey.Pressed += () => _garageRequested = true;
-		Pin(parent, _toolsKey, 18, 178);
+		Pin(parent, _toolsKey, 16, 140);
 		var history = new HBoxContainer();
 		_history = history;
-		Pin(parent, history, 156, 99);
-		var undo = MakeButton("Undo", 88, 56, ButtonBg);
-		var redo = MakeButton("Redo", 88, 56, ButtonBg);
+		Pin(parent, history, 160, 76);
+		var undo = MakeButton("Undo", 84, 54, ButtonBg);
+		var redo = MakeButton("Redo", 84, 54, ButtonBg);
 		undo.Pressed += () => { if (GToolManager.UndoRedo.CanUndo) GToolManager.UndoRedo.Undo(); };
 		redo.Pressed += () => { if (GToolManager.UndoRedo.CanRedo) GToolManager.UndoRedo.Redo(); };
 		history.AddChild(undo);
@@ -114,8 +114,8 @@ public partial class MobileHud
 			button.ToggleMode = true;
 			button.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
 			button.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-			button.AddThemeStyleboxOverride("pressed", MakeStyle(ActiveBg,8));
-			_pedals.Add(button,key);
+			button.AddThemeStyleboxOverride("pressed", MakeStyle(ActiveBg, 8));
+			_pedals.Add(button, key);
 			button.ButtonDown += () => TouchInput.HeldKeys.Add(key);
 			button.ButtonUp += () => ReleasePedal(button);
 			button.Pressed += () => button.SetPressedNoSignal(_driveFingers.ContainsValue(button));
@@ -131,7 +131,7 @@ public partial class MobileHud
 		Pedal("2 −", Key.F, ButtonBg);
 		Pedal("REV", Key.S, DangerBg);
 		_garage = new PanelContainer { Visible = false };
-		_garage.AddThemeStyleboxOverride("panel", MakeStyle(new Color(.055f,.08f,.12f,.98f), 16));
+		_garage.AddThemeStyleboxOverride("panel", MakeStyle(new Color(.055f, .08f, .12f, .98f), 16));
 		root.AddChild(_garage);
 		_garage.AnchorLeft = .15f;
 		_garage.AnchorRight = .85f;
@@ -153,6 +153,7 @@ public partial class MobileHud
 		if (_driving == seated || _playLayer is null) return;
 		_driving = seated;
 		ResetControls();
+		SetWorldMenuVisible(false);
 		if (_exitKey is not null) _exitKey.Visible = seated;
 		if (_drive is not null) _drive.Visible = seated;
 		_steering.Visible = seated;
@@ -164,6 +165,7 @@ public partial class MobileHud
 		if (_rotateAxisBar is not null) _rotateAxisBar.Visible = !seated;
 		if (_playLayer.GetNodeOrNull<Control>("Hotbar") is { } hotbar)
 			hotbar.Visible = !seated;
+		RefreshHudModeVisibility();
 		Log.Information("MobileHud: Drive mode updated (seated={Seated})", seated);
 	}
 
@@ -192,6 +194,7 @@ public partial class MobileHud
 		var target = handle != null && !handle.IsQueuedForDeletion() && ToolCommon.IsHandleLocal(handle) && IsLocalPlotSpawned is false
 			? handle.Instance : null;
 		ResetControls();
+		SetWorldMenuVisible(false);
 		_garage.Visible = true;
 		UpdatePlayLayer();
 		var column = new VBoxContainer();
@@ -201,10 +204,10 @@ public partial class MobileHud
 		var title = new Label { Text = "  " + (target == null ? L("Parçaya nişan al", "Aim at a part") :
 			MobileLanguage.T(target.Asset.Name)), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
 		header.AddChild(title);
-		var cancel = MakeButton(L("İptal","Cancel"),110,60,ButtonBg);
+		var cancel = MakeButton(L("İptal", "Cancel"), 110, 60, ButtonBg);
 		cancel.Pressed += CloseGarage;
 		header.AddChild(cancel);
-		var apply = MakeButton(L("Uygula","Apply"),140,60,AccentBg);
+		var apply = MakeButton(L("Uygula", "Apply"), 140, 60, AccentBg);
 		header.AddChild(apply);
 		var scroll = new ScrollContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill };
 		column.AddChild(scroll);
@@ -220,10 +223,10 @@ public partial class MobileHud
 		HSlider Slider(string label, double initial, double min, double max, double step)
 		{
 			var row = Row();
-			var value = new Label { CustomMinimumSize = new Vector2(235,56), VerticalAlignment = VerticalAlignment.Center };
+			var value = new Label { CustomMinimumSize = new Vector2(235, 56), VerticalAlignment = VerticalAlignment.Center };
 			row.AddChild(value);
 			var slider = new HSlider { MinValue = min, MaxValue = max, Step = step, Value = initial,
-				SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(200,56) };
+				SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(200, 56) };
 			void Display(double v) => value.Text = $"  {label}   {v:0.##}";
 			Display(slider.Value);
 			slider.ValueChanged += Display;
@@ -234,14 +237,14 @@ public partial class MobileHud
 		{
 			var row = Row();
 			var group = new ButtonGroup();
-			for (int i=0; i<labels.Length; i++)
+			for (int i = 0; i < labels.Length; i++)
 			{
 				int index = i;
-				var b = MakeButton(labels[i],90,58,ButtonBg);
+				var b = MakeButton(labels[i], 90, 58, ButtonBg);
 				b.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
 				b.ToggleMode = true;
 				b.ButtonGroup = group;
-				b.AddThemeStyleboxOverride("pressed", MakeStyle(ActiveBg,8));
+				b.AddThemeStyleboxOverride("pressed", MakeStyle(ActiveBg, 8));
 				b.ButtonPressed = initial == i;
 				b.Pressed += () => selected(index);
 				row.AddChild(b);
@@ -256,7 +259,7 @@ public partial class MobileHud
 			{
 				if (!Has(key)) return;
 				var check = new CheckButton { Text = label, ButtonPressed = props.GetValue(key).AsBool(),
-					CustomMinimumSize = new Vector2(0,56) };
+					CustomMinimumSize = new Vector2(0, 56) };
 				check.Toggled += on => changes[key] = on;
 				rows.AddChild(check);
 			}
@@ -264,51 +267,51 @@ public partial class MobileHud
 			{
 				var speed = Number("speed");
 				var sign = speed < 0 ? -1 : 1;
-				rows.AddChild(new Label { Text = L("  Mil ucundan bakınca • ileri komutu","  Looking at shaft • forward input") });
-				var rpm = Slider("RPM",Math.Abs(speed),0,1000,1);
-				rpm.ValueChanged += v => changes["speed"] = sign*v;
-				Options([L("Saat yönü","Clockwise"),L("Saat yönünün tersi","Counterclockwise")],sign < 0 ? 0 : 1,
-					i => { sign = i == 0 ? -1 : 1; changes["speed"] = sign*rpm.Value; });
-				Slider(L("Tork","Torque")+" (Nm)",Number("torque"),0,20000,25).ValueChanged += v => changes["torque"] = v;
+				rows.AddChild(new Label { Text = L("  Mil ucundan bakınca • ileri komutu", "  Looking at shaft • forward input") });
+				var rpm = Slider("RPM", Math.Abs(speed), 0, 1000, 1);
+				rpm.ValueChanged += v => changes["speed"] = sign * v;
+				Options([L("Saat yönü", "Clockwise"), L("Saat yönünün tersi", "Counterclockwise")], sign < 0 ? 0 : 1,
+					i => { sign = i == 0 ? -1 : 1; changes["speed"] = sign * rpm.Value; });
+				Slider(L("Tork", "Torque") + " (Nm)", Number("torque"), 0, 20000, 25).ValueChanged += v => changes["torque"] = v;
 				if (Has("maxAngle"))
-					Slider(L("Açı","Angle")+" °",Number("maxAngle"),0,180,1).ValueChanged += v => changes["maxAngle"] = v;
-				Toggle("returnsToCenter",L("Merkeze dön","Return to center"));
-				Toggle("brakesWhenIdle",L("Boşta fren","Brake when idle"));
+					Slider(L("Açı", "Angle") + " °", Number("maxAngle"), 0, 180, 1).ValueChanged += v => changes["maxAngle"] = v;
+				Toggle("returnsToCenter", L("Merkeze dön", "Return to center"));
+				Toggle("brakesWhenIdle", L("Boşta fren", "Brake when idle"));
 			}
 			if (Has("stiffness") && Has("damping") && Has("targetLength") && Has("minLength") && Has("maxLength"))
 			{
-				var spring = Slider(L("Sertlik","Stiffness")+" N/m", Number("stiffness"),0,100000,50);
-				var damper = Slider(L("Sönüm","Damping")+" Ns/m", Number("damping"),0,10000,10);
+				var spring = Slider(L("Sertlik", "Stiffness") + " N/m", Number("stiffness"), 0, 100000, 50);
+				var damper = Slider(L("Sönüm", "Damping") + " Ns/m", Number("damping"), 0, 10000, 10);
 				spring.ValueChanged += v => changes["stiffness"] = v;
 				damper.ValueChanged += v => changes["damping"] = v;
 				var presets = Row();
 				void Preset(string label, double k, double c)
 				{
-					var button = MakeButton(label,140,54,ButtonBg);
+					var button = MakeButton(label, 140, 54, ButtonBg);
 					button.Pressed += () => { spring.Value = k; damper.Value = c; };
 					presets.AddChild(button);
 				}
-				Preset(L("Hafif","Light"),5000,500);
-				Preset(L("Orta","Medium"),15000,1500);
-				Preset(L("Ağır","Heavy"),40000,4000);
+				Preset(L("Hafif", "Light"), 5000, 500);
+				Preset(L("Orta", "Medium"), 15000, 1500);
+				Preset(L("Ağır", "Heavy"), 40000, 4000);
 
 				// Existing save and replication fields use grid units. Zero means the physical stop.
 				var min = Math.Clamp(Number("minLength") * GridToWorldScale, .30, 1);
-				var max = Number("maxLength") == 0 ? 4 : Math.Clamp(Number("maxLength") * GridToWorldScale,min,4);
-				var lower = Slider(L("En kısa","Minimum")+" (m)",min,.30,1,.01);
-				var upper = Slider(L("En uzun","Maximum")+" (m)",max,.30,4,.01);
-				var rest = Slider(L("Serbest boy","Rest length")+" (m)",Number("targetLength")*GridToWorldScale,min,max,.01);
+				var max = Number("maxLength") == 0 ? 4 : Math.Clamp(Number("maxLength") * GridToWorldScale, min, 4);
+				var lower = Slider(L("En kısa", "Minimum") + " (m)", min, .30, 1, .01);
+				var upper = Slider(L("En uzun", "Maximum") + " (m)", max, .30, 4, .01);
+				var rest = Slider(L("Serbest boy", "Rest length") + " (m)", Number("targetLength") * GridToWorldScale, min, max, .01);
 				void UpdateStops()
 				{
 					rest.MinValue = lower.Value;
 					rest.MaxValue = upper.Value;
-					changes["minLength"] = lower.Value/GridToWorldScale;
-					changes["maxLength"] = upper.Value/GridToWorldScale;
-					changes["targetLength"] = rest.Value/GridToWorldScale;
+					changes["minLength"] = lower.Value / GridToWorldScale;
+					changes["maxLength"] = upper.Value / GridToWorldScale;
+					changes["targetLength"] = rest.Value / GridToWorldScale;
 				}
 				lower.ValueChanged += v => { if (upper.Value < v) upper.Value = v; UpdateStops(); };
 				upper.ValueChanged += v => { if (lower.Value > v) lower.Value = v; UpdateStops(); };
-				rest.ValueChanged += v => changes["targetLength"] = v/GridToWorldScale;
+				rest.ValueChanged += v => changes["targetLength"] = v / GridToWorldScale;
 				rows.AddChild(new Label { Text = L("  Ön yük için serbest boyu montaj boyundan uzun seç.",
 					"  Set rest length above installed length for preload.") });
 			}
@@ -316,38 +319,38 @@ public partial class MobileHud
 			{
 				string f = Has("forwardKey") ? "forwardKey" : "extendKey";
 				string r = f == "forwardKey" ? "reverseKey" : "retractKey";
-				Key[] plus = [Key.W,Key.A,Key.T,Key.R], minus = [Key.S,Key.D,Key.G,Key.F];
-				rows.AddChild(new Label { Text = L("  Koltuk kumandası","  Driver controls") });
-				Options([L("Gaz","Throttle"),L("Direksiyon","Steer"),"1  T/G","2  R/F"],
+				Key[] plus = [Key.W, Key.A, Key.T, Key.R], minus = [Key.S, Key.D, Key.G, Key.F];
+				rows.AddChild(new Label { Text = L("  Koltuk kumandası", "  Driver controls") });
+				Options([L("Gaz", "Throttle"), L("Direksiyon", "Steer"), "1  T/G", "2  R/F"],
 					Array.FindIndex(plus, key => key == (Key)props.GetValue(f).AsInt64() &&
-						minus[Array.IndexOf(plus,key)] == (Key)props.GetValue(r).AsInt64()),
-					i => { changes[f]=(long)plus[i]; changes[r]=(long)minus[i]; });
-				Toggle("toggles",L("Tek basışla aç / kapat","Toggle on press"));
+						minus[Array.IndexOf(plus, key)] == (Key)props.GetValue(r).AsInt64()),
+					i => { changes[f] = (long)plus[i]; changes[r] = (long)minus[i]; });
+				Toggle("toggles", L("Tek basışla aç / kapat", "Toggle on press"));
 			}
-			Toggle("hasControls",L("Sürücü koltuğu","Driver seat"));
-			Toggle("ghost",L("Çarpışmasız • simülasyonda","No collision during simulation"));
+			Toggle("hasControls", L("Sürücü koltuğu", "Driver seat"));
+			Toggle("ghost", L("Çarpışmasız • simülasyonda", "No collision during simulation"));
 			if (Has("_colorHex"))
 			{
-				string[] colors = ["FFFFFF","E64A40","F5AC36","36B692","408BE5","354056"];
+				string[] colors = ["FFFFFF", "E64A40", "F5AC36", "36B692", "408BE5", "354056"];
 				string current = props.GetValue("_colorHex").AsString();
 				var row = Row();
 				foreach (var hex in colors)
 				{
-					var swatch = MakeButton("",82,58,new Color(hex));
-					swatch.Pressed += () => { changes["_colorHex"] = hex + (current.Length==8 ? current[6..] : ""); title.Text = "  #"+hex; };
+					var swatch = MakeButton("", 82, 58, new Color(hex));
+					swatch.Pressed += () => { changes["_colorHex"] = hex + (current.Length == 8 ? current[6..] : ""); title.Text = "  #" + hex; };
 					row.AddChild(swatch);
 				}
 			}
 		}
-		var alpha = Slider(L("Arayüz %","HUD %"),_playLayer.Modulate.A*100,40,100,5);
+		var alpha = Slider(L("Arayüz %", "HUD %"), _playLayer.Modulate.A * 100, 40, 100, 5);
 		apply.Pressed += () =>
 		{
 			if (target != null && changes.Count > 0 && IsLocalPlotSpawned is false &&
-			    ReferenceEquals(LocalPlot?.Instances.GetInstance(target.Id),target))
+			    ReferenceEquals(LocalPlot?.Instances.GetInstance(target.Id), target))
 				GToolManager.UndoRedo.SetProperties([(target, changes)]);
 			var opacity = (float)alpha.Value / 100;
-			UserData.SetValue(Section,"hud_alpha",opacity);
-			_playLayer.Modulate = new Color(1,1,1,opacity);
+			UserData.SetValue(Section, "hud_alpha", opacity);
+			_playLayer.Modulate = new Color(1, 1, 1, opacity);
 			CloseGarage();
 		};
 	}

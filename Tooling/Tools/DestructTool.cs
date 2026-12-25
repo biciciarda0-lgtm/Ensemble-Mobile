@@ -45,6 +45,52 @@ public partial class DestructTool : ToolBase
 		return true;
 	}
 
+	/// <summary>
+	///     Removes all instances located inside the grid rectangle between <paramref name="startGrid" />
+	///     and <paramref name="endGrid" /> as a single undoable edit, capped at <see cref="BatchPlacementHelper.MaxBatchCount" />.
+	/// </summary>
+	public int TryBulkDelete(Vector3 startGrid, Vector3 endGrid, Vector3 planeNormal)
+	{
+		if (LocalPlot is not { } plot || IsLocalPlotSpawned is not false)
+			return 0;
+
+		var rect = BatchPlacementHelper.ComputeRectangle(startGrid, endGrid, planeNormal);
+		var targetCells = rect.Cells;
+		var toRemove = new List<GdInstance>(Math.Min(targetCells.Count, BatchPlacementHelper.MaxBatchCount));
+
+		foreach (var raw in plot.Instances.Source.All)
+		{
+			var inst = GdInstance.From(raw);
+			var pos = inst.Position;
+			var matched = false;
+			foreach (var cell in targetCells)
+			{
+				if (pos.DistanceSquaredTo(cell) <= 0.36f)
+				{
+					matched = true;
+					break;
+				}
+			}
+
+			if (!matched)
+				continue;
+
+			toRemove.Add(inst);
+			if (toRemove.Count >= BatchPlacementHelper.MaxBatchCount)
+				break;
+		}
+
+		if (toRemove.Count == 0)
+			return 0;
+
+		UndoRedo.Remove(toRemove);
+		ToolCommon.PlaySound(ToolCommon.AffirmSound);
+		_highlights.ClearHover();
+
+		Log.Verbose("Submitted bulk removal of {Count} instance(s)", toRemove.Count);
+		return toRemove.Count;
+	}
+
 	/// <summary>Removes every instance from the local plot, as one edit.</summary>
 	public void ClearAll()
 	{

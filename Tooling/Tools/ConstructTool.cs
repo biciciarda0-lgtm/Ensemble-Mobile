@@ -4,6 +4,7 @@ using EnsembleRoot.Common.Utils;
 using EnsembleRoot.Scripts.Adornments;
 using EnsembleRoot.Scripts.Assets;
 using EnsembleRoot.Scripts.Assets.Components;
+using EnsembleRoot.Scripts.Assets.Wheels;
 using EnsembleRoot.Scripts.Plots;
 using EnsembleRoot.Scripts.Plots.Placement;
 using Godot;
@@ -28,6 +29,7 @@ public partial class ConstructTool : ToolBase
 	private const float AxisTieTolerance = 1 / 1024f;
 	private const float PreviewOpacity = 3 / 4f;
 	private const double FlashDuration = 1 / 8d;
+	private const int MaxExtraPreviews = 64;
 
 	public static readonly StringName ToggleAction = "tool_construct_toggle";
 	public static readonly Color Theme = new("#40A0FF");
@@ -42,9 +44,12 @@ public partial class ConstructTool : ToolBase
 	private static readonly Color InvalidTint = Colors.Red;
 
 	private readonly PlacementSolver _solver = new();
+	private readonly List<AssetHandle> _extraPreviews = [];
+	private readonly List<(Vector3 Position, Quaternion Rotation)> _pendingExtraPlacements = [];
 
 	private AxialHighlight? _axialHighlight;
 	private Vector3 _gridPosition;
+	private Vector3 _lastHitNormal = Vector3.Up;
 	private bool _isActive;
 	private AssetHandle? _preview;
 	private Quaternion _rotation = Quaternion.Identity;
@@ -52,6 +57,10 @@ public partial class ConstructTool : ToolBase
 	private SolidHighlight? _solidHighlight;
 	private PlacementState? _state;
 	private Transform3D _targetTransform;
+	private SymmetryAxes _symmetryAxes = SymmetryAxes.None;
+	private Vector3 _symmetryPlaneOrigin = Vector3.Zero;
+	private BatchBuildMode _batchMode = BatchBuildMode.Single;
+	private Vector3? _batchAnchor;
 
 	public override Color ThemeColor => Theme;
 
@@ -71,11 +80,75 @@ public partial class ConstructTool : ToolBase
 
 	public int AssetId { get; private set; }
 
+	/// <summary>Active X/Y/Z symmetry mirror flags in plot grid space.</summary>
+	public SymmetryAxes SymmetryAxes
+	{
+		get => _symmetryAxes;
+		set
+		{
+			if (_symmetryAxes == value) return;
+			_symmetryAxes = value;
+			SymmetryChanged?.Invoke();
+		}
+	}
+
+	/// <summary>Origin of the symmetry mirror plane in local plot grid coordinates.</summary>
+	public Vector3 SymmetryPlaneOrigin
+	{
+		get => _symmetryPlaneOrigin;
+		set
+		{
+			_symmetryPlaneOrigin = value;
+			SymmetryChanged?.Invoke();
+		}
+	}
+
+	/// <summary>Active batch placement mode (Single, Line, Rectangle, BulkDelete).</summary>
+	public BatchBuildMode BatchMode
+	{
+		get => _batchMode;
+		set
+		{
+			if (_batchMode == value) return;
+			_batchMode = value;
+			_batchAnchor = null;
+			LastBatchWasClamped = false;
+			BatchChanged?.Invoke();
+		}
+	}
+
+	/// <summary>Current start cell for Line/Rectangle/BulkDelete batch operations, or null if waiting for first tap.</summary>
+	public Vector3? BatchAnchor => _batchAnchor;
+
+	/// <summary>True when the most recent batch preview hit <see cref="BatchPlacementHelper.MaxBatchCount" />.</summary>
+	public bool LastBatchWasClamped { get; private set; }
+
+	/// <summary>Number of extra valid mirrored/batched preview cells currently queued.</summary>
+	public int PendingExtraCount => _pendingExtraPlacements.Count;
+
+	/// <summary>Last hovered grid position in local plot coordinates.</summary>
+	public Vector3 CurrentGridPosition => _gridPosition;
+
+	/// <summary>Last hovered surface normal in local plot coordinates.</summary>
+	public Vector3 CurrentHitNormal => _lastHitNormal;
+
 	private bool CanPlace => _state is PlacementState.Valid;
 	private bool IsSnapping => SnappingIncrementLinear is > 0;
 
 	public event Action<int>? AssetIdChanged;
 	public event Action<Vector3.Axis>? Rotated;
+	public event Action? SymmetryChanged;
+	public event Action? BatchChanged;
+
+	public void ToggleSymmetryAxis(SymmetryAxes axis) => SymmetryAxes ^= axis;
+
+	public void ClearBatchAnchor()
+	{
+		_batchAnchor = null;
+		LastBatchWasClamped = false;
+		HideExtraPreviews();
+		BatchChanged?.Invoke();
+	}
 
 	public override void _UnhandledInput(InputEvent @event)
 	{
@@ -135,6 +208,7 @@ public partial class ConstructTool : ToolBase
 			return;
 
 		AssetId = id;
+		_batchAnchor = null;
 		AssetIdChanged?.Invoke(id);
 
 		var wasActive = _isActive;
@@ -152,6 +226,7 @@ public partial class ConstructTool : ToolBase
 
 	protected override void OnDisable()
 	{
+		_batchAnchor = null;
 		UpdateActive();
 		UpdateGrid();
 	}
@@ -191,6 +266,7 @@ public partial class ConstructTool : ToolBase
 		if (IsSnapping)
 			normal = ToGridAxis(normal);
 
+		_lastHitNormal = normal;
 		_placementRotation = _rotation;
 		if (!TrySnapWheel(hit, toPlot, out _gridPosition))
 		{
@@ -208,13 +284,14 @@ public partial class ConstructTool : ToolBase
 				origin = PlacementSolver.SnapToLattice(origin, MathF.Min(cell, GridToWorldScale));
 
 			_gridPosition = origin / GridToWorldScale;
-
 		}
+
 		_state = PlotPlacement.Evaluate(plot, AssetId, _gridPosition, _placementRotation);
 
 		if (_state is PlacementState.OutOfBounds)
 		{
 			_preview!.Visible = false;
+			HideExtraPreviews();
 			return;
 		}
 
@@ -226,6 +303,104 @@ public partial class ConstructTool : ToolBase
 		_preview.Visible = true;
 		_axialHighlight!.Visible = CanPlace;
 		_solidHighlight!.Visible = !CanPlace;
+
+		UpdateExtraPreviews(plot);
+	}
+
+	private void UpdateExtraPreviews(PlotHandle plot)
+	{
+		_pendingExtraPlacements.Clear();
+		LastBatchWasClamped = false;
+
+		var baseTransforms = new List<(Vector3 Position, Quaternion Rotation)>();
+
+		// 1. Batch cells (Line or Rectangle) if anchor is set
+		if (_batchMode is BatchBuildMode.Line or BatchBuildMode.Rectangle && _batchAnchor is { } anchor)
+		{
+			var batch = _batchMode is BatchBuildMode.Line
+				? BatchPlacementHelper.ComputeLine(anchor, _gridPosition)
+				: BatchPlacementHelper.ComputeRectangle(anchor, _gridPosition, _lastHitNormal);
+
+			LastBatchWasClamped = batch.WasClamped;
+			foreach (var cell in batch.Cells)
+				baseTransforms.Add((cell, _placementRotation));
+		}
+		else
+		{
+			baseTransforms.Add((_gridPosition, _placementRotation));
+		}
+
+		// 2. Symmetry mirroring on top of base cells (respecting MaxBatchCount cap)
+		var allCandidates = new List<(Vector3 Position, Quaternion Rotation)>(baseTransforms.Count);
+		foreach (var (pos, rot) in baseTransforms)
+		{
+			var mirrored = SymmetryHelper.ComputePlacements(AssetId, pos, rot, _symmetryAxes, _symmetryPlaneOrigin);
+			foreach (var entry in mirrored)
+			{
+				if (allCandidates.Count >= BatchPlacementHelper.MaxBatchCount)
+				{
+					LastBatchWasClamped = true;
+					break;
+				}
+				allCandidates.Add((entry.Position, entry.Rotation));
+			}
+			if (allCandidates.Count >= BatchPlacementHelper.MaxBatchCount)
+				break;
+		}
+
+		// Filter out the primary preview position itself and validate bounds/collision
+		var extraIndex = 0;
+		foreach (var (pos, rot) in allCandidates)
+		{
+			if (pos.DistanceSquaredTo(_gridPosition) < 0.0001f)
+				continue;
+
+			if (PlotPlacement.Evaluate(plot, AssetId, pos, rot) is not PlacementState.Valid)
+				continue;
+
+			_pendingExtraPlacements.Add((pos, rot));
+
+			if (extraIndex < MaxExtraPreviews)
+			{
+				var extra = GetOrCreateExtraPreview(extraIndex);
+				if (extra is not null)
+				{
+					extra.GlobalTransform = plot.GridToWorld(pos, rot);
+					extra.Visible = true;
+				}
+				extraIndex++;
+			}
+		}
+
+		for (var i = extraIndex; i < _extraPreviews.Count; i++)
+			_extraPreviews[i].Visible = false;
+	}
+
+	private AssetHandle? GetOrCreateExtraPreview(int index)
+	{
+		if (index < _extraPreviews.Count)
+			return _extraPreviews[index];
+
+		if (GAssetManager.GetPackedOrNull(AssetId) is not { } packed)
+			return null;
+
+		var preview = packed.Instantiate<AssetHandle>();
+		preview.Name = $"ExtraPreview_{index}";
+		preview.SetCollisionLayers(0, 0);
+		preview.InputRayPickable = false;
+		preview.PhysicsInterpolationMode = PhysicsInterpolationModeEnum.Off;
+		preview.Visible = false;
+
+		AddChild(preview);
+
+		foreach (var wheel in preview.GetChildren().OfType<WheelVisual>())
+			wheel.Apply();
+		foreach (var paintable in preview.GetChildren().OfType<Paintable>())
+			paintable.PaintDefaults(preview);
+
+		MakeTranslucent(preview);
+		_extraPreviews.Add(preview);
+		return preview;
 	}
 
 	// Wheel cylinders are centered on local Y. Their contact plane must stay
@@ -233,7 +408,7 @@ public partial class ConstructTool : ToolBase
 	private bool TrySnapWheel(ToolRayHit hit, Transform3D toPlot, out Vector3 position)
 	{
 		position = default;
-		if (!IsSnapping || AssetId is not (4 or 6 or 19 or 24 or 120 or 121 or 122 or 123) ||
+		if (!IsSnapping || !WheelCatalog.IsWheelAsset(AssetId) ||
 		    ToolCommon.FindInHierarchy<AssetHandle>(hit.Collider) is not { AssetId: 13 or 15 or 16 } hub ||
 		    !ToolCommon.IsHandleLocal(hub) || hub.GetNodeOrNull<Node3D>("Head") != hit.Collider ||
 		    hit.Normal.Dot(hub.GlobalBasis.Y) < 0.98f)
@@ -253,14 +428,80 @@ public partial class ConstructTool : ToolBase
 
 	public void TryPlace()
 	{
+		if (LocalPlot is null)
+			return;
+
+		// Two-tap workflow for Line / Rectangle / BulkDelete modes
+		if (_batchMode is BatchBuildMode.Line or BatchBuildMode.Rectangle or BatchBuildMode.BulkDelete)
+		{
+			if (_batchAnchor is null)
+			{
+				if (_preview is { Visible: true } || _batchMode is BatchBuildMode.BulkDelete)
+				{
+					_batchAnchor = _gridPosition;
+					ToolCommon.PlaySound(ToolCommon.AffirmSound);
+					BatchChanged?.Invoke();
+				}
+				return;
+			}
+
+			if (_batchMode is BatchBuildMode.BulkDelete)
+			{
+				GToolManager.Destruct.TryBulkDelete(_batchAnchor.Value, _gridPosition, _lastHitNormal);
+				_batchAnchor = null;
+				HideExtraPreviews();
+				BatchChanged?.Invoke();
+				return;
+			}
+
+			var batchItems = new List<(int AssetId, Vector3 Position, Quaternion Rotation)>();
+			if (CanPlace)
+				batchItems.Add((AssetId, _gridPosition, _placementRotation));
+			foreach (var (pos, rot) in _pendingExtraPlacements)
+				batchItems.Add((AssetId, pos, rot));
+
+			_batchAnchor = null;
+			HideExtraPreviews();
+			BatchChanged?.Invoke();
+
+			if (batchItems.Count > 0)
+			{
+				UndoRedo.AddMany(batchItems);
+				ToolCommon.PlaySound(ToolCommon.AffirmSound);
+				Log.Verbose("Submitted batch placement of {Count} asset(s) (id={AssetId})", batchItems.Count, AssetId);
+			}
+			else
+			{
+				ToolCommon.PlaySound(ToolCommon.DissentSound);
+			}
+
+			return;
+		}
+
+		// Standard Single placement (+ optional symmetry mirrors as a single UndoRedo edit)
 		if (CanPlace)
 		{
-			UndoRedo.Add(AssetId, _gridPosition, _placementRotation);
+			if (_pendingExtraPlacements.Count > 0)
+			{
+				var all = new List<(int AssetId, Vector3 Position, Quaternion Rotation)>(_pendingExtraPlacements.Count + 1)
+				{
+					(AssetId, _gridPosition, _placementRotation)
+				};
+				foreach (var (pos, rot) in _pendingExtraPlacements)
+					all.Add((AssetId, pos, rot));
+
+				UndoRedo.AddMany(all);
+			}
+			else
+			{
+				UndoRedo.Add(AssetId, _gridPosition, _placementRotation);
+			}
+
 			ToolCommon.PlaySound(ToolCommon.AffirmSound);
 
 			Log.Verbose(
-				"Submitted placement of asset {AssetId} (Position={Position}, Rotation={Rotation})",
-				AssetId, _gridPosition, _placementRotation);
+				"Submitted placement of asset {AssetId} (Position={Position}, Rotation={Rotation}, Mirrors={Mirrors})",
+				AssetId, _gridPosition, _placementRotation, _pendingExtraPlacements.Count);
 
 			return;
 		}
@@ -309,6 +550,9 @@ public partial class ConstructTool : ToolBase
 		_preview.Visible = false;
 
 		AddChild(_preview);
+
+		foreach (var wheel in _preview.GetChildren().OfType<WheelVisual>())
+			wheel.Apply();
 
 		foreach (var paintable in _preview.GetChildren().OfType<Paintable>())
 			paintable.PaintDefaults(_preview);
@@ -377,11 +621,24 @@ public partial class ConstructTool : ToolBase
 		_axialHighlight = null;
 		_solidHighlight = null;
 		_state = null;
+
+		foreach (var extra in _extraPreviews)
+			extra.QueueFree();
+		_extraPreviews.Clear();
+		_pendingExtraPlacements.Clear();
+	}
+
+	private void HideExtraPreviews()
+	{
+		foreach (var extra in _extraPreviews)
+			extra.Visible = false;
+		_pendingExtraPlacements.Clear();
 	}
 
 	private void HidePreview()
 	{
 		_preview?.Visible = false;
+		HideExtraPreviews();
 		_state = null;
 	}
 

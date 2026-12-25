@@ -1,0 +1,70 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" uid="uid://chfhof1o4nmth" path="res://Scripts/Assets/AssetHandle.cs" id="1_ipjm3"]
+[ext_resource type="Script" uid="uid://ceyc15wgcmlmc" path="res://Scripts/Assets/Components/Paintable.cs" id="2_siylb"]
+[ext_resource type="Script" path="res://Scripts/Assets/Wheels/WheelVisual.cs" id="3_wheel"]
+[ext_resource type="Texture2D" path="res://assets/textures/rubber_tire_tread.png" id="99_tex1"]
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_sport"]
+height = 0.625
+radius = 0.499
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_sport"]
+shading_mode = 2
+albedo_texture = ExtResource("99_tex1")
+roughness = 0.88
+uv1_triplanar = true
+uv1_scale = Vector3(2, 2, 2)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_sport"]
+material = SubResource("StandardMaterial3D_sport")
+top_radius = 0.5
+bottom_radius = 0.5
+height = 0.625
+radial_segments = 24
+rings = 0
+
+[sub_resource type="StandardMaterial3D" id="rimMat_sport"]
+albedo_color = Color(0.76, 0.80, 0.86, 1)
+metallic = 0.82
+roughness = 0.28
+
+[sub_resource type="CylinderMesh" id="rim_sport"]
+material = SubResource("rimMat_sport")
+top_radius = 0.34
+bottom_radius = 0.34
+height = 0.627
+radial_segments = 16
+rings = 0
+
+[node name="Tire Sport" type="StaticBody3D" unique_id=726135624]
+script = ExtResource("1_ipjm3")
+AssetId = 124
+AssetName = &"Tire Sport"
+Description = &"Sport car tire (low profile, twin-5-spoke rim, brake disc)"
+Properties = Dictionary[StringName, Variant]({
+&"ghost": false,
+&"_colorHex": "34363A",
+&"_materialId": 1
+})
+MaxInstanceCount = 500
+Density = 44.0
+
+[node name="Collider" type="CollisionShape3D" parent="." unique_id=262735424]
+shape = SubResource("CylinderShape3D_sport")
+
+[node name="Mesh" type="MeshInstance3D" parent="." unique_id=529259824]
+mesh = SubResource("CylinderMesh_sport")
+
+[node name="Rim" type="MeshInstance3D" parent="."]
+mesh = SubResource("rim_sport")
+cast_shadow = 0
+
+[node name="WheelVisual" type="Node3D" parent="."]
+script = ExtResource("3_wheel")
+ArchetypeId = 1
+
+[node name="Paintable" type="Node" parent="." node_paths=PackedStringArray("Excluded") unique_id=1136471024]
+script = ExtResource("2_siylb")
+Excluded = [NodePath("../Rim")]
+metadata/_custom_type_script = "uid://ceyc15wgcmlmc"

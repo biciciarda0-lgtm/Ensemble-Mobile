@@ -15,11 +15,10 @@ using Serilog;
 namespace EnsembleRoot.Ui.Mobile;
 
 /// <summary>
-///     Lightweight, native Godot Control HUD for mobile sandbox play:
-///     multi-touch virtual joystick, right-side camera look zone, ergonomic action buttons,
-///     8-slot hotbar, categorized part inventory, center crosshair, and pause/settings menu
-///     with camera sensitivity and control layout customization.
-///     Runs independently of Avalonia so 3D render scaling keeps UI crisp and overhead minimal.
+///     Minimalist, state-based native Godot Control HUD for mobile sandbox play:
+///     separates Walking, Building, Driving, and Menu layouts while preserving Codex's
+///     multi-touch driving controls, 8-slot hotbar, cached 3D visual inventory,
+///     world dropdown menu, crouch toggle, camera switcher, symmetry, and batch placement.
 /// </summary>
 [Autoload(
 	Scope = AutoloadScope.RegularClient,
@@ -34,7 +33,6 @@ public partial class MobileHud : Node, IAutoload
 	private const string JoystickOffsetYKey = "joystick_offset_y";
 	private const int HotbarSlotCount = 8;
 
-	// Moved ~50 dp right (24 -> 74), ~40 dp up (-24 -> -64), and enlarged ~20% (86 -> 103)
 	private const float BaseJoystickRadius = 103f;
 	private const float BaseJoystickPad = 27f;
 	private const float BaseJoystickLeft = 74f;
@@ -57,10 +55,16 @@ public partial class MobileHud : Node, IAutoload
 	private Panel? _joystickKnob;
 	private GridContainer? _actionGrid;
 	private HBoxContainer? _rotateAxisBar;
+	private HBoxContainer? _buildAuxBar;
+	private Button? _symXButton;
+	private Button? _symYButton;
+	private Button? _symZButton;
+	private Button? _batchModeButton;
+	private Button? _crouchButton;
+	private Button? _cameraButton;
 	private Control? _lookArea;
 	private Label? _statsLabel;
 	private Button? _claimPlotButton;
-	private Button? _spawnButton;
 	private Button? _languageButton;
 	private Button? _editorPanelsButton;
 	private Button? _placeButton;
@@ -73,7 +77,7 @@ public partial class MobileHud : Node, IAutoload
 	private Button[] _hotbarButtons = [];
 	private readonly int[] _hotbarAssetIds = new int[HotbarSlotCount];
 	private int _selectedHotbarSlot;
-	private string _selectedCategory = "All";
+	private string _selectedCategory = InventoryCategories.All;
 	private int _joystickFinger = -1;
 	private Vector2 _joystickCenter;
 	private float _joystickRadius = BaseJoystickRadius;
@@ -82,6 +86,8 @@ public partial class MobileHud : Node, IAutoload
 	private bool _assetsLoaded;
 	private bool _isDestructMode;
 	private bool _isEnabledOnPlatform;
+	private bool _placeHeld;
+	private double _placeRepeatTimer;
 
 	private readonly Dictionary<RenderResolution, Button> _resButtons = [];
 	private readonly Dictionary<int, Button> _fpsButtons = [];
@@ -138,6 +144,7 @@ public partial class MobileHud : Node, IAutoload
 
 		try
 		{
+			InitializeInventorySystem();
 			BuildUi();
 		}
 		catch (Exception ex)
@@ -167,7 +174,9 @@ public partial class MobileHud : Node, IAutoload
 		IsLocalPlotSpawnedChanged -= OnSpawnStateChanged;
 		IsPlotOwnerChanged -= OnSpawnStateChanged;
 		MobileGraphicsSettings.SettingsChanged -= RefreshSettingsButtons;
+		WorldMenuHooks.HooksChanged -= RefreshWorldMenuState;
 
+		DisposeInventorySystem();
 		ResetControls();
 		TouchInput.IsEnabled = false;
 	}
@@ -176,6 +185,22 @@ public partial class MobileHud : Node, IAutoload
 	{
 		if (_layer is not { Visible: true } || _statsLabel is null)
 			return;
+
+		// Bake at most 1 queued 3D thumbnail per frame when inventory is visible
+		if (_inventoryOverlay is { Visible: true })
+			_thumbnailCache?.Tick();
+
+		// Controlled hold-to-place repeat (Single mode only, respects cooldown)
+		if (_placeHeld && _driving != true && _playLayer is { Visible: true } &&
+		    GToolManager.Construct.BatchMode is BatchBuildMode.Single)
+		{
+			_placeRepeatTimer -= delta;
+			if (_placeRepeatTimer <= 0)
+			{
+				_placeRepeatTimer = BatchPlacementHelper.HoldRepeatCooldownSeconds;
+				OnPlacePressed();
+			}
+		}
 
 		UpdateDriveMode();
 		_statsTimer += delta;
@@ -186,6 +211,7 @@ public partial class MobileHud : Node, IAutoload
 		var fps = Engine.GetFramesPerSecond();
 		var res = MobileLanguage.T(MobileGraphicsSettings.GetResolutionLabel(MobileGraphicsSettings.Resolution));
 		_statsLabel.Text = string.Create(CultureInfo.InvariantCulture, $"{fps:F0} FPS | {res}");
+		RefreshBuildAuxState();
 	}
 
 	private void OnSessionStarted()
@@ -201,6 +227,7 @@ public partial class MobileHud : Node, IAutoload
 	private void OnSessionStopped()
 	{
 		CloseGarage();
+		SetWorldMenuVisible(false);
 		ResetControls();
 		SetInventoryVisible(false);
 		SetPauseVisible(false);
@@ -243,7 +270,12 @@ public partial class MobileHud : Node, IAutoload
 			ResetControls();
 	}
 
-	private void OnSpawnStateChanged(bool? _) => UpdatePlotButton();
+	private void OnSpawnStateChanged(bool? _)
+	{
+		UpdatePlotButton();
+		RefreshWorldMenuState();
+		RefreshHudModeVisibility();
+	}
 
 	private void UpdatePlotButton()
 	{
@@ -251,11 +283,7 @@ public partial class MobileHud : Node, IAutoload
 			return;
 
 		_claimPlotButton.Visible = LocalPlot is null;
-		if (_spawnButton is not null)
-		{
-			_spawnButton.Visible = LocalPlot is not null && IsPlotOwner is true;
-			_spawnButton.Text = MobileLanguage.T(IsLocalPlotSpawned is true ? "STOP" : "START");
-		}
+		RefreshWorldMenuState();
 	}
 
 	private void BuildUi()
@@ -284,6 +312,7 @@ public partial class MobileHud : Node, IAutoload
 		BuildTopBar(_playLayer);
 		BuildJoystick(_playLayer);
 		BuildActionButtons(_playLayer);
+		BuildBuildAuxBar(_playLayer);
 		BuildHotbar(_playLayer);
 		BuildGarage(_playLayer, _root);
 		BuildInventoryOverlay(_root);
@@ -292,6 +321,7 @@ public partial class MobileHud : Node, IAutoload
 		ApplyControlLayout();
 		RefreshSettingsButtons();
 		RefreshHotbarVisuals();
+		RefreshBuildAuxState();
 		Log.Information(
 			"MobileHud: UI tree built (layer={LayerName}, children={ChildCount}, hotbarSlots={HotbarCount})",
 			_layer.Name, _playLayer.GetChildCount(), _hotbarButtons.Length);
@@ -307,9 +337,9 @@ public partial class MobileHud : Node, IAutoload
 			VerticalAlignment = VerticalAlignment.Center,
 			MouseFilter = Control.MouseFilterEnum.Ignore
 		};
-		crosshair.AddThemeFontSizeOverride("font_size", 32);
-		crosshair.AddThemeColorOverride("font_color", new Color(1, 1, 1, 0.9f));
-		crosshair.AddThemeColorOverride("font_shadow_color", new Color(0, 0, 0, 0.75f));
+		crosshair.AddThemeFontSizeOverride("font_size", 28);
+		crosshair.AddThemeColorOverride("font_color", new Color(1, 1, 1, 0.85f));
+		crosshair.AddThemeColorOverride("font_shadow_color", new Color(0, 0, 0, 0.7f));
 		crosshair.AnchorLeft = 0.5f;
 		crosshair.AnchorRight = 0.5f;
 		crosshair.AnchorTop = 0.5f;
@@ -367,34 +397,35 @@ public partial class MobileHud : Node, IAutoload
 		topBar.OffsetLeft = 16;
 		topBar.OffsetTop = 12;
 		topBar.OffsetRight = -16;
-		topBar.OffsetBottom = 68;
-		topBar.AddThemeConstantOverride("separation", 12);
+		topBar.OffsetBottom = 64;
+		topBar.AddThemeConstantOverride("separation", 10);
 		parent.AddChild(topBar);
 
-		var menuBtn = MakeButton("MENU", 110, 52, ButtonBg);
-		menuBtn.Pressed += () => SetPauseVisible(true);
+		var menuBtn = MakeButton("MENU", 92, 48, ButtonBg);
+		menuBtn.Pressed += () =>
+		{
+			SetWorldMenuVisible(false);
+			SetPauseVisible(true);
+		};
 		topBar.AddChild(menuBtn);
 
-		_claimPlotButton = MakeButton("CLAIM PLOT", 170, 52, AccentBg);
+		BuildWorldMenu(parent, topBar);
+
+		_claimPlotButton = MakeButton("CLAIM PLOT", 150, 48, AccentBg);
 		_claimPlotButton.Pressed += OnClaimPlotPressed;
 		topBar.AddChild(_claimPlotButton);
 
-		_spawnButton = MakeButton("START", 130, 52, AccentBg);
-		_spawnButton.Visible = false;
-		_spawnButton.Pressed += () =>
-		{
-			if (LocalPlot is not null && IsPlotOwner is true)
-				new SetPlotSpawnedAction(IsLocalPlotSpawned is not true).Submit();
-		};
 		topBar.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore });
-		topBar.AddChild(_spawnButton);
 
-		var spacer = new Control
+		_cameraButton = MakeButton("CAM", 84, 48, ButtonBg);
+		_cameraButton.Pressed += () =>
 		{
-			SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-			MouseFilter = Control.MouseFilterEnum.Ignore
+			if (PopperCam.ActiveLocal is { } cam)
+				cam.CycleMode();
+			RefreshWorldMenuState();
+			RefreshHudModeVisibility();
 		};
-		topBar.AddChild(spacer);
+		topBar.AddChild(_cameraButton);
 
 		var statsPanel = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
 		statsPanel.AddThemeStyleboxOverride("panel", MakeStyle(PanelBg, 8));
@@ -404,8 +435,8 @@ public partial class MobileHud : Node, IAutoload
 			VerticalAlignment = VerticalAlignment.Center,
 			MouseFilter = Control.MouseFilterEnum.Ignore
 		};
-		_statsLabel.AddThemeFontSizeOverride("font_size", 18);
-		_statsLabel.CustomMinimumSize = new Vector2(150, 44);
+		_statsLabel.AddThemeFontSizeOverride("font_size", 15);
+		_statsLabel.CustomMinimumSize = new Vector2(130, 40);
 		_statsLabel.HorizontalAlignment = HorizontalAlignment.Center;
 		statsPanel.AddChild(_statsLabel);
 		topBar.AddChild(statsPanel);
@@ -463,21 +494,21 @@ public partial class MobileHud : Node, IAutoload
 			_joystickBase.Size = new Vector2(_joystickRadius * 2f, _joystickRadius * 2f);
 			_joystickBase.CustomMinimumSize = _joystickBase.Size;
 			_joystickBase.AddThemeStyleboxOverride("panel",
-				MakeCircleStyle(new Color(1, 1, 1, 0.18f), (int)_joystickRadius));
+				MakeCircleStyle(new Color(1, 1, 1, 0.16f), (int)_joystickRadius));
 
 			_joystickKnob.Size = new Vector2(knobSize, knobSize);
 			_joystickKnob.Position = new Vector2(_joystickRadius - knobSize * 0.5f, _joystickRadius - knobSize * 0.5f);
 			_joystickKnob.AddThemeStyleboxOverride("panel",
-				MakeCircleStyle(new Color(1, 1, 1, 0.68f), (int)(knobSize * 0.5f)));
+				MakeCircleStyle(new Color(1, 1, 1, 0.65f), (int)(knobSize * 0.5f)));
 
 			_joystickCenter = _joystickBase.Position + new Vector2(_joystickRadius, _joystickRadius);
 		}
 
 		if (_actionGrid is not null)
 		{
-			var btnW = 110f * scale;
-			var btnH = 70f * scale;
-			var sep = 14f * scale;
+			var btnW = 106f * scale;
+			var btnH = 64f * scale;
+			var sep = 12f * scale;
 			var totalW = btnW * 2f + sep;
 			var totalH = btnH * 2f + sep;
 
@@ -496,13 +527,13 @@ public partial class MobileHud : Node, IAutoload
 
 			if (_rotateAxisBar is not null)
 			{
-				var axisH = 44f * scale;
-				var axisSep = 8f * scale;
+				var axisH = 40f * scale;
+				var axisSep = 6f * scale;
 				var axisW = (totalW - axisSep * 2f) / 3f;
 				_rotateAxisBar.AddThemeConstantOverride("separation", (int)axisSep);
 				_rotateAxisBar.OffsetRight = -BaseActionRight;
 				_rotateAxisBar.OffsetLeft = -BaseActionRight - totalW;
-				_rotateAxisBar.OffsetBottom = -BaseActionBottom - totalH - sep * 0.7f;
+				_rotateAxisBar.OffsetBottom = -BaseActionBottom - totalH - sep * 0.6f;
 				_rotateAxisBar.OffsetTop = _rotateAxisBar.OffsetBottom - axisH;
 
 				foreach (var child in _rotateAxisBar.GetChildren())
@@ -573,29 +604,50 @@ public partial class MobileHud : Node, IAutoload
 		_actionGrid.AnchorBottom = 1.0f;
 		parent.AddChild(_actionGrid);
 
-		var invBtn = MakeButton("INV", 110, 70, ButtonBg);
+		// ENVANTER / INVENTORY button (clean top-left column under MENÜ)
+		var invBtn = MakeButton("INVENTORY", 132, 54, ButtonBg);
 		invBtn.Pressed += () => SetInventoryVisible(_inventoryOverlay is not { Visible: true });
 		_inventoryKey = invBtn;
-		Pin(parent, invBtn, 18, 96);
+		Pin(parent, invBtn, 16, 76);
 
-		_rotateButton = MakeButton("ROT", 110, 70, ButtonBg);
+		// Crouch toggle button (compact on left-side action column)
+		_crouchButton = MakeButton("CROUCH", 92, 48, ButtonBg);
+		_crouchButton.ToggleMode = true;
+		_crouchButton.Toggled += on =>
+		{
+			TouchInput.CrouchToggled = on;
+			if (_crouchButton is not null)
+			{
+				_crouchButton.Text = MobileLanguage.T(on ? "STAND" : "CROUCH");
+				_crouchButton.AddThemeStyleboxOverride("normal", MakeStyle(on ? ActiveBg : ButtonBg, 8));
+			}
+		};
+		Pin(parent, _crouchButton, 16, 206);
+
+		_rotateButton = MakeButton("ROT", 106, 64, ButtonBg);
 		_rotateButton.Pressed += OnRotatePressed;
 		_actionGrid.AddChild(_rotateButton);
 
-		_deleteButton = MakeButton("DEL", 110, 70, DangerBg);
+		_deleteButton = MakeButton("DEL", 106, 64, DangerBg);
 		_deleteButton.Pressed += OnDeletePressed;
 		_actionGrid.AddChild(_deleteButton);
 
-		_placeButton = MakeButton("PLACE", 110, 70, ActiveBg);
-		_placeButton.Pressed += OnPlacePressed;
+		_placeButton = MakeButton("PLACE", 106, 64, ActiveBg);
+		_placeButton.ButtonDown += () =>
+		{
+			_placeHeld = true;
+			_placeRepeatTimer = BatchPlacementHelper.HoldRepeatCooldownSeconds * 1.4;
+			OnPlacePressed();
+		};
+		_placeButton.ButtonUp += () => _placeHeld = false;
 		_actionGrid.AddChild(_placeButton);
 
-		var useBtn = MakeButton("EXIT SEAT", 110, 70, ButtonBg);
+		var useBtn = MakeButton("EXIT SEAT", 118, 56, ButtonBg);
 		useBtn.Pressed += OnUsePressed;
 		_exitKey = useBtn;
-		Pin(parent, useBtn, 18, 96);
+		Pin(parent, useBtn, 16, 76);
 
-		var jumpBtn = MakeButton("JUMP", 110, 70, ButtonBg);
+		var jumpBtn = MakeButton("JUMP", 106, 64, ButtonBg);
 		jumpBtn.ButtonDown += static () => TouchInput.JumpPressed = true;
 		jumpBtn.ButtonUp += static () => TouchInput.JumpPressed = false;
 		_actionGrid.AddChild(jumpBtn);
@@ -612,17 +664,91 @@ public partial class MobileHud : Node, IAutoload
 		_rotateAxisBar.AnchorBottom = 1.0f;
 		parent.AddChild(_rotateAxisBar);
 
-		var rotUpBtn = MakeButton("YATAY", 72, 44, ButtonBg);
+		var rotUpBtn = MakeButton("X", 70, 40, ButtonBg);
 		rotUpBtn.Pressed += static () => RotateConstructAxis(Vector3.Axis.X);
 		_rotateAxisBar.AddChild(rotUpBtn);
 
-		var rotPitchBtn = MakeButton("EĞ", 72, 44, ButtonBg);
+		var rotPitchBtn = MakeButton("Y", 70, 40, ButtonBg);
 		rotPitchBtn.Pressed += static () => RotateConstructAxis(Vector3.Axis.Y);
 		_rotateAxisBar.AddChild(rotPitchBtn);
 
-		var rotRollBtn = MakeButton("YAN", 72, 44, ButtonBg);
+		var rotRollBtn = MakeButton("Z", 70, 40, ButtonBg);
 		rotRollBtn.Pressed += static () => RotateConstructAxis(Vector3.Axis.Z);
 		_rotateAxisBar.AddChild(rotRollBtn);
+	}
+
+	private void BuildBuildAuxBar(Control parent)
+	{
+		_buildAuxBar = new HBoxContainer
+		{
+			Name = "BuildAuxBar",
+			MouseFilter = Control.MouseFilterEnum.Ignore
+		};
+		_buildAuxBar.AddThemeConstantOverride("separation", 6);
+		Pin(parent, _buildAuxBar, 160, 140);
+
+		_symXButton = MakeButton("SYM X", 66, 38, ButtonBg);
+		_symXButton.Pressed += () =>
+		{
+			GToolManager.Construct.ToggleSymmetryAxis(SymmetryAxes.X);
+			RefreshBuildAuxState();
+		};
+		_buildAuxBar.AddChild(_symXButton);
+
+		_symYButton = MakeButton("SYM Y", 66, 38, ButtonBg);
+		_symYButton.Pressed += () =>
+		{
+			GToolManager.Construct.ToggleSymmetryAxis(SymmetryAxes.Y);
+			RefreshBuildAuxState();
+		};
+		_buildAuxBar.AddChild(_symYButton);
+
+		_symZButton = MakeButton("SYM Z", 66, 38, ButtonBg);
+		_symZButton.Pressed += () =>
+		{
+			GToolManager.Construct.ToggleSymmetryAxis(SymmetryAxes.Z);
+			RefreshBuildAuxState();
+		};
+		_buildAuxBar.AddChild(_symZButton);
+
+		_batchModeButton = MakeButton("Batch: 1x", 104, 38, ButtonBg);
+		_batchModeButton.Pressed += () =>
+		{
+			GToolManager.Construct.BatchMode = BatchPlacementHelper.NextMode(GToolManager.Construct.BatchMode);
+			RefreshBuildAuxState();
+		};
+		_buildAuxBar.AddChild(_batchModeButton);
+	}
+
+	private void RefreshBuildAuxState()
+	{
+		if (_buildAuxBar is null || GToolManager?.Construct is not { } construct)
+			return;
+
+		var sym = construct.SymmetryAxes;
+		if (_symXButton is not null)
+			_symXButton.AddThemeStyleboxOverride("normal", MakeStyle((sym & SymmetryAxes.X) != 0 ? ActiveBg : ButtonBg, 6));
+		if (_symYButton is not null)
+			_symYButton.AddThemeStyleboxOverride("normal", MakeStyle((sym & SymmetryAxes.Y) != 0 ? ActiveBg : ButtonBg, 6));
+		if (_symZButton is not null)
+			_symZButton.AddThemeStyleboxOverride("normal", MakeStyle((sym & SymmetryAxes.Z) != 0 ? ActiveBg : ButtonBg, 6));
+		if (_batchModeButton is not null)
+		{
+			var mode = construct.BatchMode;
+			_batchModeButton.Text = MobileLanguage.T(BatchPlacementHelper.GetDisplayKey(mode));
+			_batchModeButton.AddThemeStyleboxOverride("normal",
+				MakeStyle(mode is BatchBuildMode.Single ? ButtonBg : mode is BatchBuildMode.BulkDelete ? DangerBg : ActiveBg, 6));
+		}
+	}
+
+	private void RefreshHudModeVisibility()
+	{
+		var seated = _driving == true;
+		var inBuild = !seated && IsLocalPlotSpawned is false;
+		if (_crouchButton is not null)
+			_crouchButton.Visible = !seated;
+		if (_buildAuxBar is not null)
+			_buildAuxBar.Visible = inBuild;
 	}
 
 	private void BuildHotbar(Control parent)
@@ -640,7 +766,7 @@ public partial class MobileHud : Node, IAutoload
 		bar.AnchorBottom = 1.0f;
 		bar.OffsetLeft = -320;
 		bar.OffsetRight = 320;
-		bar.OffsetTop = -78;
+		bar.OffsetTop = -74;
 		bar.OffsetBottom = -12;
 		parent.AddChild(bar);
 
@@ -648,61 +774,13 @@ public partial class MobileHud : Node, IAutoload
 		for (var i = 0; i < HotbarSlotCount; i++)
 		{
 			var slotIndex = i;
-			var btn = MakeButton($"{i + 1}", 72, 62, ButtonBg);
+			var btn = MakeButton($"{i + 1}", 72, 58, ButtonBg);
 			btn.AddThemeFontSizeOverride("font_size", 13);
 			btn.ClipText = true;
 			btn.Pressed += () => OnHotbarSlotPressed(slotIndex);
 			_hotbarButtons[i] = btn;
 			bar.AddChild(btn);
 		}
-	}
-
-	private void BuildInventoryOverlay(Control parent)
-	{
-		_inventoryOverlay = new PanelContainer
-		{
-			Name = "InventoryOverlay",
-			Visible = false,
-			MouseFilter = Control.MouseFilterEnum.Stop
-		};
-		_inventoryOverlay.AddThemeStyleboxOverride("panel", MakeStyle(new Color(0.06f, 0.08f, 0.12f, 0.94f), 12));
-		_inventoryOverlay.AnchorLeft = 0.10f;
-		_inventoryOverlay.AnchorRight = 0.90f;
-		_inventoryOverlay.AnchorTop = 0.12f;
-		_inventoryOverlay.AnchorBottom = 0.88f;
-		parent.AddChild(_inventoryOverlay);
-
-		var vbox = new VBoxContainer();
-		vbox.AddThemeConstantOverride("separation", 10);
-		_inventoryOverlay.AddChild(vbox);
-
-		var header = new HBoxContainer();
-		var title = new Label { Text = MobileLanguage.T("Part Inventory"), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-		title.SetMeta("mobile_text", "Part Inventory");
-		title.AddThemeFontSizeOverride("font_size", 24);
-		header.AddChild(title);
-
-		var closeBtn = MakeButton("X", 60, 48, DangerBg);
-		closeBtn.Pressed += () => SetInventoryVisible(false);
-		header.AddChild(closeBtn);
-		vbox.AddChild(header);
-
-		var catScroll = new ScrollContainer
-		{
-			CustomMinimumSize = new Vector2(0, 52),
-			VerticalScrollMode = ScrollContainer.ScrollMode.Disabled
-		};
-		_categoryBar = new HBoxContainer();
-		_categoryBar.AddThemeConstantOverride("separation", 8);
-		catScroll.AddChild(_categoryBar);
-		vbox.AddChild(catScroll);
-
-		var partScroll = new ScrollContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill };
-		_partGrid = new GridContainer { Columns = 4 };
-		_partGrid.AddThemeConstantOverride("h_separation", 10);
-		_partGrid.AddThemeConstantOverride("v_separation", 10);
-		partScroll.AddChild(_partGrid);
-		vbox.AddChild(partScroll);
 	}
 
 	private void BuildPauseOverlay(Control parent)
@@ -936,6 +1014,8 @@ public partial class MobileHud : Node, IAutoload
 			_languageButton.Text = MobileLanguage.Choice;
 		RefreshSettingsButtons();
 		RefreshHotbarVisuals();
+		RefreshWorldMenuState();
+		RefreshBuildAuxState();
 		UpdatePlotButton();
 	}
 
@@ -1010,6 +1090,7 @@ public partial class MobileHud : Node, IAutoload
 	private void ResetControls()
 	{
 		_garageRequested = false;
+		_placeHeld = false;
 		ClearPedals();
 		_lookFinger = _joystickFinger = -1;
 		ResetJoystickKnob();
@@ -1037,6 +1118,7 @@ public partial class MobileHud : Node, IAutoload
 		UpdatePlayLayer();
 		if (visible)
 		{
+			SetWorldMenuVisible(false);
 			ResetControls();
 			SetPauseVisible(false);
 			RebuildInventory();
@@ -1052,6 +1134,7 @@ public partial class MobileHud : Node, IAutoload
 		UpdatePlayLayer();
 		if (visible)
 		{
+			SetWorldMenuVisible(false);
 			ResetControls();
 			if (_inventoryOverlay is not null)
 				_inventoryOverlay.Visible = false;
@@ -1085,64 +1168,6 @@ public partial class MobileHud : Node, IAutoload
 			btn.Text = name;
 			var bg = i == _selectedHotbarSlot && !_isDestructMode ? ActiveBg : ButtonBg;
 			btn.AddThemeStyleboxOverride("normal", MakeStyle(bg, 8));
-		}
-	}
-
-	private void RebuildInventory()
-	{
-		if (_categoryBar is null || _partGrid is null)
-			return;
-
-		foreach (var child in _categoryBar.GetChildren())
-			child.QueueFree();
-		foreach (var child in _partGrid.GetChildren())
-			child.QueueFree();
-
-		var allAssets = GAssets.GetAll().OrderBy(static a => a.Name, StringComparer.OrdinalIgnoreCase).ToArray();
-		var categories = new List<string> { "All" };
-		foreach (var asset in allAssets)
-		{
-			var cat = GAssetManager.GetCategory(asset.Id);
-			var topCat = string.IsNullOrWhiteSpace(cat)
-				? "General"
-				: cat.Split('/', StringSplitOptions.RemoveEmptyEntries)[0];
-			if (!categories.Contains(topCat, StringComparer.OrdinalIgnoreCase))
-				categories.Add(topCat);
-		}
-
-		foreach (var cat in categories)
-		{
-			var currentCat = cat;
-			var btn = MakeButton(cat, 110, 44, string.Equals(cat, _selectedCategory, StringComparison.OrdinalIgnoreCase) ? ActiveBg : ButtonBg);
-			btn.Pressed += () =>
-			{
-				_selectedCategory = currentCat;
-				RebuildInventory();
-			};
-			_categoryBar.AddChild(btn);
-		}
-
-		foreach (var asset in allAssets)
-		{
-			var cat = GAssetManager.GetCategory(asset.Id);
-			var topCat = string.IsNullOrWhiteSpace(cat)
-				? "General"
-				: cat.Split('/', StringSplitOptions.RemoveEmptyEntries)[0];
-			if (!string.Equals(_selectedCategory, "All", StringComparison.OrdinalIgnoreCase) &&
-			    !string.Equals(topCat, _selectedCategory, StringComparison.OrdinalIgnoreCase))
-				continue;
-
-			var assetId = asset.Id;
-			var partBtn = MakeButton(asset.Name, 170, 68, ButtonBg);
-			partBtn.ClipText = true;
-			partBtn.Pressed += () =>
-			{
-				_hotbarAssetIds[_selectedHotbarSlot] = assetId;
-				EquipAsset(assetId);
-				RefreshHotbarVisuals();
-				SetInventoryVisible(false);
-			};
-			_partGrid.AddChild(partBtn);
 		}
 	}
 
@@ -1273,7 +1298,7 @@ public partial class MobileHud : Node, IAutoload
 			FocusMode = Control.FocusModeEnum.None
 		};
 		btn.SetMeta("mobile_text", text);
-		btn.AddThemeFontSizeOverride("font_size", 16);
+		btn.AddThemeFontSizeOverride("font_size", 15);
 		btn.AddThemeStyleboxOverride("normal", MakeStyle(bg, 8));
 		btn.AddThemeStyleboxOverride("hover", MakeStyle(bg.Lightened(0.1f), 8));
 		btn.AddThemeStyleboxOverride("pressed", MakeStyle(bg.Darkened(0.18f), 8));

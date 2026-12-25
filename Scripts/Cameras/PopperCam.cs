@@ -29,6 +29,10 @@ public partial class PopperCam : SpringArm3D
 	private float _targetLength;
 	private float _viewportDiagonal;
 	private float _yaw;
+	private Vector3 _freeCamWorldPos;
+	private Vector3 _smoothedFocusPos;
+	private bool _focusInitialized;
+	private bool _wasSeated;
 
 	[Export] public Node3D Focus { get; set; } = null!;
 
@@ -61,6 +65,13 @@ public partial class PopperCam : SpringArm3D
 
 	internal PlayerHandle? Player { get; set; }
 
+	/// <summary>Active camera perspective mode (defaults to FirstPerson).</summary>
+	public CameraMode Mode { get; private set; } = CameraMode.FirstPerson;
+
+	public static PopperCam? ActiveLocal { get; private set; }
+
+	public event Action<CameraMode>? ModeChanged;
+
 	/// <summary>Scales how far moving the mouse or touch look turns the camera, remembered across launches.</summary>
 	internal static float MouseSensitivity
 	{
@@ -74,9 +85,14 @@ public partial class PopperCam : SpringArm3D
 
 	public override void _Ready()
 	{
+		ActiveLocal = this;
 		_yaw = Rotation.Y;
 		_pitch = Rotation.X;
 		_targetLength = SpringLength;
+
+		// Ensure anti-clipping SpringArm3D ignores the local player body
+		if (Focus is CollisionObject3D body)
+			AddExcludedObject(body.GetRid());
 
 		RecalculateViewportDiagonal();
 		GetViewport().SizeChanged += RecalculateViewportDiagonal;
@@ -84,6 +100,12 @@ public partial class PopperCam : SpringArm3D
 
 	public override void _ExitTree()
 	{
+		if (ReferenceEquals(ActiveLocal, this))
+			ActiveLocal = null;
+
+		if (Focus is CharacterController controller)
+			controller.IsMovementPausedForFreeCam = false;
+
 		GetViewport().SizeChanged -= RecalculateViewportDiagonal;
 		ReleaseMouse();
 	}
@@ -92,6 +114,54 @@ public partial class PopperCam : SpringArm3D
 	{
 		if (what == NotificationWMWindowFocusOut)
 			ReleaseMouse();
+	}
+
+	/// <summary>Cycles through the allowed camera modes for the current player state.</summary>
+	public CameraMode CycleMode()
+	{
+		var isSeated = Player?.Seat is not null;
+		var canUseFreeCam = !isSeated && LocalPlot is not null && IsLocalPlotSpawned is false;
+		var next = CameraModeHelper.NextMode(Mode, isSeated, canUseFreeCam);
+		SetMode(next);
+		return next;
+	}
+
+	/// <summary>Explicitly sets the camera mode, enforcing plot/permission rules for FreeBuild.</summary>
+	public void SetMode(CameraMode mode)
+	{
+		var isSeated = Player?.Seat is not null;
+		var canUseFreeCam = !isSeated && LocalPlot is not null && IsLocalPlotSpawned is false;
+
+		if (mode is CameraMode.FreeBuild && !canUseFreeCam)
+			mode = CameraMode.ThirdPerson;
+		if (mode is CameraMode.VehicleChase && !isSeated)
+			mode = CameraMode.ThirdPerson;
+
+		if (Mode == mode)
+			return;
+
+		Mode = mode;
+		if (Focus is CharacterController controller)
+			controller.IsMovementPausedForFreeCam = mode is CameraMode.FreeBuild;
+
+		switch (mode)
+		{
+			case CameraMode.FirstPerson:
+				_targetLength = 0f;
+				break;
+			case CameraMode.ThirdPerson:
+				_targetLength = CameraModeHelper.ThirdPersonDistance;
+				break;
+			case CameraMode.VehicleChase:
+				_targetLength = CameraModeHelper.VehicleChaseDistance;
+				break;
+			case CameraMode.FreeBuild:
+				_targetLength = 0f;
+				_freeCamWorldPos = GlobalPosition + Vector3.Up * 1.2f;
+				break;
+		}
+
+		ModeChanged?.Invoke(mode);
 	}
 
 	public override void _UnhandledInput(InputEvent @event)
@@ -144,6 +214,20 @@ public partial class PopperCam : SpringArm3D
 
 	public override void _PhysicsProcess(double delta)
 	{
+		var isSeated = Player?.Seat is not null;
+		if (isSeated != _wasSeated)
+		{
+			_wasSeated = isSeated;
+			if (isSeated && Mode is CameraMode.FreeBuild)
+				SetMode(CameraMode.VehicleChase);
+			else if (!isSeated && Mode is CameraMode.VehicleChase)
+				SetMode(CameraMode.FirstPerson);
+		}
+
+		// If plot spawned or unowned while in FreeBuild, return safely to FirstPerson
+		if (Mode is CameraMode.FreeBuild && (LocalPlot is null || IsLocalPlotSpawned is true))
+			SetMode(CameraMode.FirstPerson);
+
 		if (!InputSink.IsSunk)
 		{
 			var lookDelta = TouchInput.ConsumeLookDelta();
@@ -166,16 +250,101 @@ public partial class PopperCam : SpringArm3D
 			TouchInput.ConsumeLookDelta();
 
 		_yaw = Mathf.Wrap(_yaw, -float.Pi, float.Pi);
+
+		// VehicleChase smoothly aligns yaw behind the seat when moving forward
+		if (Mode is CameraMode.VehicleChase && Player?.Seat is { } seat && !InputSink.IsSunk)
+		{
+			var forward = -seat.GlobalBasis.Z;
+			if (forward.LengthSquared() > 0.01f)
+			{
+				var seatYaw = MathF.Atan2(forward.X, forward.Z) + float.Pi;
+				_yaw = Mathf.LerpAngle(_yaw, seatYaw, Smoothing.GetWeight(3.2f, delta));
+			}
+		}
+
 		SpringLength = float.Lerp(SpringLength, _targetLength, Smoothing.GetWeight(DollySmoothingRate, delta));
 
-		var eyeOffset = SpringLength <= 0.1f
-			? Player?.Seat is not null
-				? Focus.GlobalBasis * SeatedEyeOffset
-				: FirstPersonEyeOffset
-			: Vector3.Zero;
+		if (Mode is CameraMode.FreeBuild)
+		{
+			UpdateFreeBuildPosition(delta);
+			GlobalPosition = _freeCamWorldPos;
+			Rotation = Rotation with { X = _pitch, Y = _yaw };
+			return;
+		}
 
-		GlobalPosition = Focus.GlobalPosition + eyeOffset;
+		var crouchEyeOffset = Focus is CharacterController cc
+			? new Vector3(0f, cc.CurrentEyeOffsetY, 0f)
+			: FirstPersonEyeOffset;
+
+		var targetEyeOffset = SpringLength <= 0.1f
+			? isSeated
+				? Focus.GlobalBasis * SeatedEyeOffset
+				: crouchEyeOffset
+			: isSeated
+				? new Vector3(0f, 1.15f, 0f)
+				: new Vector3(0f, crouchEyeOffset.Y * 0.4f + 0.35f, 0f);
+
+		var desiredFocusPos = Focus.GlobalPosition + targetEyeOffset;
+
+		// Smooth vehicle chase anchor to prevent high-frequency suspension jitter
+		if (Mode is CameraMode.VehicleChase)
+		{
+			if (!_focusInitialized)
+			{
+				_smoothedFocusPos = desiredFocusPos;
+				_focusInitialized = true;
+			}
+			else
+			{
+				_smoothedFocusPos = _smoothedFocusPos.Lerp(desiredFocusPos, Smoothing.GetWeight(12f, delta));
+			}
+
+			GlobalPosition = _smoothedFocusPos;
+		}
+		else
+		{
+			_smoothedFocusPos = desiredFocusPos;
+			_focusInitialized = true;
+			GlobalPosition = desiredFocusPos;
+		}
+
 		Rotation = Rotation with { X = _pitch, Y = _yaw };
+	}
+
+	private void UpdateFreeBuildPosition(double delta)
+	{
+		if (!InputSink.IsSunk)
+		{
+			var moveInput = Input.GetVector("character_move_left", "character_move_right",
+				"character_move_forward", "character_move_backward");
+			if (TouchInput.MoveVector != Vector2.Zero)
+			{
+				moveInput += TouchInput.MoveVector;
+				if (moveInput.LengthSquared() > 1f)
+					moveInput = moveInput.Normalized();
+			}
+
+			var vertical = 0f;
+			if (Input.IsActionPressed("character_jump") || TouchInput.JumpPressed)
+				vertical += 1f;
+			if (Input.IsPhysicalKeyPressed(Key.Ctrl) || TouchInput.CrouchToggled)
+				vertical -= 1f;
+
+			var basis = new Basis(Quaternion.FromEuler(new Vector3(_pitch, _yaw, 0f)));
+			var moveWorld = basis.X * moveInput.X + basis.Z * moveInput.Y + Vector3.Up * vertical;
+			if (moveWorld.LengthSquared() > 1f)
+				moveWorld = moveWorld.Normalized();
+
+			_freeCamWorldPos += moveWorld * CameraModeHelper.FreeBuildMoveSpeed * (float)delta;
+		}
+
+		// Strictly clamp FreeBuild camera inside local plot boundary cuboid
+		if (LocalPlot is { } plot && GPlotManager.GetHandle(plot.Id) is { } handle)
+		{
+			var localPos = handle.BoundaryTransform.AffineInverse() * _freeCamWorldPos;
+			var clampedLocal = CameraModeHelper.ClampToBounds(localPos, handle.BoundarySize);
+			_freeCamWorldPos = handle.BoundaryTransform * clampedLocal;
+		}
 	}
 
 	private float GetAxis(StringName negative, StringName positive) => GetStrength(positive) - GetStrength(negative);
@@ -185,6 +354,9 @@ public partial class PopperCam : SpringArm3D
 
 	private void ApplyDollyDelta(float delta)
 	{
+		if (Mode is CameraMode.FreeBuild)
+			return;
+
 		var minLog = MathF.Log(DollyMin);
 		var maxLog = MathF.Log(DollyMax);
 		var scale = (maxLog - minLog) / (DollyMax - DollyMin);
@@ -193,6 +365,11 @@ public partial class PopperCam : SpringArm3D
 
 		var length = MathF.Exp(logLength);
 		_targetLength = delta < 0 && length <= DollyMin ? 0 : length;
+
+		if (_targetLength <= 0.1f && Mode is not CameraMode.FirstPerson)
+			Mode = CameraMode.FirstPerson;
+		else if (_targetLength > 0.1f && Mode is CameraMode.FirstPerson)
+			Mode = Player?.Seat is not null ? CameraMode.VehicleChase : CameraMode.ThirdPerson;
 	}
 
 	// The user data file is hand-editable, so it's clamped

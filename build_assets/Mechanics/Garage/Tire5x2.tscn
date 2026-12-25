@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" uid="uid://chfhof1o4nmth" path="res://Scripts/Assets/AssetHandle.cs" id="1_ipjm3"]
 [ext_resource type="Script" uid="uid://ceyc15wgcmlmc" path="res://Scripts/Assets/Components/Paintable.cs" id="2_siylb"]
+[ext_resource type="Script" path="res://Scripts/Assets/Wheels/WheelVisual.cs" id="3_wheel"]
 [ext_resource type="Texture2D" path="res://assets/textures/rubber_tire_tread.png" id="99_tex1"]
 
 [sub_resource type="CylinderShape3D" id="CylinderShape3D_gflwd"]
@@ -11,27 +12,27 @@ radius = 1.249
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_puxdk"]
 shading_mode = 2
 albedo_texture = ExtResource("99_tex1")
-roughness = 0.92
+roughness = 0.90
 uv1_triplanar = true
 uv1_scale = Vector3(2, 2, 2)
-
 
 [sub_resource type="CylinderMesh" id="CylinderMesh_dvw24"]
 material = SubResource("StandardMaterial3D_puxdk")
 top_radius = 1.25
 bottom_radius = 1.25
 height = 1.0
-radial_segments = 32
+radial_segments = 24
 rings = 0
 
 [sub_resource type="StandardMaterial3D" id="rimMat"]
-albedo_color = Color(0.65,0.73,0.8,1)
-metallic = 0.4
+albedo_color = Color(0.32, 0.36, 0.42, 1)
+metallic = 0.68
+roughness = 0.38
 
 [sub_resource type="CylinderMesh" id="rim"]
 material = SubResource("rimMat")
-top_radius = 0.67
-bottom_radius = 0.67
+top_radius = 0.525
+bottom_radius = 0.525
 height = 1.002
 radial_segments = 16
 rings = 0
@@ -40,7 +41,7 @@ rings = 0
 script = ExtResource("1_ipjm3")
 AssetId = 123
 AssetName = &"Tire 5x2"
-Description = &"Tire 5x2"
+Description = &"Monster truck tire (deep-dish beadlock rim, paddle chevron lugs)"
 Properties = Dictionary[StringName, Variant]({
 &"ghost": false,
 &"_colorHex": "404040",
@@ -58,6 +59,10 @@ mesh = SubResource("CylinderMesh_dvw24")
 [node name="Rim" type="MeshInstance3D" parent="."]
 mesh = SubResource("rim")
 cast_shadow = 0
+
+[node name="WheelVisual" type="Node3D" parent="."]
+script = ExtResource("3_wheel")
+ArchetypeId = 4
 
 [node name="Paintable" type="Node" parent="." node_paths=PackedStringArray("Excluded") unique_id=1136470923]
 script = ExtResource("2_siylb")

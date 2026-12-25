@@ -23,6 +23,18 @@ internal static class InstanceEdits
 			history.Do(() => SubmitAdd(specs), () => SubmitRemove(specs));
 		}
 
+		/// <summary>Adds multiple instances (symmetry / batch placement) as a single undoable edit.</summary>
+		public void AddMany(IEnumerable<(int AssetId, Vector3 Position, Quaternion Rotation)> items)
+		{
+			var specs = items
+				.Select(static item => new InstanceSpec(item.AssetId, item.Position, item.Rotation, new Dictionary()))
+				.ToArray();
+			if (specs.Length == 0)
+				return;
+
+			history.Do(() => SubmitAdd(specs), () => SubmitRemove(specs));
+		}
+
 		public void Remove(IEnumerable<GdInstance> instances)
 		{
 			var specs = instances.Select(Capture).ToArray();
