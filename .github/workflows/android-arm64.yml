@@ -100,6 +100,21 @@ jobs:
           "$GODOT" --headless --export-debug "Android ARM64" "$PWD/bin/android/Ensemble-Mobile.apk"
           apk=bin/android/Ensemble-Mobile.apk
           tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          # The desktop dependency graph contributes a glibc build, which Android cannot load.
+          hb=harfbuzzsharp.nativeassets.android
+          curl -fsSL --retry 3 "https://api.nuget.org/v3-flatcontainer/$hb/8.3.1.5/$hb.8.3.1.5.nupkg" -o /tmp/hb.zip
+          unzip -q /tmp/hb.zip -d /tmp/hb
+          find /tmp/hb -iname '*.aar' -exec unzip -qo {} -d /tmp/hbnative \;
+          mkdir -p lib/arm64-v8a
+          native=lib/arm64-v8a/libHarfBuzzSharp.so
+          find /tmp/hb -iname '*.so' | head
+          mkdir -p /tmp/hbnative
+          cp "$(find /tmp/hb /tmp/hbnative -name libHarfBuzzSharp.so | grep -E '/(arm64-v8a|android-arm64)/' | head -1)" "$native"
+          readelf -d "$native" | grep -F '[libc.so]'
+          zip -q -d "$apk" "$native" 'META-INF/*.RSA' 'META-INF/*.SF' 'META-INF/MANIFEST.MF'
+          zip -q -0 "$apk" "$native"
+          "${tools%/*}/zipalign" -P 16 -f 4 "$apk" /tmp/aligned.apk
+          "$tools" sign --ks "$HOME/.android/ensemble-test.keystore" --ks-pass pass:android --out "$apk" /tmp/aligned.apk
           "$tools" verify "$apk"
           unzip -Z1 "$apk" | awk -F/ '$1=="lib"{print $2}' | sort -u > /tmp/abis
           test "$(cat /tmp/abis)" = arm64-v8a
