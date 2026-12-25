@@ -57,7 +57,9 @@ internal static class ToolCommon
 		if (viewport.GetCamera3D() is not { } camera)
 			return null;
 
-		var mouse = Pointer.GetPosition(viewport);
+		var mouse = TouchInput.IsEnabled && !Pointer.IsCaptured
+			? viewport.GetVisibleRect().Size * 0.5f
+			: Pointer.GetPosition(viewport);
 		var origin = camera.ProjectRayOrigin(mouse);
 
 		// As far as the camera draws, so anything shown can be targeted

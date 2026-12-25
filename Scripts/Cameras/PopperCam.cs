@@ -142,6 +142,14 @@ public partial class PopperCam : SpringArm3D
 	{
 		if (!InputSink.IsSunk)
 		{
+			var lookDelta = TouchInput.ConsumeLookDelta();
+			if (lookDelta != Vector2.Zero)
+			{
+				var radiansPerPixel = float.Tau * OrbitRatio * MouseSensitivity / _viewportDiagonal;
+				_yaw -= lookDelta.X * radiansPerPixel;
+				_pitch = Math.Clamp(_pitch - lookDelta.Y * radiansPerPixel, -PitchMinMax, PitchMinMax);
+			}
+
 			var yawInput = GetAxis(YawLeftAction, YawRightAction);
 			if (yawInput is not 0)
 				_yaw -= yawInput * YawRate * (float)delta;
@@ -150,6 +158,9 @@ public partial class PopperCam : SpringArm3D
 			if (dollyInput is not 0)
 				ApplyDollyDelta(dollyInput * DollyRate * (float)delta);
 		}
+
+		else
+			TouchInput.ConsumeLookDelta();
 
 		_yaw = Mathf.Wrap(_yaw, -float.Pi, float.Pi);
 		SpringLength = float.Lerp(SpringLength, _targetLength, Smoothing.GetWeight(DollySmoothingRate, delta));

@@ -33,9 +33,13 @@ public partial class WorldHandle : Node3D
 			mouseViewport.Disable3D = true;
 
 #if DEBUG
-		if (GSessionManager.Mode is SessionMode.SinglePlayer)
+		if (GSessionManager.Mode is SessionMode.SinglePlayer &&
+		    string.Equals(System.Environment.GetEnvironmentVariable("ENSEMBLE_SPAWN_TEST_DATA"), "1", StringComparison.Ordinal))
 			AddTestData();
 #endif
+
+		if (!Main.IsHeadlessServer)
+			EnsembleRoot.Common.Graphics.MobileGraphicsSettings.ApplySceneEffects(this);
 
 		GSessionManager.SnapshotsFinished += OnSnapshotsFinished;
 	}

@@ -71,12 +71,19 @@ public partial class CharacterController : CharacterBody3D
 
 		if (!IsOnFloor())
 			velocity += GetGravity() * (float)delta;
-		else if (!InputSink.IsSunk && Input.IsActionPressed(JumpAction))
+		else if (!InputSink.IsSunk && (Input.IsActionPressed(JumpAction) || TouchInput.JumpPressed))
 			velocity.Y = MathF.Sqrt(2 * JumpHeight * -GetGravity().Y);
 
 		var inputDirection = InputSink.IsSunk
 			? Vector2.Zero
 			: Input.GetVector(MoveLeftAction, MoveRightAction, MoveForwardAction, MoveBackwardAction);
+
+		if (!InputSink.IsSunk && TouchInput.MoveVector != Vector2.Zero)
+		{
+			inputDirection += TouchInput.MoveVector;
+			if (inputDirection.LengthSquared() > 1f)
+				inputDirection = inputDirection.Normalized();
+		}
 
 		var cameraYaw = Camera.GlobalRotation.Y;
 

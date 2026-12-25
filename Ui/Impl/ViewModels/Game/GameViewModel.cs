@@ -38,14 +38,21 @@ public sealed partial class GameViewModel : ViewModelBase
 		_textChat.PropertyChanged += OnTextChatPropertyChanged;
 		GChatManager.MessageAdded += OnChatMessageAdded;
 
-		// Opened first, so the plot selector ends up active
-		if (GSessionManager.Mode is SessionMode.MultiPlayer)
-			Widgets.Open<TextChatViewModel>();
+		var isMobile = OS.HasFeature("android") || OS.HasFeature("mobile");
 
-		Widgets.Open<PlotSelectorViewModel>();
+		// On mobile, keep desktop dev/editor panels (Lua Editor, Log Output, Property Editor, etc.)
+		// registered in the background but hidden from the default screen.
+		if (!isMobile)
+		{
+			// Opened first, so the plot selector ends up active
+			if (GSessionManager.Mode is SessionMode.MultiPlayer)
+				Widgets.Open<TextChatViewModel>();
+
+			Widgets.Open<PlotSelectorViewModel>();
+			PlayerList = services.Create<PlayerListViewModel>();
+		}
 
 		WidgetDrawer = _scope.ServiceProvider.GetRequiredService<WidgetDrawerViewModel>();
-		PlayerList = services.Create<PlayerListViewModel>();
 		Marquee = services.Create<MarqueeViewModel>();
 
 		dispatcher.Input += OnInput;
@@ -56,9 +63,12 @@ public sealed partial class GameViewModel : ViewModelBase
 		OnIsPlotOwnerChanged(IsPlotOwner);
 		IsPlotOwnerChanged += OnIsPlotOwnerChanged;
 
-		SetWidgetOpen<AssetSelectorViewModel>(GToolManager.IsEnabled<ConstructTool>());
-		SetWidgetOpen<PropertyEditorViewModel>(GToolManager.IsEnabled<PropertyTool>());
-		SetWidgetOpen<PaintPaletteViewModel>(GToolManager.IsEnabled<PaintTool>());
+		if (!isMobile)
+		{
+			SetWidgetOpen<AssetSelectorViewModel>(GToolManager.IsEnabled<ConstructTool>());
+			SetWidgetOpen<PropertyEditorViewModel>(GToolManager.IsEnabled<PropertyTool>());
+			SetWidgetOpen<PaintPaletteViewModel>(GToolManager.IsEnabled<PaintTool>());
+		}
 		GToolManager.ToolIsEnabledChanged += OnToolIsEnabledChanged;
 	}
 
@@ -116,6 +126,9 @@ public sealed partial class GameViewModel : ViewModelBase
 	// The tools with settings or views of their own show them while enabled
 	private void OnToolIsEnabledChanged(ToolBase tool, bool isEnabled)
 	{
+		if (OS.HasFeature("android") || OS.HasFeature("mobile"))
+			return;
+
 		switch (tool)
 		{
 			case ConstructTool:

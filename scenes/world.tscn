@@ -1,16 +1,6 @@
 [gd_scene format=3 uid="uid://csyba8yjabf7y"]
 
 [ext_resource type="Script" uid="uid://dd6sel8okulqy" path="res://Scripts/World/WorldHandle.cs" id="1_o8fc1"]
-[ext_resource type="Shader" uid="uid://cvd0x7lon1ur6" path="res://addons/sky_3d/shaders/SkyMaterial.gdshader" id="2_xo05s"]
-[ext_resource type="Texture2D" uid="uid://cfqk60lpl5ljv" path="res://addons/sky_3d/assets/resources/SNoise.tres" id="3_dss4m"]
-[ext_resource type="Texture2D" uid="uid://cecwdqjol0ckd" path="res://addons/sky_3d/assets/textures/noiseClouds.png" id="4_7t5mc"]
-[ext_resource type="Texture2D" uid="uid://2r8ylu6rg5dp" path="res://addons/sky_3d/assets/thirdparty/textures/moon/MoonMap.png" id="5_lakw3"]
-[ext_resource type="Texture2D" uid="uid://djpfuyxkryegn" path="res://addons/sky_3d/assets/textures/noise.jpg" id="6_pm21f"]
-[ext_resource type="Texture2D" uid="uid://bm7dot7t7u1q4" path="res://addons/sky_3d/assets/thirdparty/textures/milkyway/StarField.jpg" id="7_2lf6f"]
-[ext_resource type="Texture2D" uid="uid://c1vwcdcdvb74a" path="res://addons/sky_3d/assets/thirdparty/textures/milkyway/Milkyway.jpg" id="8_7iits"]
-[ext_resource type="Script" uid="uid://deo0gxkmk2ahd" path="res://addons/sky_3d/src/Sky3D.gd" id="9_oo54l"]
-[ext_resource type="Script" uid="uid://b4tkplvh7fq40" path="res://addons/sky_3d/src/SkyDome.gd" id="10_kpybi"]
-[ext_resource type="Script" uid="uid://cjmkcj8hwm7ts" path="res://addons/sky_3d/src/TimeOfDay.gd" id="11_ctatt"]
 [ext_resource type="PackedScene" uid="uid://bctdhk6awxx0r" path="res://scenes/plot.tscn" id="13_munwf"]
 [ext_resource type="Script" uid="uid://blhq1e3hqp2sl" path="res://Scripts/Players/PlayerManager.cs" id="13_xo05s"]
 [ext_resource type="Script" uid="uid://biyfk56yseq2l" path="res://Scripts/Assets/AssetManager.cs" id="14_dss4m"]
@@ -23,100 +13,26 @@
 points = PackedVector3Array(-80, -1, -20, -80, -1, 20, -76, 0, -16, 80, -1, -20, -76, 0, 16, 80, -1, 20, 76, 0, -16, 76, 0, 16)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_7t5mc"]
-shading_mode = 2
-albedo_color = Color(0.5, 0.5, 0.5, 1)
+albedo_color = Color(0.55, 0.56, 0.58, 1)
+roughness = 0.85
 
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_rysoc"]
-shader = ExtResource("2_xo05s")
-shader_parameter/sky_visible = true
-shader_parameter/color_correction = Vector2(0, 0.75)
-shader_parameter/ground_color = Color(0.67, 0.67, 0.67, 1)
-shader_parameter/horizon_offset = 0.0
-shader_parameter/atm_darkness = 0.5
-shader_parameter/atm_sun_intensity = 18.0
-shader_parameter/atm_day_tint = Color(0.807843, 0.909804, 1, 1)
-shader_parameter/atm_horizon_light_tint = Color(0.980392, 0.635294, 0.462745, 1)
-shader_parameter/atm_night_tint = Color(0, 0, 0, 0)
-shader_parameter/atm_level_params = Vector3(1, 0, 0)
-shader_parameter/atm_thickness = 0.7
-shader_parameter/atm_beta_ray = Vector3(5.804544e-06, 1.3562913e-05, 3.311258e-05)
-shader_parameter/atm_beta_mie = Vector3(3.038e-08, 3.038e-08, 3.038e-08)
-shader_parameter/sun_light_color = Color(0.9998223, 0.9957626, 0.99372816, 1)
-shader_parameter/sun_disk_color = Color(0.996094, 0.541334, 0.140076, 1)
-shader_parameter/sun_disk_intensity = 30.0
-shader_parameter/sun_disk_size = 0.02
-shader_parameter/atm_sun_mie_tint = Color(1, 1, 1, 1)
-shader_parameter/atm_sun_mie_intensity = 1.0
-shader_parameter/atm_sun_partial_mie_phase = Vector3(0.36, 1.64, 1.6)
-shader_parameter/moon_color = Color(1, 1, 1, 1)
-shader_parameter/moon_texture = ExtResource("5_lakw3")
-shader_parameter/moon_texture_alignment = Vector3(7, 1.4, 4.8)
-shader_parameter/moon_texture_flip_u = false
-shader_parameter/moon_texture_flip_v = false
-shader_parameter/moon_size = 0.02
-shader_parameter/atm_moon_mie_tint = Color(0.137255, 0.184314, 0.292196, 1)
-shader_parameter/atm_moon_mie_intensity = 0.0
-shader_parameter/atm_moon_partial_mie_phase = Vector3(0.36, 1.64, 1.6)
-shader_parameter/starmap_color = Color(0.709804, 0.709804, 0.709804, 0.854902)
-shader_parameter/starmap_texture = ExtResource("8_7iits")
-shader_parameter/starmap_flip_u = false
-shader_parameter/starmap_flip_v = false
-shader_parameter/starmap_alignment = Vector3(2.68288, -0.25891, 0.40101)
-shader_parameter/star_rotation_offset = 9.38899
-shader_parameter/star_rotation = -12.034406395562927
-shader_parameter/star_tilt = -1.2915436464758039
-shader_parameter/star_field_color = Color(1, 1, 1, 1)
-shader_parameter/star_field_texture = ExtResource("7_2lf6f")
-shader_parameter/star_scintillation = 0.75
-shader_parameter/star_scintillation_speed = 0.01
-shader_parameter/noise_tex = ExtResource("6_pm21f")
-shader_parameter/clouds_night_color = Color(0.090196, 0.094118, 0.129412, 1)
-shader_parameter/cirrus_visible = true
-shader_parameter/cirrus_intensity = 2.0
-shader_parameter/cirrus_coverage = 0.5
-shader_parameter/cirrus_thickness = 1.7
-shader_parameter/cirrus_absorption = 2.0
-shader_parameter/cirrus_sky_tint_fade = 0.5
-shader_parameter/cirrus_size = 1.0
-shader_parameter/cirrus_uv = Vector2(0.16, 0.11)
-shader_parameter/cirrus_position1 = Vector2(0, 0)
-shader_parameter/cirrus_position2 = Vector2(0, 0)
-shader_parameter/cirrus_texture = ExtResource("3_dss4m")
-shader_parameter/cumulus_visible = true
-shader_parameter/cumulus_intensity = 0.5
-shader_parameter/cumulus_coverage = 0.55
-shader_parameter/cumulus_thickness = 0.0243
-shader_parameter/cumulus_absorption = 2.0
-shader_parameter/cumulus_noise_freq = 2.7
-shader_parameter/cumulus_sky_tint_fade = 0.0
-shader_parameter/cumulus_size = 0.5
-shader_parameter/cumulus_position = Vector2(0, 0)
-shader_parameter/cumulus_texture = ExtResource("4_7t5mc")
-shader_parameter/cumulus_partial_mie_phase = Vector3(0.957564, 1.042436, 0.412)
-shader_parameter/cumulus_mie_intensity = 1.0
-shader_parameter/show_azimuthal_grid = false
-shader_parameter/azimuthal_grid_color = Color(0.87058824, 0.72156864, 0.5294118, 1)
-shader_parameter/azimuthal_grid_rotation_offset = 0.03
-shader_parameter/show_equatorial_grid = false
-shader_parameter/equatorial_grid_color = Color(0, 0.75, 1, 1)
-shader_parameter/equatorial_grid_rotation_offset = 0.03
-shader_parameter/moon_matrix = Basis(0.90271664, 0.41356862, 0.1185889, -0.17749222, 0.6090745, -0.7729972, -0.39191687, 0.6767488, 0.62322706)
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_mobile"]
+sky_top_color = Color(0.32, 0.52, 0.78, 1)
+sky_horizon_color = Color(0.72, 0.80, 0.88, 1)
+ground_bottom_color = Color(0.28, 0.30, 0.32, 1)
+ground_horizon_color = Color(0.62, 0.66, 0.68, 1)
 
-[sub_resource type="Sky" id="Sky_ssvqc"]
-sky_material = SubResource("ShaderMaterial_rysoc")
-process_mode = 2
+[sub_resource type="Sky" id="Sky_mobile"]
+sky_material = SubResource("ProceduralSkyMaterial_mobile")
 
 [sub_resource type="Environment" id="Environment_264po"]
 background_mode = 2
-sky = SubResource("Sky_ssvqc")
-ambient_light_source = 3
-ambient_light_color = Color(0.8953991, 0.8917634, 0.88994145, 1)
-ambient_light_energy = 2.75
-reflected_light_source = 2
-glow_enabled = true
-glow_strength = 1.2
-
-[sub_resource type="CameraAttributesPractical" id="CameraAttributesPractical_1kice"]
+sky = SubResource("Sky_mobile")
+ambient_light_source = 2
+ambient_light_color = Color(0.88, 0.90, 0.92, 1)
+ambient_light_energy = 0.85
+reflected_light_source = 1
+glow_enabled = false
 
 [node name="World" type="Node3D" unique_id=1840370715]
 script = ExtResource("1_o8fc1")
@@ -159,7 +75,7 @@ MaxTotalInstanceCount = 100
 metadata/_edit_lock_ = true
 
 [node name="Test Plot" parent="Plots" unique_id=539683936 instance=ExtResource("13_munwf")]
-transform = Transform3D(-0.702705, -0.061782, 0.708794, -0.141675, 0.988423, -0.054302, -0.697233, -0.138577, -0.703322, 652, 41.25, -932)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 560, 80.5, -736)
 Id = 4
 MaxOccupantCount = 10
 metadata/_edit_lock_ = true
@@ -179,59 +95,12 @@ metadata/_edit_lock_ = true
 
 [node name="Sky" type="WorldEnvironment" parent="." unique_id=1085309007]
 environment = SubResource("Environment_264po")
-camera_attributes = SubResource("CameraAttributesPractical_1kice")
-script = ExtResource("9_oo54l")
-editor_time_enabled = false
-current_time = 15.0
-skydome_energy = 0.75
-cloud_intensity = 0.5
-ambient_energy = 2.75
-night_sky_contribution = 0.0
-wind_direction = 2.356194490192345
-metadata/_custom_type_script = "uid://deo0gxkmk2ahd"
 
 [node name="SunLight" type="DirectionalLight3D" parent="Sky" unique_id=1782178301]
 transform = Transform3D(0.63046616, 0.38466057, -0.6742022, 0, 0.8685747, 0.49555823, 0.7762167, -0.3124327, 0.547607, -0.6742022, 0.49555823, 0.547607)
-light_color = Color(0.9998223, 0.9957626, 0.99372816, 1)
-shadow_enabled = true
+light_color = Color(1, 0.98, 0.95, 1)
+light_energy = 1.2
+shadow_enabled = false
 directional_shadow_max_distance = 64.0
 
-[node name="MoonLight" type="DirectionalLight3D" parent="Sky" unique_id=2079591738]
-transform = Transform3D(0, -0.9200007, -0.39191696, 0.6774202, -0.28829265, 0.67674905, -0.73559624, -0.26549247, 0.62322706, -0.39191693, 0.676749, 0.623227)
-light_color = Color(0.572549, 0.776471, 0.956863, 1)
-light_energy = 0.0
-
-[node name="SkyDome" type="Node" parent="Sky" unique_id=916814502]
-script = ExtResource("10_kpybi")
-exposure = 0.75
-ground_color = Color(0.67, 0.67, 0.67, 1)
-sun_azimuth = -4.0302353
-sun_altitude = -1.0523189
-moon_azimuth = -3.7029564
-moon_altitude = -0.82745856
-moon_size = 0.02
-wind_direction = 2.356194490192345
-cumulus_intensity = 0.5
-
-[node name="TimeOfDay" type="Node" parent="Sky" unique_id=1689717495]
-script = ExtResource("11_ctatt")
-editor_time_enabled = false
-dome_path = NodePath("../SkyDome")
-system_sync = true
-current_time = 15.0
-
 [node name="Map" parent="." unique_id=125306369 instance=ExtResource("19_map")]
-
-[node name="Terrain" parent="Map" index="0" unique_id=1117092641 node_paths=PackedStringArray("light_target")]
-light_target = NodePath("../../Sky/SunLight")
-
-[node name="Tunnel Lighting" parent="Map/Cave" parent_id_path=PackedInt32Array(125306369, 885369472) index="3" unique_id=1038667405 node_paths=PackedStringArray("sky")]
-sky = NodePath("../../../Sky")
-
-[editable path="Map"]
-[editable path="Map/Cave/Crystals 2/Crystal 1"]
-[editable path="Map/Cave/Crystals 2/Crystal 2"]
-[editable path="Map/Cave/Crystals 2/Crystal 3"]
-[editable path="Map/Cave/Crystals 3/Crystal 1"]
-[editable path="Map/Cave/Crystals 3/Crystal 2"]
-[editable path="Map/Cave/Crystals 3/Crystal 3"]

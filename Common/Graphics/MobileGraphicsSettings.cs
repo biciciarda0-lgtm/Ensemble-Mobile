@@ -1,0 +1,199 @@
+using EnsembleRoot.Common.Utils;
+using Godot;
+using Serilog;
+
+namespace EnsembleRoot.Common.Graphics;
+
+public enum RenderResolution
+{
+	P360 = 360,
+	P480 = 480,
+	P540 = 540,
+	P720 = 720,
+	P900 = 900,
+	P1080 = 1080,
+	Native = 0
+}
+
+/// <summary>
+///     Manages adjustable 3D render resolution (keeping UI sharp at native resolution),
+///     FPS cap, shadows, and glow with live application and persistence via <see cref="UserData" />.
+/// </summary>
+public static class MobileGraphicsSettings
+{
+	private const string Section = "graphics";
+	private const string ResolutionKey = "render_resolution";
+	private const string FpsLimitKey = "fps_limit";
+	private const string ShadowsKey = "shadows_enabled";
+	private const string GlowKey = "glow_enabled";
+
+	private const float MinScale = 0.25f;
+	private const float MaxScale = 1.0f;
+
+	public static readonly RenderResolution[] AllResolutions =
+	[
+		RenderResolution.P360,
+		RenderResolution.P480,
+		RenderResolution.P540,
+		RenderResolution.P720,
+		RenderResolution.P900,
+		RenderResolution.P1080,
+		RenderResolution.Native
+	];
+
+	public static readonly int[] AllFpsLimits = [30, 60, 90, 120, 0];
+
+	private static bool _loaded;
+	private static RenderResolution _resolution = RenderResolution.P720;
+	private static int _fpsLimit = 60;
+	private static bool _shadowsEnabled;
+	private static bool _glowEnabled;
+
+	public static RenderResolution Resolution
+	{
+		get
+		{
+			EnsureLoaded();
+			return _resolution;
+		}
+		set
+		{
+			EnsureLoaded();
+			_resolution = value;
+			UserData.SetValue(Section, ResolutionKey, (int)value);
+			SettingsChanged?.Invoke();
+		}
+	}
+
+	public static int FpsLimit
+	{
+		get
+		{
+			EnsureLoaded();
+			return _fpsLimit;
+		}
+		set
+		{
+			EnsureLoaded();
+			_fpsLimit = value < 0 ? 0 : value;
+			UserData.SetValue(Section, FpsLimitKey, _fpsLimit);
+			SettingsChanged?.Invoke();
+		}
+	}
+
+	public static bool ShadowsEnabled
+	{
+		get
+		{
+			EnsureLoaded();
+			return _shadowsEnabled;
+		}
+		set
+		{
+			EnsureLoaded();
+			_shadowsEnabled = value;
+			UserData.SetValue(Section, ShadowsKey, value);
+			SettingsChanged?.Invoke();
+		}
+	}
+
+	public static bool GlowEnabled
+	{
+		get
+		{
+			EnsureLoaded();
+			return _glowEnabled;
+		}
+		set
+		{
+			EnsureLoaded();
+			_glowEnabled = value;
+			UserData.SetValue(Section, GlowKey, value);
+			SettingsChanged?.Invoke();
+		}
+	}
+
+	public static event Action? SettingsChanged;
+
+	public static string GetResolutionLabel(RenderResolution resolution) =>
+		resolution is RenderResolution.Native ? "Native" : $"{(int)resolution}p";
+
+	public static string GetFpsLimitLabel(int fps) => fps <= 0 ? "Unlimited" : $"{fps} FPS";
+
+	/// <summary>
+	///     Computes the 3D viewport scale factor from the short edge so aspect ratio is always preserved.
+	/// </summary>
+	public static float ComputeScaleForSize(RenderResolution resolution, Vector2I windowSize)
+	{
+		if (resolution is RenderResolution.Native)
+			return 1.0f;
+
+		var shortEdge = Math.Min(windowSize.X, windowSize.Y);
+		if (shortEdge <= 0)
+			return 1.0f;
+
+		var target = (float)(int)resolution;
+		return Math.Clamp(target / shortEdge, MinScale, MaxScale);
+	}
+
+	public static void Apply(SceneTree tree)
+	{
+		if (DisplayServer.GetName() == "headless")
+			return;
+
+		EnsureLoaded();
+
+		var root = tree.Root;
+		var size = root.Size;
+		var scale = ComputeScaleForSize(_resolution, size);
+
+		root.Scaling3DMode = Viewport.Scaling3DModeEnum.Bilinear;
+		root.Scaling3DScale = scale;
+
+		Engine.MaxFps = _fpsLimit;
+		DisplayServer.WindowSetVsyncMode(
+			_fpsLimit is 0 ? DisplayServer.VSyncMode.Disabled : DisplayServer.VSyncMode.Enabled);
+
+		ApplySceneEffects(root);
+
+		Log.Information(
+			"Applied graphics settings: Resolution={Resolution} (scale={Scale:F3}, window={W}x{H}), " +
+			"MaxFps={MaxFps}, Shadows={Shadows}, Glow={Glow}",
+			GetResolutionLabel(_resolution), scale, size.X, size.Y,
+			GetFpsLimitLabel(_fpsLimit), _shadowsEnabled, _glowEnabled);
+	}
+
+	public static void ApplySceneEffects(Node root)
+	{
+		foreach (var node in root.FindChildren("*", nameof(DirectionalLight3D), true, false))
+		{
+			if (node is DirectionalLight3D dirLight)
+				dirLight.ShadowEnabled = _shadowsEnabled;
+		}
+
+		foreach (var node in root.FindChildren("*", nameof(WorldEnvironment), true, false))
+		{
+			if (node is WorldEnvironment { Environment: not null } env)
+				env.Environment.GlowEnabled = _glowEnabled;
+		}
+	}
+
+	private static void EnsureLoaded()
+	{
+		if (_loaded)
+			return;
+
+		_loaded = true;
+
+		var rawRes = UserData.GetValue(Section, ResolutionKey, (int)RenderResolution.P720).AsInt32();
+		_resolution = Enum.IsDefined(typeof(RenderResolution), rawRes)
+			? (RenderResolution)rawRes
+			: RenderResolution.P720;
+
+		var rawFps = UserData.GetValue(Section, FpsLimitKey, 60).AsInt32();
+		_fpsLimit = Array.IndexOf(AllFpsLimits, rawFps) >= 0 ? rawFps : 60;
+
+		_shadowsEnabled = UserData.GetValue(Section, ShadowsKey, false).AsBool();
+		_glowEnabled = UserData.GetValue(Section, GlowKey, false).AsBool();
+	}
+}

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using EnsembleRoot.Autoloading;
 using EnsembleRoot.Common.Audio;
+using EnsembleRoot.Common.Graphics;
 using EnsembleRoot.Common.Interop;
 using EnsembleRoot.Common.Text;
 using EnsembleRoot.Common.Utils;
@@ -50,6 +51,12 @@ public partial class Main : Node
 		Console.WriteLine($"Starting {nameof(Main)}... (IsHeadlessServer={IsHeadlessServer})");
 		Volume.Restore();
 		AppCulture.Restore();
+		if (!IsHeadlessServer)
+		{
+			MobileGraphicsSettings.Apply(GetTree());
+			MobileGraphicsSettings.SettingsChanged += OnGraphicsSettingsChanged;
+			GetTree().Root.SizeChanged += OnGraphicsSettingsChanged;
+		}
 
 		if (IsHeadlessServer)
 			Load();
@@ -59,6 +66,9 @@ public partial class Main : Node
 
 	public override void _ExitTree()
 	{
+		MobileGraphicsSettings.SettingsChanged -= OnGraphicsSettingsChanged;
+		if (GetTree()?.Root is { } root)
+			root.SizeChanged -= OnGraphicsSettingsChanged;
 		AppDomain.CurrentDomain.UnhandledException -= OnUnhandledException;
 		TaskScheduler.UnobservedTaskException -= OnUnobservedTaskException;
 
@@ -179,6 +189,12 @@ public partial class Main : Node
 		{
 			// Best effort: there is nowhere left to report a failure
 		}
+	}
+
+	private void OnGraphicsSettingsChanged()
+	{
+		if (!IsHeadlessServer && IsInsideTree())
+			MobileGraphicsSettings.Apply(GetTree());
 	}
 
 	private static void OnUnhandledException(object? _, UnhandledExceptionEventArgs e)

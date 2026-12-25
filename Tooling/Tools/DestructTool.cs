@@ -22,17 +22,27 @@ public partial class DestructTool : ToolBase
 		if (!IsEnabled || InputSink.IsSunk || !ToolCommon.IsTriggerPressed(@event) || LocalPlot is not { } plot)
 			return;
 
+		TryRemoveHovered();
+	}
+
+	/// <summary>Removes the hovered/selected instance(s) using the plot's validated UndoRedo pipeline.</summary>
+	public bool TryRemoveHovered()
+	{
+		if (!IsEnabled || LocalPlot is not { } plot)
+			return false;
+
 		var targets = Selector.Trigger(_highlights.HoveredId, Input.IsActionPressed(ToolCommon.SelectionToggleAction));
 		var instances = targets.Select(plot.Instances.GetInstance).OfType<GdInstance>().ToArray();
 
 		if (instances.Length is 0)
-			return;
+			return false;
 
 		UndoRedo.Remove(instances);
 		ToolCommon.PlaySound(ToolCommon.AffirmSound);
 		_highlights.ClearHover();
 
 		Log.Verbose("Submitted removal of {Count} instance(s)", instances.Length);
+		return true;
 	}
 
 	/// <summary>Removes every instance from the local plot, as one edit.</summary>

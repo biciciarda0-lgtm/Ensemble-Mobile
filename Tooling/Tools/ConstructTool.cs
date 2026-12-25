@@ -222,7 +222,7 @@ public partial class ConstructTool : ToolBase
 		_solidHighlight!.Visible = !CanPlace;
 	}
 
-	private void TryPlace()
+	public void TryPlace()
 	{
 		if (CanPlace)
 		{
