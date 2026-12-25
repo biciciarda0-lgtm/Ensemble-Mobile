@@ -4,6 +4,7 @@ on:
     branches: [alpha-0.2.2]
     paths:
       - 'Ensemble-Mobile-alpha-0.2.2-reviewed.zip'
+  workflow_dispatch:
 permissions:
   contents: write
   actions: write
@@ -27,23 +28,21 @@ jobs:
           test -f "$archive"
           unzip -t "$archive" >/dev/null
           unzip -p "$archive" alpha-0.2.2.patch > /tmp/alpha-0.2.2.patch
-          git apply --check --binary /tmp/alpha-0.2.2.patch
-          git apply --binary /tmp/alpha-0.2.2.patch
+          git apply --check --binary --exclude='.github/workflows/*' /tmp/alpha-0.2.2.patch
+          git apply --binary --exclude='.github/workflows/*' /tmp/alpha-0.2.2.patch
           for texture in block_default_plastic concrete_pad ground_grass_dirt ice_crystal metal_brushed metal_tungsten motor_housing rubber_tire_tread seat_fabric wood_planks; do
             test -s "assets/textures/${texture}.png"
           done
-      - name: Commit changes and remove one-time installer
+      - name: Commit changes and remove archive
         shell: bash
         run: |
           set -euo pipefail
           git config user.name 'Ensemble Mobile CI'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git rm -f Ensemble-Mobile-alpha-0.2.2-reviewed.zip
-          git rm -f .github/workflows/apply-alpha-022.yml
           git add -A
           git commit -m 'Alpha 0.2.2: textured materials, first-person camera and mobile controls'
           git push origin HEAD:alpha-0.2.2
-
       - name: Trigger Android build after import
         env:
           GH_TOKEN: ${{ github.token }}
