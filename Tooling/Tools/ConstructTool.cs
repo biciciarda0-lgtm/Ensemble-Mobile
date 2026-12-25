@@ -48,6 +48,7 @@ public partial class ConstructTool : ToolBase
 	private bool _isActive;
 	private AssetHandle? _preview;
 	private Quaternion _rotation = Quaternion.Identity;
+	private Quaternion _placementRotation = Quaternion.Identity;
 	private SolidHighlight? _solidHighlight;
 	private PlacementState? _state;
 	private Transform3D _targetTransform;
@@ -190,21 +191,26 @@ public partial class ConstructTool : ToolBase
 		if (IsSnapping)
 			normal = ToGridAxis(normal);
 
-		var surface = toPlot * hit.Position;
-		var box = PlotPlacement.GetBox(AssetId, surface / GridToWorldScale, _rotation);
-		var cellSize = IsSnapping ? SnappingIncrementLinear * GridToWorldScale : null;
+		_placementRotation = _rotation;
+		if (!TrySnapWheel(hit, toPlot, out _gridPosition))
+		{
+			var surface = toPlot * hit.Position;
+			var box = PlotPlacement.GetBox(AssetId, surface / GridToWorldScale, _rotation);
+			var cellSize = IsSnapping ? SnappingIncrementLinear * GridToWorldScale : null;
 
-		box = _solver.Settle(
-			PlacementSolver.Contact(box, surface, normal, GetHitBox(plot, hit.Collider)), plot.InstanceBoxes,
-			PlotPlacement.GetBounds(plot).Position.Y, normal, cellSize);
+			box = _solver.Settle(
+				PlacementSolver.Contact(box, surface, normal, GetHitBox(plot, hit.Collider)), plot.InstanceBoxes,
+				PlotPlacement.GetBounds(plot).Position.Y, normal, cellSize);
 
-		var origin = box.Center - box.Basis * GAssetManager.GetBoundary(AssetId).GetCenter();
+			var origin = box.Center - box.Basis * GAssetManager.GetBoundary(AssetId).GetCenter();
 
-		if (cellSize is { } cell)
-			origin = PlacementSolver.SnapToLattice(origin, MathF.Min(cell, GridToWorldScale));
+			if (cellSize is { } cell)
+				origin = PlacementSolver.SnapToLattice(origin, MathF.Min(cell, GridToWorldScale));
 
-		_gridPosition = origin / GridToWorldScale;
-		_state = PlotPlacement.Evaluate(plot, AssetId, _gridPosition, _rotation);
+			_gridPosition = origin / GridToWorldScale;
+
+		}
+		_state = PlotPlacement.Evaluate(plot, AssetId, _gridPosition, _placementRotation);
 
 		if (_state is PlacementState.OutOfBounds)
 		{
@@ -212,7 +218,7 @@ public partial class ConstructTool : ToolBase
 			return;
 		}
 
-		_targetTransform = plot.GridToWorld(_gridPosition, _rotation);
+		_targetTransform = plot.GridToWorld(_gridPosition, _placementRotation);
 
 		if (!_preview!.Visible)
 			_preview.GlobalTransform = _targetTransform;
@@ -222,16 +228,39 @@ public partial class ConstructTool : ToolBase
 		_solidHighlight!.Visible = !CanPlace;
 	}
 
+	// Wheel cylinders are centered on local Y. Their contact plane must stay
+	// on the shaft even when a wide tire needs a half-cell origin.
+	private bool TrySnapWheel(ToolRayHit hit, Transform3D toPlot, out Vector3 position)
+	{
+		position = default;
+		if (!IsSnapping || AssetId is not (4 or 6 or 19 or 24 or 120 or 121 or 122 or 123) ||
+		    ToolCommon.FindInHierarchy<AssetHandle>(hit.Collider) is not { AssetId: 13 or 15 or 16 } hub ||
+		    !ToolCommon.IsHandleLocal(hub) || hub.GetNodeOrNull<Node3D>("Head") != hit.Collider ||
+		    hit.Normal.Dot(hub.GlobalBasis.Y) < 0.98f)
+			return false;
+
+		var shaft = toPlot * hub.GlobalTransform;
+		var axis = shaft.Basis.Y.Normalized();
+		var wheel = GAssetManager.GetBoundary(AssetId);
+		var localUp = new Basis(_rotation).Y;
+		if (MathF.Abs(localUp.Dot(axis)) < 0.99999f)
+			_placementRotation = shaft.Basis.Orthonormalized().GetRotationQuaternion();
+		var end = GAssetManager.GetBoundary(hub.AssetId).End.Y;
+		var center = shaft.Origin + axis * (end + wheel.Size.Y * 0.5f);
+		position = (center - new Basis(_placementRotation) * wheel.GetCenter()) / GridToWorldScale;
+		return true;
+	}
+
 	public void TryPlace()
 	{
 		if (CanPlace)
 		{
-			UndoRedo.Add(AssetId, _gridPosition, _rotation);
+			UndoRedo.Add(AssetId, _gridPosition, _placementRotation);
 			ToolCommon.PlaySound(ToolCommon.AffirmSound);
 
 			Log.Verbose(
 				"Submitted placement of asset {AssetId} (Position={Position}, Rotation={Rotation})",
-				AssetId, _gridPosition, _rotation);
+				AssetId, _gridPosition, _placementRotation);
 
 			return;
 		}
