@@ -13,6 +13,7 @@ public partial class AvaloniaLoader : Node
 using System.Diagnostics;
 using System.Globalization;
 using Avalonia;
+using Avalonia.Media;
 using Avalonia.Rendering.Composition;
 using Estragonia;
 using Fonts.Avalonia.JetBrainsMono;
@@ -49,6 +50,9 @@ public partial class AvaloniaLoader : Node
 				.Configure<App>()
 				.UseGodot()
 				.WithJetBrainsMonoFont()
+#if GODOT_ANDROID
+				.With(new FontManagerOptions { DefaultFamilyName = "fonts:JetBrainsMono#JetBrains Mono" })
+#endif
 				.With(new SkiaOptions
 				{
 					// Up from Avalonia's 28.125 MiB default; one 4K RGBA8 surface alone is ~31.6 MiB
