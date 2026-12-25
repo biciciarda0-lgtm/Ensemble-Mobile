@@ -146,9 +146,10 @@ public partial class MobileHud
 	private static bool IsLocalPlayerSeated() =>
 		GSessionManager.IsActive && PlayerManager.Instance?.LocalHandle?.Seat is not null;
 
-	private void UpdateDriveMode()
+	private void UpdateDriveMode() => SetDriving(IsLocalPlayerSeated());
+
+	private void SetDriving(bool seated)
 	{
-		var seated = IsLocalPlayerSeated();
 		if (_driving == seated || _playLayer is null) return;
 		_driving = seated;
 		ResetControls();

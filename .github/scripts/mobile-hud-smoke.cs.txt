@@ -1,0 +1,61 @@
+using EnsembleRoot.Common.Input;
+using Godot;
+
+namespace EnsembleRoot.Ui.Mobile;
+
+// Compiled only in the disposable CI checkout. Keep the normal host/client
+// smoke test separate so the production autoload scopes are tested too.
+public partial class MobileHud
+{
+	private async Task CheckHudAsync()
+	{
+		try
+		{
+			var tree = GetTree();
+			for (int frame = 0; frame < 300 && _layer?.Visible != true; frame++)
+				await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+			if (_playLayer?.IsVisibleInTree() != true || _hotbarButtons.Length != 8 ||
+			    _joystickArea?.Visible != true || _steering.Visible)
+				throw new InvalidOperationException("Build controls missing after session start");
+
+			_toolsKey.EmitSignal(BaseButton.SignalName.Pressed);
+			for (int i = 0; i < 3; i++) await ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
+			if (_garage?.IsVisibleInTree() != true) throw new InvalidOperationException("Tune did not open");
+			CloseGarage();
+			SetProcess(false); // Keep the simulated seat state for two layout frames.
+			SetDriving(true);
+			await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+			await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+			if (_joystickArea.Visible || !_steering.IsVisibleInTree() || !_drive.IsVisibleInTree())
+				throw new InvalidOperationException("Driving controls missing");
+
+			void Finger(int id, Key key, bool down)
+			{
+				var button = _pedals.Single(p => p.Value == key).Key;
+				using var touch = new InputEventScreenTouch
+				{
+					Index = id, Position = button.GetGlobalRect().GetCenter(), Pressed = down
+				};
+				_Input(touch);
+			}
+			Finger(0, Key.W, true);
+			Finger(1, Key.A, true);
+			Finger(2, Key.T, true);
+			if (!TouchInput.HeldKeys.SetEquals([Key.W, Key.A, Key.T]))
+				throw new InvalidOperationException("Simultaneous controls lost");
+			Finger(1, Key.A, false);
+			if (!TouchInput.HeldKeys.SetEquals([Key.W, Key.T]))
+				throw new InvalidOperationException("Release affected another finger");
+			SetDriving(false);
+			if (TouchInput.HeldKeys.Count != 0 || !_joystickArea.Visible || _drive.Visible)
+				throw new InvalidOperationException("Controls did not reset");
+			GD.Print("MOBILE_HUD_SMOKE_OK");
+			tree.Quit();
+		}
+		catch (Exception error)
+		{
+			GD.PrintErr(error.ToString());
+			GetTree().Quit(1);
+		}
+	}
+}

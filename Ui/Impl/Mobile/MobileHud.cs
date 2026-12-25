@@ -23,7 +23,7 @@ namespace EnsembleRoot.Ui.Mobile;
 /// </summary>
 [Autoload(
 	Scope = AutoloadScope.RegularClient,
-	Order = AutoloadOrder.Late + 1,
+	Order = AutoloadOrder.Late - 8,
 	FailurePolicy = AutoloadFailurePolicy.LogAndContinue)]
 public partial class MobileHud : Node, IAutoload
 {

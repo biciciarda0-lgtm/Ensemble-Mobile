@@ -82,3 +82,14 @@ jobs:
 
       - name: Smoke test
         run: .github/scripts/session-smoke.sh "${GODOT}" "${GODOT}"
+
+      - name: Mobile controls in a headless session
+        if: github.ref == 'refs/heads/alpha-0.4.0-dev'
+        run: |
+          set -euo pipefail
+          hud=Ui/Impl/Mobile/MobileHud
+          cp .github/scripts/mobile-hud-smoke.cs.txt "$hud.Smoke.cs"
+          sed -i '/Scope = AutoloadScope.RegularClient,/d; s/_isEnabledOnPlatform = IsMobilePlatform || IsHudEnabled;/_isEnabledOnPlatform = true;/; /MobileHud: Initialize completed/a\        _ = CheckHudAsync();' "$hud.cs"
+          dotnet build EnsembleGame.csproj
+          timeout 90 "$GODOT" --headless --resolution 1600x900 --quit-after 600 -- --port=7781 2>&1 | tee hud.log
+          grep -q MOBILE_HUD_SMOKE_OK hud.log
