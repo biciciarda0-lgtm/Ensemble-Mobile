@@ -15,6 +15,7 @@ public partial class MobileHud
 	private Button? _worldSpawnVehicleButton;
 	private Button? _worldResetVehicleButton;
 	private Label? _worldStatusLabel;
+	private Button? _worldLift, _worldWire, _worldRemote, _worldLoad;
 
 	private void BuildWorldMenu(Control parent, HBoxContainer topBar)
 	{
@@ -25,6 +26,7 @@ public partial class MobileHud
 		_worldMenuPopup = new PanelContainer
 		{
 			Name = "WorldMenuPopup",
+			ZIndex = 10,
 			Visible = false,
 			MouseFilter = Control.MouseFilterEnum.Stop
 		};
@@ -106,6 +108,18 @@ public partial class MobileHud
 		};
 		vbox.AddChild(_worldResetVehicleButton);
 
+		Button AddTool(string tr, string en, Action activate)
+		{
+			var button = MakeButton(L(tr, en), 0, 42, ButtonBg);
+			button.Pressed += () => { SetWorldMenuVisible(false); activate(); };
+			vbox.AddChild(button);
+			return button;
+		}
+		_worldLift = AddTool("Kaldırıcı", "Lift tool", () => SetWorkshopMode("lift"));
+		_worldWire = AddTool("Kablolama", "Wiring", () => SetWorkshopMode("wire"));
+		_worldRemote = AddTool("Kumanda", "Remote", ToggleRemote);
+		_worldLoad = AddTool("Kaydı yükle (boş alan)", "Load save (empty plot)", () => _ = LoadWorkshopAsync());
+
 		_worldStatusLabel = new Label
 		{
 			Text = "",
@@ -128,6 +142,7 @@ public partial class MobileHud
 		_worldMenuPopup.Visible = visible;
 		if (visible)
 		{
+			ResetControls();
 			if (_worldStatusLabel is not null)
 				_worldStatusLabel.Text = "";
 			RefreshWorldMenuState();
@@ -136,6 +151,11 @@ public partial class MobileHud
 
 	private void RefreshWorldMenuState()
 	{
+		if (_worldLift is not null) { _worldLift.Disabled = !CanEditWorkshop; _worldLift.Text = L("Kaldırıcı", "Lift tool"); }
+		if (_worldWire is not null) { _worldWire.Disabled = !CanEditWorkshop; _worldWire.Text = L("Kablolama", "Wiring"); }
+		if (_worldRemote is not null) { _worldRemote.Disabled = !CanRemote || IsLocalPlayerSeated(); _worldRemote.Text = L("Kumanda", "Remote"); }
+		if (_worldLoad is not null) { _worldLoad.Disabled = !CanEditWorkshop || LocalPlot?.Instances.Count != 0; _worldLoad.Text = L("Kaydı yükle (boş alan)", "Load save (empty plot)"); }
+		if (_worldSaveButton is not null) _worldSaveButton.Disabled = IsPlotOwner is not true;
 		if (_worldSimButton is not null)
 		{
 			var canToggle = LocalPlot is not null && IsPlotOwner is true;
@@ -153,16 +173,16 @@ public partial class MobileHud
 
 		if (_worldSpawnVehicleButton is not null)
 		{
-			var ready = WorldMenuHooks.CanSpawnTestVehicle;
+			var ready = WorldMenuHooks.CanSpawnTestVehicle && CanEditWorkshop;
 			_worldSpawnVehicleButton.Disabled = !ready;
-			_worldSpawnVehicleButton.Text = MobileLanguage.T(ready ? "Spawn Test Vehicle" : "Spawn Test Vehicle (Phase 2)");
+			_worldSpawnVehicleButton.Text = MobileLanguage.T("Spawn Test Vehicle");
 		}
 
 		if (_worldResetVehicleButton is not null)
 		{
-			var ready = WorldMenuHooks.CanResetTestVehicle;
+			var ready = WorldMenuHooks.CanResetTestVehicle && IsPlotOwner is true && IsLocalPlotSpawned is true;
 			_worldResetVehicleButton.Disabled = !ready;
-			_worldResetVehicleButton.Text = MobileLanguage.T(ready ? "Reset Test Vehicle" : "Reset Test Vehicle (Phase 2)");
+			_worldResetVehicleButton.Text = MobileLanguage.T("Reset Test Vehicle");
 		}
 	}
 }

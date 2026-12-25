@@ -177,6 +177,11 @@ public partial class MobileHud : Node, IAutoload
 		WorldMenuHooks.HooksChanged -= RefreshWorldMenuState;
 
 		DisposeInventorySystem();
+		ClearWorkshopLines();
+		TouchInput.RemoteActive = false;
+		WorldMenuHooks.SaveWorldHandler = null;
+		WorldMenuHooks.SpawnTestVehicleHandler = null;
+		WorldMenuHooks.ResetTestVehicleHandler = null;
 		ResetControls();
 		TouchInput.IsEnabled = false;
 	}
@@ -202,6 +207,7 @@ public partial class MobileHud : Node, IAutoload
 			}
 		}
 
+		WorkshopTick(delta);
 		UpdateDriveMode();
 		_statsTimer += delta;
 		if (_statsTimer < 0.5)
@@ -227,6 +233,10 @@ public partial class MobileHud : Node, IAutoload
 	private void OnSessionStopped()
 	{
 		CloseGarage();
+		SetWorkshopMode("");
+		TouchInput.RemoteActive = false;
+		TouchInput.CrouchToggled = false;
+		_starterOffered = false;
 		SetWorldMenuVisible(false);
 		ResetControls();
 		SetInventoryVisible(false);
@@ -315,6 +325,7 @@ public partial class MobileHud : Node, IAutoload
 		BuildBuildAuxBar(_playLayer);
 		BuildHotbar(_playLayer);
 		BuildGarage(_playLayer, _root);
+		BuildWorkshop(_playLayer);
 		BuildInventoryOverlay(_root);
 		BuildPauseOverlay(_root);
 
@@ -718,11 +729,14 @@ public partial class MobileHud : Node, IAutoload
 			RefreshBuildAuxState();
 		};
 		_buildAuxBar.AddChild(_batchModeButton);
+		var plane = MakeButton("SYM PLANE", 86, 38, ButtonBg);
+		plane.Pressed += () => GToolManager.Construct.SetSymmetryPlaneAtPreview();
+		_buildAuxBar.AddChild(plane);
 	}
 
 	private void RefreshBuildAuxState()
 	{
-		if (_buildAuxBar is null || GToolManager?.Construct is not { } construct)
+		if (_buildAuxBar is null || EnsembleRoot.Tooling.ToolManager.Instance?.Construct is not { } construct)
 			return;
 
 		var sym = construct.SymmetryAxes;
@@ -1273,9 +1287,10 @@ public partial class MobileHud : Node, IAutoload
 		}
 	}
 
-	private static void OnUsePressed()
+	private void OnUsePressed()
 	{
-		if (IsLocalPlayerSeated() && !InputSink.IsSunk)
+		if (TouchInput.RemoteActive && !IsLocalPlayerSeated()) { TouchInput.RemoteActive = false; UpdateDriveMode(); }
+		else if (IsLocalPlayerSeated() && !InputSink.IsSunk)
 			EnsembleRoot.Scripts.Assets.Components.Seat.RequestLeave();
 	}
 

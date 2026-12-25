@@ -54,7 +54,7 @@ public static class PlotPlacement
 		return (floor - (box.Center.Y - box.Envelope.Y)) / GridToWorldScale;
 	}
 
-	private static bool IsWithin(Obb box, Aabb bounds)
+	internal static bool IsWithin(Obb box, Aabb bounds)
 	{
 		var envelope = box.Envelope;
 		var min = box.Center - envelope;

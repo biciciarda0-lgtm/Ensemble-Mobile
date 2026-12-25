@@ -93,6 +93,11 @@ public partial class ConstructTool : ToolBase
 	}
 
 	/// <summary>Origin of the symmetry mirror plane in local plot grid coordinates.</summary>
+	public void SetSymmetryPlaneAtPreview()
+	{
+		if (_preview is { Visible: true }) SymmetryPlaneOrigin = _gridPosition;
+	}
+
 	public Vector3 SymmetryPlaneOrigin
 	{
 		get => _symmetryPlaneOrigin;

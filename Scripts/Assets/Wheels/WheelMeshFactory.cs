@@ -259,7 +259,7 @@ public static class WheelMeshFactory
 
 		var tireBaseR = MathF.Max(0.05f, spec.Radius - spec.LugHeight * 0.65f);
 		var rimR = tireBaseR * spec.RimRadiusRatio;
-		var hubR = rimR * MathF.Clamp(spec.HubRadiusRatio * 1.85f, 0.22f, 0.42f);
+		var hubR = rimR * Math.Clamp(spec.HubRadiusRatio * 1.85f, 0.22f, 0.42f);
 
 		if (spec.Archetype is WheelArchetype.DualTire)
 		{

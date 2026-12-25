@@ -146,7 +146,7 @@ public partial class MobileHud
 	private static bool IsLocalPlayerSeated() =>
 		GSessionManager.IsActive && PlayerManager.Instance?.LocalHandle?.Seat is not null;
 
-	private void UpdateDriveMode() => SetDriving(IsLocalPlayerSeated());
+	private void UpdateDriveMode() => SetDriving(IsLocalPlayerSeated() || TouchInput.RemoteActive && CanRemote);
 
 	private void SetDriving(bool seated)
 	{
@@ -154,7 +154,11 @@ public partial class MobileHud
 		_driving = seated;
 		ResetControls();
 		SetWorldMenuVisible(false);
-		if (_exitKey is not null) _exitKey.Visible = seated;
+		if (_exitKey is not null)
+		{
+			_exitKey.Visible = seated;
+			_exitKey.Text = TouchInput.RemoteActive && !IsLocalPlayerSeated() ? L("KUMANDAYI KAPAT", "CLOSE REMOTE") : MobileLanguage.T("EXIT SEAT");
+		}
 		if (_drive is not null) _drive.Visible = seated;
 		_steering.Visible = seated;
 		if (_joystickArea is not null) _joystickArea.Visible = !seated;
@@ -185,6 +189,7 @@ public partial class MobileHud
 
 	public override void _PhysicsProcess(double delta)
 	{
+		WorkshopPhysics();
 		if (!_garageRequested) return;
 		_garageRequested = false;
 		if (_layer?.Visible != true || _playLayer?.Visible != true || _garage is null ||

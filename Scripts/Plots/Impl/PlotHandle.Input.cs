@@ -43,7 +43,9 @@ public partial class PlotHandle
 				(controls is null || seat.SitOrder < controls.SitOrder))
 				controls = seat;
 
-		return controls?.Occupant;
+		// Seated drivers take priority. Otherwise the plot owner can use a remote.
+		return controls?.Occupant ?? (_plot.Occupants.Owner is { } owner
+			? GPlayerManager.GetHandleOrNull(owner.Player.Id) : null);
 	}
 
 	private void UpdateInput(double delta)
@@ -71,7 +73,8 @@ public partial class PlotHandle
 
 		_sinceInputSent += delta;
 
-		var input = InputState.Sample(creation.BoundKeys);
+		var input = controller.Seat is { HasControls: true }
+			? InputState.Sample(creation.BoundKeys) : InputState.SampleRemote(creation.BoundKeys);
 
 		if (input == _sentInput && _sinceInputSent < InputResendInterval)
 			return;

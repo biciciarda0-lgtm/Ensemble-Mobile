@@ -45,6 +45,16 @@ public readonly record struct InputState(ulong Mask)
 		return new InputState(mask);
 	}
 
+	public static InputState SampleRemote(IEnumerable<Key> keys)
+	{
+		if (!TouchInput.RemoteActive || InputSink.IsSunk) return default;
+		var mask = 0UL;
+		foreach (var key in keys)
+			if (BitsByKey.TryGetValue(key, out var bit) && TouchInput.HeldKeys.Contains(key))
+				mask |= 1UL << bit;
+		return new InputState(mask);
+	}
+
 	private static bool IsTouchPressed(Key key, Vector2 move, bool jump) => key switch
 	{
 		Key.W or Key.Up => move.Y < -TouchAxisThreshold,
