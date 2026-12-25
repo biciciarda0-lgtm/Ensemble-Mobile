@@ -6,6 +6,7 @@ using EnsembleRoot.Common.Utils;
 using EnsembleRoot.GdCore.Assets;
 using EnsembleRoot.GdCore.Plots;
 using EnsembleRoot.Replication.Actions;
+using EnsembleRoot.Scripts.Cameras;
 using EnsembleRoot.Sessions.Actions;
 using EnsembleRoot.Tooling.Tools;
 using Godot;
@@ -15,8 +16,9 @@ namespace EnsembleRoot.Ui.Mobile;
 
 /// <summary>
 ///     Lightweight, native Godot Control HUD for mobile sandbox play:
-///     multi-touch virtual joystick, right-side camera look zone, big action buttons,
-///     8-slot hotbar, categorized part inventory, center crosshair, and pause/settings menu.
+///     multi-touch virtual joystick, right-side camera look zone, ergonomic action buttons,
+///     8-slot hotbar, categorized part inventory, center crosshair, and pause/settings menu
+///     with camera sensitivity and control layout customization.
 ///     Runs independently of Avalonia so 3D render scaling keeps UI crisp and overhead minimal.
 /// </summary>
 [Autoload(
@@ -27,8 +29,18 @@ public partial class MobileHud : Node, IAutoload
 {
 	private const string Section = "mobile";
 	private const string EnabledKey = "touch_hud_enabled";
+	private const string ControlScaleKey = "control_scale";
+	private const string JoystickOffsetXKey = "joystick_offset_x";
+	private const string JoystickOffsetYKey = "joystick_offset_y";
 	private const int HotbarSlotCount = 8;
-	private const float JoystickRadius = 86f;
+
+	// Moved ~50 dp right (24 -> 74), ~40 dp up (-24 -> -64), and enlarged ~20% (86 -> 103)
+	private const float BaseJoystickRadius = 103f;
+	private const float BaseJoystickPad = 27f;
+	private const float BaseJoystickLeft = 74f;
+	private const float BaseJoystickBottom = 64f;
+	private const float BaseActionRight = 28f;
+	private const float BaseActionBottom = 40f;
 	private const float JoystickDeadzone = 0.12f;
 
 	private static readonly Color PanelBg = new(0.08f, 0.10f, 0.14f, 0.78f);
@@ -43,6 +55,7 @@ public partial class MobileHud : Node, IAutoload
 	private Control? _joystickArea;
 	private Panel? _joystickBase;
 	private Panel? _joystickKnob;
+	private GridContainer? _actionGrid;
 	private Control? _lookArea;
 	private Label? _statsLabel;
 	private Button? _claimPlotButton;
@@ -62,6 +75,7 @@ public partial class MobileHud : Node, IAutoload
 	private string _selectedCategory = "All";
 	private int _joystickFinger = -1;
 	private Vector2 _joystickCenter;
+	private float _joystickRadius = BaseJoystickRadius;
 	private int _lookFinger = -1;
 	private double _statsTimer;
 	private bool _assetsLoaded;
@@ -73,6 +87,14 @@ public partial class MobileHud : Node, IAutoload
 	private Button? _shadowsButton;
 	private Button? _glowButton;
 	private Button? _touchToggleButton;
+	private HSlider? _sensitivitySlider;
+	private Label? _sensitivityValueLabel;
+	private HSlider? _controlScaleSlider;
+	private Label? _controlScaleValueLabel;
+	private HSlider? _joystickXSlider;
+	private Label? _joystickXValueLabel;
+	private HSlider? _joystickYSlider;
+	private Label? _joystickYValueLabel;
 
 	public static bool IsMobilePlatform => OS.HasFeature("android") || OS.HasFeature("mobile");
 
@@ -80,6 +102,24 @@ public partial class MobileHud : Node, IAutoload
 	{
 		get => UserData.GetValue(Section, EnabledKey, IsMobilePlatform).AsBool();
 		set => UserData.SetValue(Section, EnabledKey, value);
+	}
+
+	private static float ControlScale
+	{
+		get => Math.Clamp(UserData.GetValue(Section, ControlScaleKey, 1.0f).AsSingle(), 0.8f, 1.4f);
+		set => UserData.SetValue(Section, ControlScaleKey, Math.Clamp(value, 0.8f, 1.4f));
+	}
+
+	private static float JoystickOffsetX
+	{
+		get => Math.Clamp(UserData.GetValue(Section, JoystickOffsetXKey, 0f).AsSingle(), -60f, 120f);
+		set => UserData.SetValue(Section, JoystickOffsetXKey, Math.Clamp(value, -60f, 120f));
+	}
+
+	private static float JoystickOffsetY
+	{
+		get => Math.Clamp(UserData.GetValue(Section, JoystickOffsetYKey, 0f).AsSingle(), -80f, 60f);
+		set => UserData.SetValue(Section, JoystickOffsetYKey, Math.Clamp(value, -80f, 60f));
 	}
 
 	public void Initialize()
@@ -227,6 +267,7 @@ public partial class MobileHud : Node, IAutoload
 		BuildInventoryOverlay(_root);
 		BuildPauseOverlay(_root);
 
+		ApplyControlLayout();
 		RefreshSettingsButtons();
 		RefreshHotbarVisuals();
 	}
@@ -262,7 +303,7 @@ public partial class MobileHud : Node, IAutoload
 			Name = "CameraLookZone",
 			MouseFilter = Control.MouseFilterEnum.Stop
 		};
-		_lookArea.AnchorLeft = 0.35f;
+		_lookArea.AnchorLeft = 0.32f;
 		_lookArea.AnchorRight = 1.0f;
 		_lookArea.AnchorTop = 0.0f;
 		_lookArea.AnchorBottom = 1.0f;
@@ -275,7 +316,7 @@ public partial class MobileHud : Node, IAutoload
 		switch (@event)
 		{
 			case InputEventScreenTouch touch:
-				if (touch.Pressed && _lookFinger == -1)
+				if (touch.Pressed && _lookFinger == -1 && touch.Index != _joystickFinger)
 					_lookFinger = touch.Index;
 				else if (!touch.Pressed && touch.Index == _lookFinger)
 					_lookFinger = -1;
@@ -355,33 +396,78 @@ public partial class MobileHud : Node, IAutoload
 		_joystickArea.AnchorRight = 0.0f;
 		_joystickArea.AnchorTop = 1.0f;
 		_joystickArea.AnchorBottom = 1.0f;
-		_joystickArea.OffsetLeft = 24;
-		_joystickArea.OffsetTop = -250;
-		_joystickArea.OffsetRight = 250;
-		_joystickArea.OffsetBottom = -24;
 		_joystickArea.GuiInput += OnJoystickInput;
 		parent.AddChild(_joystickArea);
 
 		_joystickBase = new Panel
 		{
-			MouseFilter = Control.MouseFilterEnum.Ignore,
-			CustomMinimumSize = new Vector2(JoystickRadius * 2, JoystickRadius * 2)
+			MouseFilter = Control.MouseFilterEnum.Ignore
 		};
-		_joystickBase.Position = new Vector2(27, 27);
-		_joystickBase.Size = new Vector2(JoystickRadius * 2, JoystickRadius * 2);
-		_joystickBase.AddThemeStyleboxOverride("panel", MakeCircleStyle(new Color(1, 1, 1, 0.16f), (int)JoystickRadius));
 		_joystickArea.AddChild(_joystickBase);
 
 		_joystickKnob = new Panel
 		{
 			MouseFilter = Control.MouseFilterEnum.Ignore
 		};
-		_joystickKnob.Size = new Vector2(76, 76);
-		_joystickKnob.Position = new Vector2(JoystickRadius - 38, JoystickRadius - 38);
-		_joystickKnob.AddThemeStyleboxOverride("panel", MakeCircleStyle(new Color(1, 1, 1, 0.65f), 38));
 		_joystickBase.AddChild(_joystickKnob);
+	}
 
-		_joystickCenter = _joystickBase.Position + new Vector2(JoystickRadius, JoystickRadius);
+	private void ApplyControlLayout()
+	{
+		var scale = ControlScale;
+		var offsetX = JoystickOffsetX;
+		var offsetY = JoystickOffsetY;
+
+		if (_joystickArea is not null && _joystickBase is not null && _joystickKnob is not null)
+		{
+			_joystickRadius = BaseJoystickRadius * scale;
+			var pad = BaseJoystickPad * scale;
+			var areaSize = _joystickRadius * 2f + pad * 2f;
+			var knobSize = 90f * scale;
+
+			var left = BaseJoystickLeft + offsetX;
+			var bottom = BaseJoystickBottom + offsetY;
+
+			_joystickArea.OffsetLeft = left;
+			_joystickArea.OffsetBottom = -bottom;
+			_joystickArea.OffsetRight = left + areaSize;
+			_joystickArea.OffsetTop = -bottom - areaSize;
+
+			_joystickBase.Position = new Vector2(pad, pad);
+			_joystickBase.Size = new Vector2(_joystickRadius * 2f, _joystickRadius * 2f);
+			_joystickBase.CustomMinimumSize = _joystickBase.Size;
+			_joystickBase.AddThemeStyleboxOverride("panel",
+				MakeCircleStyle(new Color(1, 1, 1, 0.18f), (int)_joystickRadius));
+
+			_joystickKnob.Size = new Vector2(knobSize, knobSize);
+			_joystickKnob.Position = new Vector2(_joystickRadius - knobSize * 0.5f, _joystickRadius - knobSize * 0.5f);
+			_joystickKnob.AddThemeStyleboxOverride("panel",
+				MakeCircleStyle(new Color(1, 1, 1, 0.68f), (int)(knobSize * 0.5f)));
+
+			_joystickCenter = _joystickBase.Position + new Vector2(_joystickRadius, _joystickRadius);
+		}
+
+		if (_actionGrid is not null)
+		{
+			var btnW = 110f * scale;
+			var btnH = 70f * scale;
+			var sep = 14f * scale;
+			var totalW = btnW * 2f + sep;
+			var totalH = btnH * 3f + sep * 2f;
+
+			_actionGrid.AddThemeConstantOverride("h_separation", (int)sep);
+			_actionGrid.AddThemeConstantOverride("v_separation", (int)sep);
+			_actionGrid.OffsetRight = -BaseActionRight;
+			_actionGrid.OffsetBottom = -BaseActionBottom;
+			_actionGrid.OffsetLeft = -BaseActionRight - totalW;
+			_actionGrid.OffsetTop = -BaseActionBottom - totalH;
+
+			foreach (var child in _actionGrid.GetChildren())
+			{
+				if (child is Button btn)
+					btn.CustomMinimumSize = new Vector2(btnW, btnH);
+			}
+		}
 	}
 
 	private void OnJoystickInput(InputEvent @event)
@@ -389,7 +475,7 @@ public partial class MobileHud : Node, IAutoload
 		switch (@event)
 		{
 			case InputEventScreenTouch touch:
-				if (touch.Pressed && _joystickFinger == -1)
+				if (touch.Pressed && _joystickFinger == -1 && touch.Index != _lookFinger)
 				{
 					_joystickFinger = touch.Index;
 					UpdateJoystickKnob(touch.Position);
@@ -414,65 +500,59 @@ public partial class MobileHud : Node, IAutoload
 
 		var offset = localPos - _joystickCenter;
 		var dist = offset.Length();
-		var clamped = dist > JoystickRadius ? offset / dist * JoystickRadius : offset;
-		_joystickKnob.Position = new Vector2(JoystickRadius, JoystickRadius) + clamped - _joystickKnob.Size * 0.5f;
+		var clamped = dist > _joystickRadius ? offset / dist * _joystickRadius : offset;
+		_joystickKnob.Position = new Vector2(_joystickRadius, _joystickRadius) + clamped - _joystickKnob.Size * 0.5f;
 
-		var normalized = clamped / JoystickRadius;
+		var normalized = clamped / _joystickRadius;
 		TouchInput.MoveVector = normalized.Length() < JoystickDeadzone ? Vector2.Zero : normalized;
 	}
 
 	private void ResetJoystickKnob()
 	{
 		if (_joystickKnob is not null)
-			_joystickKnob.Position = new Vector2(JoystickRadius, JoystickRadius) - _joystickKnob.Size * 0.5f;
+			_joystickKnob.Position = new Vector2(_joystickRadius, _joystickRadius) - _joystickKnob.Size * 0.5f;
 
 		TouchInput.MoveVector = Vector2.Zero;
 	}
 
 	private void BuildActionButtons(Control parent)
 	{
-		var grid = new GridContainer
+		_actionGrid = new GridContainer
 		{
 			Name = "ActionButtons",
 			Columns = 2,
 			MouseFilter = Control.MouseFilterEnum.Ignore
 		};
-		grid.AddThemeConstantOverride("h_separation", 12);
-		grid.AddThemeConstantOverride("v_separation", 12);
-		grid.AnchorLeft = 1.0f;
-		grid.AnchorRight = 1.0f;
-		grid.AnchorTop = 1.0f;
-		grid.AnchorBottom = 1.0f;
-		grid.OffsetLeft = -236;
-		grid.OffsetTop = -316;
-		grid.OffsetRight = -20;
-		grid.OffsetBottom = -16;
-		parent.AddChild(grid);
+		_actionGrid.AnchorLeft = 1.0f;
+		_actionGrid.AnchorRight = 1.0f;
+		_actionGrid.AnchorTop = 1.0f;
+		_actionGrid.AnchorBottom = 1.0f;
+		parent.AddChild(_actionGrid);
 
-		var invBtn = MakeButton("INV", 100, 66, ButtonBg);
+		var invBtn = MakeButton("INV", 110, 70, ButtonBg);
 		invBtn.Pressed += () => SetInventoryVisible(_inventoryOverlay is not { Visible: true });
-		grid.AddChild(invBtn);
+		_actionGrid.AddChild(invBtn);
 
-		_rotateButton = MakeButton("ROT", 100, 66, ButtonBg);
+		_rotateButton = MakeButton("ROT", 110, 70, ButtonBg);
 		_rotateButton.Pressed += OnRotatePressed;
-		grid.AddChild(_rotateButton);
+		_actionGrid.AddChild(_rotateButton);
 
-		_deleteButton = MakeButton("DEL", 100, 66, DangerBg);
+		_deleteButton = MakeButton("DEL", 110, 70, DangerBg);
 		_deleteButton.Pressed += OnDeletePressed;
-		grid.AddChild(_deleteButton);
+		_actionGrid.AddChild(_deleteButton);
 
-		_placeButton = MakeButton("PLACE", 100, 66, ActiveBg);
+		_placeButton = MakeButton("PLACE", 110, 70, ActiveBg);
 		_placeButton.Pressed += OnPlacePressed;
-		grid.AddChild(_placeButton);
+		_actionGrid.AddChild(_placeButton);
 
-		var useBtn = MakeButton("EXIT SEAT", 100, 66, ButtonBg);
+		var useBtn = MakeButton("EXIT SEAT", 110, 70, ButtonBg);
 		useBtn.Pressed += OnUsePressed;
-		grid.AddChild(useBtn);
+		_actionGrid.AddChild(useBtn);
 
-		var jumpBtn = MakeButton("JUMP", 100, 66, ButtonBg);
+		var jumpBtn = MakeButton("JUMP", 110, 70, ButtonBg);
 		jumpBtn.ButtonDown += static () => TouchInput.JumpPressed = true;
 		jumpBtn.ButtonUp += static () => TouchInput.JumpPressed = false;
-		grid.AddChild(jumpBtn);
+		_actionGrid.AddChild(jumpBtn);
 	}
 
 	private void BuildHotbar(Control parent)
@@ -637,6 +717,57 @@ public partial class MobileHud : Node, IAutoload
 		}
 		vbox.AddChild(fpsRow);
 
+		(_sensitivitySlider, _sensitivityValueLabel) = AddSliderRow(
+			vbox, "Camera Sensitivity:", 0.25, 3.0, 0.05, PopperCam.MouseSensitivity,
+			val =>
+			{
+				PopperCam.MouseSensitivity = (float)val;
+				if (_sensitivityValueLabel is not null)
+					_sensitivityValueLabel.Text = string.Create(CultureInfo.InvariantCulture, $"{val:F2}x");
+			});
+
+		(_controlScaleSlider, _controlScaleValueLabel) = AddSliderRow(
+			vbox, "Control Size:", 0.8, 1.4, 0.05, ControlScale,
+			val =>
+			{
+				ControlScale = (float)val;
+				ApplyControlLayout();
+				if (_controlScaleValueLabel is not null)
+					_controlScaleValueLabel.Text = string.Create(CultureInfo.InvariantCulture, $"{val * 100:F0}%");
+			});
+
+		(_joystickXSlider, _joystickXValueLabel) = AddSliderRow(
+			vbox, "Joystick Offset X:", -60, 120, 5, JoystickOffsetX,
+			val =>
+			{
+				JoystickOffsetX = (float)val;
+				ApplyControlLayout();
+				if (_joystickXValueLabel is not null)
+					_joystickXValueLabel.Text = string.Create(CultureInfo.InvariantCulture, $"{val:+0;-0;0} dp");
+			});
+
+		(_joystickYSlider, _joystickYValueLabel) = AddSliderRow(
+			vbox, "Joystick Offset Y:", -80, 60, 5, JoystickOffsetY,
+			val =>
+			{
+				JoystickOffsetY = (float)val;
+				ApplyControlLayout();
+				if (_joystickYValueLabel is not null)
+					_joystickYValueLabel.Text = string.Create(CultureInfo.InvariantCulture, $"{val:+0;-0;0} dp");
+			});
+
+		var resetControlsBtn = MakeButton("Reset Controls", 190, 46, ButtonBg);
+		resetControlsBtn.Pressed += () =>
+		{
+			PopperCam.MouseSensitivity = 1.0f;
+			ControlScale = 1.0f;
+			JoystickOffsetX = 0f;
+			JoystickOffsetY = 0f;
+			ApplyControlLayout();
+			RefreshSettingsButtons();
+		};
+		vbox.AddChild(resetControlsBtn);
+
 		var togglesRow = new HFlowContainer();
 		togglesRow.AddThemeConstantOverride("h_separation", 10);
 		togglesRow.AddThemeConstantOverride("v_separation", 8);
@@ -685,6 +816,48 @@ public partial class MobileHud : Node, IAutoload
 		vbox.AddChild(quitBtn);
 	}
 
+	private static (HSlider Slider, Label ValueLabel) AddSliderRow(
+		VBoxContainer parent, string labelKey, double min, double max, double step, double initial,
+		Action<double> onChanged)
+	{
+		var row = new HBoxContainer();
+		row.AddThemeConstantOverride("separation", 12);
+
+		var label = new Label
+		{
+			Text = MobileLanguage.T(labelKey),
+			CustomMinimumSize = new Vector2(210, 0),
+			VerticalAlignment = VerticalAlignment.Center
+		};
+		label.SetMeta("mobile_text", labelKey);
+		label.AddThemeFontSizeOverride("font_size", 17);
+		row.AddChild(label);
+
+		var slider = new HSlider
+		{
+			MinValue = min,
+			MaxValue = max,
+			Step = step,
+			Value = initial,
+			SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+			CustomMinimumSize = new Vector2(180, 36)
+		};
+		slider.ValueChanged += val => onChanged(val);
+		row.AddChild(slider);
+
+		var valueLabel = new Label
+		{
+			CustomMinimumSize = new Vector2(84, 0),
+			HorizontalAlignment = HorizontalAlignment.Right,
+			VerticalAlignment = VerticalAlignment.Center
+		};
+		valueLabel.AddThemeFontSizeOverride("font_size", 16);
+		row.AddChild(valueLabel);
+
+		parent.AddChild(row);
+		return (slider, valueLabel);
+	}
+
 	private void RefreshLanguage()
 	{
 		if (_root is not null)
@@ -721,6 +894,26 @@ public partial class MobileHud : Node, IAutoload
 		foreach (var (fps, btn) in _fpsButtons)
 			btn.AddThemeStyleboxOverride(
 				"normal", MakeStyle(fps == MobileGraphicsSettings.FpsLimit ? ActiveBg : ButtonBg, 8));
+
+		if (_sensitivitySlider is not null)
+			_sensitivitySlider.SetValueNoSignal(PopperCam.MouseSensitivity);
+		if (_sensitivityValueLabel is not null)
+			_sensitivityValueLabel.Text = string.Create(CultureInfo.InvariantCulture, $"{PopperCam.MouseSensitivity:F2}x");
+
+		if (_controlScaleSlider is not null)
+			_controlScaleSlider.SetValueNoSignal(ControlScale);
+		if (_controlScaleValueLabel is not null)
+			_controlScaleValueLabel.Text = string.Create(CultureInfo.InvariantCulture, $"{ControlScale * 100:F0}%");
+
+		if (_joystickXSlider is not null)
+			_joystickXSlider.SetValueNoSignal(JoystickOffsetX);
+		if (_joystickXValueLabel is not null)
+			_joystickXValueLabel.Text = string.Create(CultureInfo.InvariantCulture, $"{JoystickOffsetX:+0;-0;0} dp");
+
+		if (_joystickYSlider is not null)
+			_joystickYSlider.SetValueNoSignal(JoystickOffsetY);
+		if (_joystickYValueLabel is not null)
+			_joystickYValueLabel.Text = string.Create(CultureInfo.InvariantCulture, $"{JoystickOffsetY:+0;-0;0} dp");
 
 		if (_shadowsButton is not null)
 		{

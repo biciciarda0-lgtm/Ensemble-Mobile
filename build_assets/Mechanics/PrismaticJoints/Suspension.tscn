@@ -5,12 +5,19 @@
 [ext_resource type="Shader" uid="uid://d2brmenyiubcv" path="res://shaders/helix_fill.gdshader" id="3_lo2a2"]
 [ext_resource type="Shader" uid="uid://c6sualfodr2h0" path="res://shaders/helix_translucent.gdshader" id="4_kgxl5"]
 [ext_resource type="Shader" uid="uid://b12vg150hs30f" path="res://shaders/helix.gdshader" id="5_r5ta5"]
+[ext_resource type="Texture2D" path="res://assets/textures/metal_brushed.png" id="99_tex1"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_8kdi2"]
 size = Vector3(0.5, 0.1, 0.5)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_nieao"]
 shading_mode = 2
+albedo_texture = ExtResource("99_tex1")
+metallic = 0.45
+roughness = 0.35
+uv1_triplanar = true
+uv1_scale = Vector3(2, 2, 2)
+
 
 [sub_resource type="BoxMesh" id="BoxMesh_8kdi2"]
 material = SubResource("StandardMaterial3D_nieao")

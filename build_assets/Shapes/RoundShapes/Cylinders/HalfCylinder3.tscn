@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" uid="uid://chfhof1o4nmth" path="res://Scripts/Assets/AssetHandle.cs" id="1_nybbu"]
 [ext_resource type="Script" uid="uid://ceyc15wgcmlmc" path="res://Scripts/Assets/Components/Paintable.cs" id="2_740t5"]
+[ext_resource type="Texture2D" path="res://assets/textures/rubber_tire_tread.png" id="99_tex1"]
 
 [sub_resource type="CylinderShape3D" id="CylinderShape3D_gflwd"]
 height = 0.25
@@ -9,6 +10,11 @@ radius = 0.749
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_puxdk"]
 shading_mode = 2
+albedo_texture = ExtResource("99_tex1")
+roughness = 0.92
+uv1_triplanar = true
+uv1_scale = Vector3(2, 2, 2)
+
 
 [sub_resource type="CylinderMesh" id="CylinderMesh_dvw24"]
 material = SubResource("StandardMaterial3D_puxdk")

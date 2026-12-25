@@ -1,0 +1,28 @@
+Ensemble Mobile Alpha 0.2.2 — Surface Textures License Notice
+==============================================================
+
+All PNG textures in this directory were procedurally generated specifically
+for Ensemble Mobile Alpha 0.2.2 and are released under the Creative Commons
+CC0 1.0 Universal Public Domain Dedication (https://creativecommons.org/publicdomain/zero/1.0/).
+
+Included textures:
+- block_default_plastic.png (256x256) — Neutral molded plastic block panel (tints cleanly with _colorHex)
+- metal_brushed.png         (256x256) — Brushed aluminum/steel panel with corner rivets
+- metal_tungsten.png        (256x256) — Heavy dark diamond-plate industrial steel
+- wood_planks.png           (256x256) — Seamless wooden planks with grain and staggered seams
+- rubber_tire_tread.png     (256x256) — Dark chevron tire tread with circumferential grooves
+- ice_crystal.png           (256x256) — Frosted pale cyan ice texture with subtle fracture lines
+- motor_housing.png         (256x256) — Industrial motor housing with cooling fins and brass bands
+- seat_fabric.png           (256x256) — Neutral diamond-quilted seat cushion upholstery
+- concrete_pad.png          (512x512) — Seamless poured concrete slab with expansion joints
+- ground_grass_dirt.png     (512x512) — Seamless meadow grass blended with subtle dirt patches
+
+Existing reused repository textures:
+- res://assets/images/carbon_fiber_weave.png — Repository asset used by CarbonFiber.tres
+- res://assets/map/textures/ground037_alb_ht.png, rock023_alb_ht.png — ambientCG (CC0 1.0), see assets/map/LICENSE.txt
+
+Android compression compatibility:
+All textures are power-of-two (256x256 or 512x512) seamless PNGs.
+With project.godot `textures/vram_compression/import_etc2_astc=true` and
+Android preset `texture_format/etc2_astc=true`, Godot imports them with
+Android-compatible ETC2/ASTC compression and mipmaps.

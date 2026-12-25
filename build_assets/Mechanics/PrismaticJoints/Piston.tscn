@@ -2,12 +2,20 @@
 
 [ext_resource type="Script" uid="uid://y5iswmhwnde0" path="res://build_assets/Mechanics/PrismaticJoints/Piston.cs" id="1_0fk8l"]
 [ext_resource type="Script" uid="uid://df6a4m2i61bg5" path="res://Scripts/Assets/AssetPiece.cs" id="2_j0jtf"]
+[ext_resource type="Texture2D" path="res://assets/textures/metal_tungsten.png" id="99_tex1"]
+[ext_resource type="Texture2D" path="res://assets/textures/metal_brushed.png" id="99_tex2"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_2mr3x"]
 size = Vector3(0.5, 0.35, 0.5)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_nieao"]
 shading_mode = 2
+albedo_texture = ExtResource("99_tex1")
+metallic = 0.55
+roughness = 0.45
+uv1_triplanar = true
+uv1_scale = Vector3(2, 2, 2)
+
 
 [sub_resource type="BoxMesh" id="BoxMesh_8kdi2"]
 material = SubResource("StandardMaterial3D_nieao")
@@ -16,6 +24,12 @@ size = Vector3(0.5, 0.4, 0.5)
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_2mr3x"]
 shading_mode = 2
 albedo_color = Color(0.5, 0.5, 0.5, 1)
+albedo_texture = ExtResource("99_tex2")
+metallic = 0.45
+roughness = 0.35
+uv1_triplanar = true
+uv1_scale = Vector3(2, 2, 2)
+
 
 [sub_resource type="BoxMesh" id="BoxMesh_dvf64"]
 material = SubResource("StandardMaterial3D_2mr3x")

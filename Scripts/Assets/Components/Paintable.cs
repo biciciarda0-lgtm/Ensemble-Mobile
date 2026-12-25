@@ -17,7 +17,8 @@ public partial class Paintable : AssetComponent
 {
 	public const string ColorKey = "_colorHex";
 
-	private (GeometryInstance3D Geometry, BaseMaterial3D.ShadingModeEnum Shading)[] _geometries = [];
+	private (GeometryInstance3D Geometry, BaseMaterial3D.ShadingModeEnum Shading, BaseMaterial3D? TexturedBase)[]
+		_geometries = [];
 	private GdProperties? _properties;
 
 	[Export] public Array<GeometryInstance3D> Excluded { get; set; } = [];
@@ -78,6 +79,12 @@ public partial class Paintable : AssetComponent
 			? material.ShadingMode
 			: BaseMaterial3D.ShadingModeEnum.PerPixel;
 
+	private static BaseMaterial3D? GetTexturedBase(GeometryInstance3D geometry) =>
+		geometry is MeshInstance3D { Mesh: not null } mesh &&
+		mesh.GetActiveMaterial(0) is BaseMaterial3D { AlbedoTexture: not null } material
+			? material
+			: null;
+
 	private void OnPropertyChanged(string key, Variant value)
 	{
 		if (
@@ -92,7 +99,7 @@ public partial class Paintable : AssetComponent
 			.. handle.Pieces.Prepend<Node>(handle)
 				.SelectMany(GetGeometries)
 				.Except(Excluded)
-				.Select(static geometry => (geometry, GetShading(geometry)))
+				.Select(static geometry => (geometry, GetShading(geometry), GetTexturedBase(geometry)))
 		];
 
 	private void Apply() => Paint(_properties!.GetValue(ColorKey).AsString(), MaterialBank.Get(_properties));
@@ -101,7 +108,7 @@ public partial class Paintable : AssetComponent
 	{
 		var color = ReadColor(hex, HasAlpha);
 
-		foreach (var (geometry, shading) in _geometries)
-			geometry.MaterialOverride = Paints.Get(material, color, shading);
+		foreach (var (geometry, shading, texturedBase) in _geometries)
+			geometry.MaterialOverride = Paints.Get(material, color, shading, texturedBase);
 	}
 }

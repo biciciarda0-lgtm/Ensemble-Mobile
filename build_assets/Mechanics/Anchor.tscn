@@ -2,12 +2,19 @@
 
 [ext_resource type="Script" uid="uid://bfk1m506xqcxf" path="res://build_assets/Mechanics/Anchor.cs" id="1_anchor"]
 [ext_resource type="Script" uid="uid://ceyc15wgcmlmc" path="res://Scripts/Assets/Components/Paintable.cs" id="2_paint"]
+[ext_resource type="Texture2D" path="res://assets/textures/metal_tungsten.png" id="99_tex1"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_anchor"]
 size = Vector3(0.5, 0.5, 0.5)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_anchor"]
 shading_mode = 2
+albedo_texture = ExtResource("99_tex1")
+metallic = 0.55
+roughness = 0.45
+uv1_triplanar = true
+uv1_scale = Vector3(2, 2, 2)
+
 
 [sub_resource type="BoxMesh" id="BoxMesh_anchor"]
 material = SubResource("StandardMaterial3D_anchor")

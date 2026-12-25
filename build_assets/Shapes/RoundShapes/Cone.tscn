@@ -2,12 +2,18 @@
 
 [ext_resource type="Script" uid="uid://chfhof1o4nmth" path="res://Scripts/Assets/AssetHandle.cs" id="1_pav22"]
 [ext_resource type="Script" uid="uid://ceyc15wgcmlmc" path="res://Scripts/Assets/Components/Paintable.cs" id="2_6fv1r"]
+[ext_resource type="Texture2D" path="res://assets/textures/block_default_plastic.png" id="99_tex1"]
 
 [sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_v2ser"]
 points = PackedVector3Array(0, 0.249, 0, 0.04855208, -0.249, -0.24422279, 0, -0.249, -0.249, -0.048600823, -0.249, -0.24422279, -0.09530051, -0.249, -0.23008613, -0.13834417, -0.249, -0.20707752, -0.17607439, -0.249, -0.17607439, -0.20707752, -0.249, -0.13834417, -0.23008613, -0.249, -0.09530051, -0.24422279, -0.249, -0.048600823, -0.249, -0.249, 0, -0.24422279, -0.249, 0.04855208, -0.23008613, -0.249, 0.095251784, -0.20707752, -0.249, 0.13829543, -0.17607439, -0.249, 0.17602564, -0.13834417, -0.249, 0.20702879, -0.09530051, -0.249, 0.2300374, -0.048600823, -0.249, 0.24417405, 0, -0.249, 0.249, 0.04855208, -0.249, 0.24417405, 0.095251784, -0.249, 0.2300374, 0.13829543, -0.249, 0.20702879, 0.17602564, -0.249, 0.17602564, 0.20702879, -0.249, 0.13829543, 0.2300374, -0.249, 0.095251784, 0.24417405, -0.249, 0.04855208, 0.249, -0.249, 0, 0.24417405, -0.249, -0.048600823, 0.2300374, -0.249, -0.09530051, 0.20702879, -0.249, -0.13834417, 0.17602564, -0.249, -0.17607439, 0.13829543, -0.249, -0.20707752, 0.095251784, -0.249, -0.23008613)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_v2ser"]
 shading_mode = 2
+albedo_texture = ExtResource("99_tex1")
+roughness = 0.55
+uv1_triplanar = true
+uv1_scale = Vector3(2, 2, 2)
+
 
 [sub_resource type="CylinderMesh" id="CylinderMesh_dvw24"]
 material = SubResource("StandardMaterial3D_v2ser")

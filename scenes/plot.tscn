@@ -3,6 +3,7 @@
 [ext_resource type="Script" uid="uid://bifs2ecg5a883" path="res://Scripts/Plots/PlotHandle.cs" id="1_cyvgl"]
 [ext_resource type="Shader" uid="uid://dw0x4vpm3w0nu" path="res://shaders/plot_grid.gdshader" id="4_grid"]
 [ext_resource type="Shader" uid="uid://duga8j0dur4us" path="res://shaders/dart.gdshader" id="5_dart"]
+[ext_resource type="Texture2D" path="res://assets/textures/concrete_pad.png" id="6_concrete"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_f03gw"]
 size = Vector3(32, 32, 32)
@@ -13,14 +14,16 @@ size = Vector3(32, 1, 32)
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_grid"]
 render_priority = 0
 shader = ExtResource("4_grid")
-shader_parameter/color = Color(0.86599994, 1, 0.32999998, 1)
+shader_parameter/color = Color(0.92, 0.96, 1, 1)
 shader_parameter/spacings = Vector2(0.5, 4)
 shader_parameter/widths = Vector3(0.0078125, 0.015625, 0.03125)
-shader_parameter/opacities = Vector3(0.333333, 0.666667, 1)
+shader_parameter/opacities = Vector3(0.08, 0.16, 0.3)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_72cjw"]
-shading_mode = 0
-albedo_color = Color(0, 0, 0, 1)
+albedo_color = Color(0.88, 0.89, 0.9, 1)
+albedo_texture = ExtResource("6_concrete")
+roughness = 0.9
+uv1_scale = Vector3(8, 8, 1)
 
 [sub_resource type="PlaneMesh" id="PlaneMesh_f03gw"]
 material = SubResource("StandardMaterial3D_72cjw")
@@ -71,5 +74,6 @@ mesh = SubResource("PlaneMesh_f03gw")
 
 [node name="Forward Indicator" type="MeshInstance3D" parent="Floor" unique_id=1447894115]
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 0, 0, 0)
+visible = false
 cast_shadow = 0
 mesh = SubResource("PlaneMesh_cyvgl")

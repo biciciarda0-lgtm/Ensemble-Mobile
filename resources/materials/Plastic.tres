@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="AssetMaterial" format=3]
+
+[ext_resource type="Script" uid="uid://ctgp55iclfbsa" path="res://Scripts/Assets/Materials/AssetMaterial.cs" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/textures/block_default_plastic.png" id="2_tex"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_plastic"]
+albedo_texture = ExtResource("2_tex")
+metallic = 0.0
+roughness = 0.52
+uv1_scale = Vector3(2, 2, 2)
+uv1_triplanar = true
+
+[resource]
+script = ExtResource("1_script")
+MaterialId = 7
+MaterialName = &"Plastic"
+Look = SubResource("StandardMaterial3D_plastic")
+Density = 50.0
+Friction = 0.45
+Bounce = 0.2
+metadata/_custom_type_script = "uid://ctgp55iclfbsa"

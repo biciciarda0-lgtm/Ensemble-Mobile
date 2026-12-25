@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="AssetMaterial" format=3]
+
+[ext_resource type="Script" uid="uid://ctgp55iclfbsa" path="res://Scripts/Assets/Materials/AssetMaterial.cs" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/textures/wood_planks.png" id="2_tex"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_wood"]
+albedo_texture = ExtResource("2_tex")
+metallic = 0.0
+roughness = 0.78
+uv1_scale = Vector3(2, 2, 2)
+uv1_triplanar = true
+
+[resource]
+script = ExtResource("1_script")
+MaterialId = 6
+MaterialName = &"Wood"
+Look = SubResource("StandardMaterial3D_wood")
+Density = 62.5
+Friction = 0.6
+Bounce = 0.15
+metadata/_custom_type_script = "uid://ctgp55iclfbsa"

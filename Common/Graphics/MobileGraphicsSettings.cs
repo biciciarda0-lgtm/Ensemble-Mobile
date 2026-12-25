@@ -48,6 +48,7 @@ public static class MobileGraphicsSettings
 	private static int _fpsLimit = 60;
 	private static bool _shadowsEnabled;
 	private static bool _glowEnabled;
+	private static bool _vsyncDisableUnsupported;
 
 	public static RenderResolution Resolution
 	{
@@ -151,8 +152,7 @@ public static class MobileGraphicsSettings
 		root.Scaling3DScale = scale;
 
 		Engine.MaxFps = _fpsLimit;
-		DisplayServer.WindowSetVsyncMode(
-			_fpsLimit is 0 ? DisplayServer.VSyncMode.Disabled : DisplayServer.VSyncMode.Enabled);
+		ApplyVsyncMode(_fpsLimit is 0 ? DisplayServer.VSyncMode.Disabled : DisplayServer.VSyncMode.Enabled);
 
 		ApplySceneEffects(root);
 
@@ -161,6 +161,27 @@ public static class MobileGraphicsSettings
 			"MaxFps={MaxFps}, Shadows={Shadows}, Glow={Glow}",
 			GetResolutionLabel(_resolution), scale, size.X, size.Y,
 			GetFpsLimitLabel(_fpsLimit), _shadowsEnabled, _glowEnabled);
+	}
+
+	private static void ApplyVsyncMode(DisplayServer.VSyncMode desired)
+	{
+		if (desired is DisplayServer.VSyncMode.Disabled && _vsyncDisableUnsupported)
+			return;
+
+		var current = DisplayServer.WindowGetVsyncMode();
+		if (current == desired)
+			return;
+
+		DisplayServer.WindowSetVsyncMode(desired);
+
+		// Some Android drivers do not support disabling V-Sync; stop repeating the request to avoid warning spam
+		if (desired is DisplayServer.VSyncMode.Disabled &&
+		    DisplayServer.WindowGetVsyncMode() != DisplayServer.VSyncMode.Disabled)
+		{
+			_vsyncDisableUnsupported = true;
+			Log.Information("Device does not support disabling V-Sync; keeping current mode ({Mode})",
+				DisplayServer.WindowGetVsyncMode());
+		}
 	}
 
 	public static void ApplySceneEffects(Node root)

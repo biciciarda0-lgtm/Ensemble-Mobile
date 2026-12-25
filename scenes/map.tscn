@@ -1,5 +1,7 @@
 [gd_scene format=3 uid="uid://cpjdka33c6ypj"]
 
+[ext_resource type="Texture2D" path="res://assets/textures/ground_grass_dirt.png" id="1_ground"]
+
 [sub_resource type="BoxShape3D" id="BoxShape3D_ground"]
 size = Vector3(2000, 1, 2000)
 
@@ -9,9 +11,11 @@ subdivide_width = 1
 subdivide_depth = 1
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ground"]
-albedo_color = Color(0.36, 0.42, 0.38, 1)
+albedo_color = Color(0.95, 0.95, 0.92, 1)
+albedo_texture = ExtResource("1_ground")
 roughness = 0.95
 metallic = 0.0
+uv1_scale = Vector3(200, 200, 1)
 
 [node name="Map" type="Node3D" unique_id=1930571466]
 

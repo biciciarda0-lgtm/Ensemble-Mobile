@@ -3,12 +3,19 @@
 [ext_resource type="Script" uid="uid://chfhof1o4nmth" path="res://Scripts/Assets/AssetHandle.cs" id="1_gp3bu"]
 [ext_resource type="Script" uid="uid://1si561g82ann" path="res://Scripts/Assets/Components/Airfoil.cs" id="2_airfo"]
 [ext_resource type="Script" uid="uid://ceyc15wgcmlmc" path="res://Scripts/Assets/Components/Paintable.cs" id="3_usfo5"]
+[ext_resource type="Texture2D" path="res://assets/textures/metal_brushed.png" id="99_tex1"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_usfo5"]
 size = Vector3(0.5, 0.05, 0.5)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ai0bo"]
 shading_mode = 2
+albedo_texture = ExtResource("99_tex1")
+metallic = 0.45
+roughness = 0.35
+uv1_triplanar = true
+uv1_scale = Vector3(2, 2, 2)
+
 
 [sub_resource type="BoxMesh" id="BoxMesh_gp3bu"]
 material = SubResource("StandardMaterial3D_ai0bo")

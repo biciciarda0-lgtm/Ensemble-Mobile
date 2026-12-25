@@ -32,6 +32,10 @@ public partial class PopperCam : SpringArm3D
 
 	[Export] public Node3D Focus { get; set; } = null!;
 
+	[Export] public Vector3 FirstPersonEyeOffset { get; set; } = new(0f, 0.50f, 0f);
+
+	[Export] public Vector3 SeatedEyeOffset { get; set; } = new(0f, 0.45f, 0f);
+
 	[Export] public float OrbitRatio { get; set; } = 2f;
 
 	[Export(PropertyHint.Range, "0,90,radians_as_degrees")]
@@ -57,14 +61,14 @@ public partial class PopperCam : SpringArm3D
 
 	internal PlayerHandle? Player { get; set; }
 
-	/// <summary>Scales how far moving the mouse turns the camera, remembered across launches.</summary>
+	/// <summary>Scales how far moving the mouse or touch look turns the camera, remembered across launches.</summary>
 	internal static float MouseSensitivity
 	{
 		get => field is 0 ? field = RestoreMouseSensitivity() : field;
 		set
 		{
-			field = value;
-			UserData.SetValue(Section, MouseSensitivityKey, value);
+			field = float.IsFinite(value) ? Math.Clamp(value, MinMouseSensitivity, MaxMouseSensitivity) : 1f;
+			UserData.SetValue(Section, MouseSensitivityKey, field);
 		}
 	}
 
@@ -158,14 +162,19 @@ public partial class PopperCam : SpringArm3D
 			if (dollyInput is not 0)
 				ApplyDollyDelta(dollyInput * DollyRate * (float)delta);
 		}
-
 		else
 			TouchInput.ConsumeLookDelta();
 
 		_yaw = Mathf.Wrap(_yaw, -float.Pi, float.Pi);
 		SpringLength = float.Lerp(SpringLength, _targetLength, Smoothing.GetWeight(DollySmoothingRate, delta));
 
-		GlobalPosition = Focus.GlobalPosition;
+		var eyeOffset = SpringLength <= 0.1f
+			? Player?.Seat is not null
+				? Focus.GlobalBasis * SeatedEyeOffset
+				: FirstPersonEyeOffset
+			: Vector3.Zero;
+
+		GlobalPosition = Focus.GlobalPosition + eyeOffset;
 		Rotation = Rotation with { X = _pitch, Y = _yaw };
 	}
 

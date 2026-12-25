@@ -8,13 +8,17 @@
 [ext_resource type="Script" uid="uid://deifgknfa4son" path="res://Scripts/Plots/PlotManager.cs" id="15_7t5mc"]
 [ext_resource type="ArrayMesh" uid="uid://brgrd3hjktrcx" path="res://assets/meshes/plots_base.obj" id="18_lakw3"]
 [ext_resource type="PackedScene" uid="uid://cpjdka33c6ypj" path="res://scenes/map.tscn" id="19_map"]
+[ext_resource type="Texture2D" path="res://assets/textures/concrete_pad.png" id="20_concrete"]
 
 [sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_i6g32"]
 points = PackedVector3Array(-80, -1, -20, -80, -1, 20, -76, 0, -16, 80, -1, -20, -76, 0, 16, 80, -1, 20, 76, 0, -16, 76, 0, 16)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_7t5mc"]
-albedo_color = Color(0.55, 0.56, 0.58, 1)
-roughness = 0.85
+albedo_color = Color(0.86, 0.87, 0.89, 1)
+albedo_texture = ExtResource("20_concrete")
+roughness = 0.9
+uv1_scale = Vector3(0.25, 0.25, 0.25)
+uv1_triplanar = true
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_mobile"]
 sky_top_color = Color(0.32, 0.52, 0.78, 1)

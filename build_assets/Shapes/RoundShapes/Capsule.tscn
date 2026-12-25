@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" uid="uid://chfhof1o4nmth" path="res://Scripts/Assets/AssetHandle.cs" id="1_nw72c"]
 [ext_resource type="Script" uid="uid://ceyc15wgcmlmc" path="res://Scripts/Assets/Components/Paintable.cs" id="2_x6wk7"]
+[ext_resource type="Texture2D" path="res://assets/textures/block_default_plastic.png" id="99_tex1"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_nw72c"]
 radius = 0.249
@@ -9,6 +10,11 @@ height = 0.998
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_nw72c"]
 shading_mode = 2
+albedo_texture = ExtResource("99_tex1")
+roughness = 0.55
+uv1_triplanar = true
+uv1_scale = Vector3(2, 2, 2)
+
 
 [sub_resource type="CapsuleMesh" id="CapsuleMesh_nw72c"]
 material = SubResource("StandardMaterial3D_nw72c")
