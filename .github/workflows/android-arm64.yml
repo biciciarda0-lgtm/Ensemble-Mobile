@@ -23,7 +23,26 @@ jobs:
         run: |
           set -euo pipefail
           echo "GODOT_VERSION=$(sh .github/scripts/godot-version.sh)" >> "$GITHUB_ENV"
-          test -s addons/terrain_3d/bin/libterrain.android.debug.arm64.so
+          python3 - <<'PY'
+          import json, urllib.request, zipfile, io, pathlib, hashlib
+          url = "https://api.github.com/repos/TokisanGames/Terrain3D/releases/tags/v1.1.0-stable"
+          dest = pathlib.Path("addons/terrain_3d/bin/libterrain.android.debug.arm64.so")
+          for asset in json.load(urllib.request.urlopen(url))["assets"]:
+              print(asset["name"])
+              if not asset["name"].endswith(".zip"): continue
+              data = urllib.request.urlopen(asset["browser_download_url"]).read()
+              if asset.get("digest"):
+                  assert asset["digest"] == "sha256:" + hashlib.sha256(data).hexdigest()
+              archive = zipfile.ZipFile(io.BytesIO(data))
+              matches = [p for p in archive.namelist() if p.endswith("/"+dest.name)]
+              if matches:
+                  binary = archive.read(matches[0])
+                  assert binary[:4] == b"\x7fELF" and binary[18:20] == b"\xb7\x00"
+                  dest.parent.mkdir(exist_ok=True)
+                  dest.write_bytes(binary)
+                  break
+          assert dest.is_file(), "Missing Terrain3D ARM64 library"
+          PY
           mv addons/terrain_3d/plugin.cfg addons/terrain_3d/plugin.cfg.off
           printf '\n[editor]\nimport/use_multiple_threads=false\n' >> project.godot
           cat >> export_presets.cfg <<'CFG'
