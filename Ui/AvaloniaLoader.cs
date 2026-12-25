@@ -19,7 +19,7 @@ using Estragonia;
 using Fonts.Avalonia.JetBrainsMono;
 using Godot;
 using Logger = Avalonia.Logging.Logger;
-#if !NATIVE_AOT || GODOT_LINUXBSD
+#if !GODOT_ANDROID && (!NATIVE_AOT || GODOT_LINUXBSD)
 using EnsembleRoot.Common.Interop;
 #endif
 
@@ -42,7 +42,7 @@ public partial class AvaloniaLoader : Node
 
 		try
 		{
-#if !NATIVE_AOT || GODOT_LINUXBSD
+#if !GODOT_ANDROID && (!NATIVE_AOT || GODOT_LINUXBSD)
 			HarfBuzzIsolation.Apply();
 #endif
 
