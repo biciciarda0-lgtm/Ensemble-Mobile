@@ -29,7 +29,7 @@ public partial class MobileHud
 	private void BuildGarage(Control parent, Control root)
 	{
 		_toolsKey = MakeButton("TUNE", 120, 64, AccentBg);
-		_toolsKey.Pressed += OpenGarage;
+		_toolsKey.Pressed += () => _garageRequested = true;
 		Pin(parent, _toolsKey, 18, 178);
 		var history = new HBoxContainer();
 		_history = history;
@@ -107,12 +107,17 @@ public partial class MobileHud
 		UpdatePlayLayer();
 	}
 
-	private void OpenGarage()
+	private bool _garageRequested;
+
+	public override void _PhysicsProcess(double delta)
 	{
-		if (_garage is null || _playLayer is null) return;
+		if (!_garageRequested) return;
+		_garageRequested = false;
+		if (_layer?.Visible != true || _playLayer?.Visible != true || _garage is null ||
+		    !GSessionManager.IsActive || IsLocalPlayerSeated() || IsLocalPlotSpawned is true) return;
 		var hit = ToolCommon.CastCursorRay(GetViewport());
 		var handle = ToolCommon.FindInHierarchy<AssetHandle>(hit?.Collider);
-		var target = handle != null && ToolCommon.IsHandleLocal(handle) && IsLocalPlotSpawned is false
+		var target = handle != null && !handle.IsQueuedForDeletion() && ToolCommon.IsHandleLocal(handle) && IsLocalPlotSpawned is false
 			? handle.Instance : null;
 		ResetControls();
 		_garage.Visible = true;
@@ -198,6 +203,43 @@ public partial class MobileHud
 				Toggle("returnsToCenter",L("Merkeze dön","Return to center"));
 				Toggle("brakesWhenIdle",L("Boşta fren","Brake when idle"));
 			}
+			if (Has("stiffness") && Has("damping") && Has("targetLength") && Has("minLength") && Has("maxLength"))
+			{
+				var spring = Slider(L("Sertlik","Stiffness")+" N/m", Number("stiffness"),0,100000,50);
+				var damper = Slider(L("Sönüm","Damping")+" Ns/m", Number("damping"),0,10000,10);
+				spring.ValueChanged += v => changes["stiffness"] = v;
+				damper.ValueChanged += v => changes["damping"] = v;
+				var presets = Row();
+				void Preset(string label, double k, double c)
+				{
+					var button = MakeButton(label,140,54,ButtonBg);
+					button.Pressed += () => { spring.Value = k; damper.Value = c; };
+					presets.AddChild(button);
+				}
+				Preset(L("Hafif","Light"),5000,500);
+				Preset(L("Orta","Medium"),15000,1500);
+				Preset(L("Ağır","Heavy"),40000,4000);
+
+				// Existing save and replication fields use grid units. Zero means the physical stop.
+				var min = Math.Clamp(Number("minLength") * GridToWorldScale, .30, 1);
+				var max = Number("maxLength") == 0 ? 4 : Math.Clamp(Number("maxLength") * GridToWorldScale,min,4);
+				var lower = Slider(L("En kısa","Minimum")+" (m)",min,.30,1,.01);
+				var upper = Slider(L("En uzun","Maximum")+" (m)",max,.30,4,.01);
+				var rest = Slider(L("Serbest boy","Rest length")+" (m)",Number("targetLength")*GridToWorldScale,min,max,.01);
+				void UpdateStops()
+				{
+					rest.MinValue = lower.Value;
+					rest.MaxValue = upper.Value;
+					changes["minLength"] = lower.Value/GridToWorldScale;
+					changes["maxLength"] = upper.Value/GridToWorldScale;
+					changes["targetLength"] = rest.Value/GridToWorldScale;
+				}
+				lower.ValueChanged += v => { if (upper.Value < v) upper.Value = v; UpdateStops(); };
+				upper.ValueChanged += v => { if (lower.Value > v) lower.Value = v; UpdateStops(); };
+				rest.ValueChanged += v => changes["targetLength"] = v/GridToWorldScale;
+				rows.AddChild(new Label { Text = L("  Ön yük için serbest boyu montaj boyundan uzun seç.",
+					"  Set rest length above installed length for preload.") });
+			}
 			if (Has("forwardKey") || Has("extendKey"))
 			{
 				string f = Has("forwardKey") ? "forwardKey" : "extendKey";
@@ -205,7 +247,8 @@ public partial class MobileHud
 				Key[] plus = [Key.W,Key.A,Key.T,Key.R], minus = [Key.S,Key.D,Key.G,Key.F];
 				rows.AddChild(new Label { Text = L("  Koltuk kumandası","  Driver controls") });
 				Options([L("Gaz","Throttle"),L("Direksiyon","Steer"),"1  T/G","2  R/F"],
-					Array.IndexOf(plus, (Key)props.GetValue(f).AsInt64()),
+					Array.FindIndex(plus, key => key == (Key)props.GetValue(f).AsInt64() &&
+						minus[Array.IndexOf(plus,key)] == (Key)props.GetValue(r).AsInt64()),
 					i => { changes[f]=(long)plus[i]; changes[r]=(long)minus[i]; });
 				Toggle("toggles",L("Tek basışla aç / kapat","Toggle on press"));
 			}

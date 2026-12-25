@@ -165,7 +165,7 @@ public static class MobileGraphicsSettings
 
 	private static void ApplyVsyncMode(DisplayServer.VSyncMode desired)
 	{
-		if (desired is DisplayServer.VSyncMode.Disabled && _vsyncDisableUnsupported)
+		if (desired is DisplayServer.VSyncMode.Disabled && (_vsyncDisableUnsupported || OS.HasFeature("android")))
 			return;
 
 		var current = DisplayServer.WindowGetVsyncMode();

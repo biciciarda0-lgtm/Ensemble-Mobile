@@ -57,6 +57,7 @@ public partial class Suspension : AssetHandle
 		var bottom = Coil.GetParentNode3D().GlobalTransform;
 		var span = bottom.AffineInverse() * CoilEnd.GlobalPosition - _coilOrigin;
 		var length = span.Length();
+		if (!float.IsFinite(length) || length < 0.00001f) return;
 
 		Coil.Transform = new Transform3D(
 			new Basis(new Quaternion(Vector3.Up, span / length)) * Basis.FromScale(new Vector3(1, length, 1)),

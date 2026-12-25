@@ -54,7 +54,7 @@ internal static class ToolCommon
 
 	public static ToolRayHit? CastCursorRay(Viewport viewport)
 	{
-		if (viewport.GetCamera3D() is not { } camera)
+		if (!Engine.IsInPhysicsFrame() || viewport.GetCamera3D() is not { } camera)
 			return null;
 
 		var mouse = TouchInput.IsEnabled && !Pointer.IsCaptured
@@ -66,7 +66,8 @@ internal static class ToolCommon
 		CursorQuery.From = origin;
 		CursorQuery.To = origin + camera.ProjectRayNormal(mouse) * camera.Far;
 
-		return viewport.GetWorld3D().DirectSpaceState.IntersectRayInto(CursorQuery, CursorHit)
+		return viewport.GetWorld3D()?.DirectSpaceState is { } space &&
+		       space.IntersectRayInto(CursorQuery, CursorHit)
 			? new ToolRayHit(CursorHit.Position, CursorHit.Normal, (Node3D)CursorHit.Collider)
 			: null;
 	}
