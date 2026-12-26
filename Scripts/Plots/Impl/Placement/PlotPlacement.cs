@@ -38,22 +38,117 @@ public static class PlotPlacement
 			GAssetManager.GetBoundary(assetId),
 			new Transform3D(new Basis(rotation), gridPosition * GridToWorldScale));
 
+	/// <summary>When enabled, field plots allow free building across the full 3000 x 3000 m open world.</summary>
+	public static bool OpenWorldFreeBuildEnabled { get; set; } = true;
+
+	/// <summary>Returns the authoritative bounds in the plot's local coordinate space.</summary>
 	public static Aabb GetBounds(PlotHandle plot)
 	{
-		// Field coordinates stay in the original grid. Network plots always use
-		// the authored boundary and the same validation on every peer.
-		if (plot.InField && !PlotHandle.IsStreaming)
-			return new Aabb(new Vector3(-2048, -256, -2048), new Vector3(4096, 768, 4096));
+		// Transform world-space open-world limits into the plot's local space so rotated or offset
+		// field frames validate accurately against terrain and world boundaries.
+		if (plot.InField && OpenWorldFreeBuildEnabled && !PlotHandle.IsStreaming)
+			return TransformAabb(OpenWorldZoneManager.GetOpenWorldBounds(), plot.OriginTransform.AffineInverse());
+
 		var min = plot.OriginTransform.AffineInverse() * plot.BoundaryTransform.Origin - plot.BoundarySize / 2;
 		min.Y = MathF.Max(min.Y, 0);
 
 		return new Aabb(min, plot.BoundarySize);
 	}
 
-	public static float GetRestingHeight(PlotHandle plot, int assetId, Quaternion rotation)
+	public static Aabb TransformAabb(Aabb aabb, Transform3D transform)
+	{
+		var min = new Vector3(float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity);
+		var max = new Vector3(float.NegativeInfinity, float.NegativeInfinity, float.NegativeInfinity);
+		var start = aabb.Position;
+		var end = aabb.End;
+		for (var i = 0; i < 8; i++)
+		{
+			var corner = new Vector3(
+				(i & 1) == 0 ? start.X : end.X,
+				(i & 2) == 0 ? start.Y : end.Y,
+				(i & 4) == 0 ? start.Z : end.Z);
+			var mapped = transform * corner;
+			min = min.Min(mapped);
+			max = max.Max(mapped);
+		}
+		return new Aabb(min, max - min);
+	}
+
+	/// <summary>
+	///     Queries the actual terrain collision geometry directly beneath (worldXZ.X, worldXZ.Z).
+	///     Returns null when outside the physics tree or if no terrain collider is hit.
+	/// </summary>
+	public static float? SampleTerrainHeight(
+		Node3D? context,
+		Vector3 worldXZ,
+		float searchTopY = OpenWorldZoneManager.MaxBuildAltitudeMeters,
+		float searchBottomY = OpenWorldZoneManager.MinBuildAltitudeMeters)
+	{
+		if (context is null || !GodotObject.IsInstanceValid(context) || !context.IsInsideTree())
+			return null;
+		var space = context.GetWorld3D()?.DirectSpaceState;
+		if (space is null)
+			return null;
+
+		using var query = PhysicsRayQueryParameters3D.Create(
+			new Vector3(worldXZ.X, searchTopY, worldXZ.Z),
+			new Vector3(worldXZ.X, searchBottomY, worldXZ.Z),
+			PhysicsLayers.World);
+		var hit = space.IntersectRay(query);
+		if (hit.Count == 0 || !hit.TryGetValue("position", out var posVariant))
+			return null;
+		var pos = posVariant.AsVector3();
+		return pos.IsFinite() ? pos.Y : null;
+	}
+
+	/// <summary>Snaps a local grid placement position onto the real terrain collision surface in mountainous/sloped areas.</summary>
+	public static bool TrySnapGridPositionToTerrain(
+		PlotHandle plot, Vector3 gridPosition, int assetId, Quaternion rotation, out Vector3 snappedGridPosition)
+	{
+		snappedGridPosition = gridPosition;
+		var worldPos = plot.OriginTransform * (gridPosition * GridToWorldScale);
+		if (SampleTerrainHeight(plot, worldPos) is not { } terrainY)
+			return false;
+
+		var localFloor = (plot.OriginTransform.AffineInverse() * new Vector3(worldPos.X, terrainY, worldPos.Z)).Y;
+		var box = GetBox(assetId, Vector3.Zero, rotation);
+		var restingGridY = (localFloor - (box.Center.Y - box.Envelope.Y)) / GridToWorldScale;
+		snappedGridPosition = new Vector3(gridPosition.X, restingGridY, gridPosition.Z);
+		return true;
+	}
+
+	/// <summary>
+	///     Samples the terrain collision height beneath the target part's ACTUAL world XZ coordinates.
+	///     Returns false when the terrain tile collider is not loaded yet (never silently falls back to 0f).
+	/// </summary>
+	public static bool TryGetOpenWorldFloorLocalY(PlotHandle plot, Vector3 targetGridPosition, out float localFloorY)
+	{
+		localFloorY = 0f;
+		var worldPos = plot.OriginTransform * (targetGridPosition * GridToWorldScale);
+		if (SampleTerrainHeight(plot, worldPos) is not { } terrainY)
+			return false;
+		localFloorY = (plot.OriginTransform.AffineInverse() * new Vector3(worldPos.X, terrainY, worldPos.Z)).Y;
+		return true;
+	}
+
+	/// <summary>
+	///     Computes resting local grid Y for the target part. In open-world field mode, samples the
+	///     target part's actual world XZ coordinates and returns null if terrain collision is not loaded yet.
+	/// </summary>
+	public static float? GetRestingHeight(PlotHandle plot, int assetId, Quaternion rotation, Vector3? targetGridPosition = null)
 	{
 		var box = GetBox(assetId, Vector3.Zero, rotation);
-		var floor = GetBounds(plot).Position.Y;
+		float floor;
+		if (plot.InField && OpenWorldFreeBuildEnabled && !PlotHandle.IsStreaming)
+		{
+			var sampleGrid = targetGridPosition ?? Vector3.Zero;
+			if (!TryGetOpenWorldFloorLocalY(plot, sampleGrid, out floor))
+				return null;
+		}
+		else
+		{
+			floor = GetBounds(plot).Position.Y;
+		}
 
 		return (floor - (box.Center.Y - box.Envelope.Y)) / GridToWorldScale;
 	}

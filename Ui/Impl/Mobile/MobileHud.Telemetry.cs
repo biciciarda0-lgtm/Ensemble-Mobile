@@ -87,13 +87,41 @@ public partial class MobileHud
 		var snap = SampleLiveTelemetry();
 		if (snap is null)
 		{
-			_telemetryLabel.Text = L(
+			var msg = L(
 				"Aktif araç yok. Simülasyonu başlat ve araca bin veya kumanda seç.",
 				"No active vehicle. Start simulation and sit in a seat or select remote.");
+			var buildDiag = SampleWorkshopDiagnostics();
+			if (buildDiag.Count > 0)
+			{
+				msg += L("\n\nAtölye Kontrolleri:", "\n\nWorkshop Checks:");
+				foreach (var d in buildDiag.Take(5))
+					msg += "\n• " + (MobileLanguage.IsTurkish ? d.MessageTr : d.MessageEn);
+			}
+			if (GToolManager.Construct.LastAlignmentCheck is { IsValid: false } alignErr)
+				msg += "\n[!] " + (MobileLanguage.IsTurkish ? alignErr.ReasonTr : alignErr.ReasonEn);
+			_telemetryLabel.Text = msg;
 			return;
 		}
 
-		_telemetryLabel.Text = TelemetryFormatter.Format(snap, MobileLanguage.IsTurkish);
+		var text = TelemetryFormatter.Format(snap, MobileLanguage.IsTurkish);
+		var diag = SampleLiveDiagnostics();
+		if (diag.Count > 0)
+		{
+			text += L("\n\nMekanik Kontroller:", "\n\nMechanical Checks:");
+			foreach (var d in diag.Take(5))
+			{
+				var prefix = d.Severity switch
+				{
+					DiagnosticSeverity.Error => "[!] ",
+					DiagnosticSeverity.Warning => "[*] ",
+					_ => "[i] "
+				};
+				text += "\n" + prefix + (MobileLanguage.IsTurkish ? d.MessageTr : d.MessageEn);
+			}
+		}
+		if (GToolManager.Construct.LastAlignmentCheck is { IsValid: false } alignWarn)
+			text += "\n[!] " + (MobileLanguage.IsTurkish ? alignWarn.ReasonTr : alignWarn.ReasonEn);
+		_telemetryLabel.Text = text;
 	}
 
 	private TelemetrySnapshot? SampleLiveTelemetry()
@@ -232,5 +260,64 @@ public partial class MobileHud
 			pistonExt,
 			pistonTarget,
 			suspComp);
+	}
+
+	private List<MechanicalDiagnosticItem> SampleLiveDiagnostics()
+	{
+		if (ToolCommon.LocalHandle?.Creation is not { } live || live.Assemblies.Count == 0)
+			return [];
+		var group = PlayerManager.Instance?.LocalHandle?.Seat?.Handle.Assembly?.ControlGroup ??
+		            (live.RemoteGroup >= 0 ? live.RemoteGroup : (live.Drives.Count == 1 ? live.Drives.Keys.First() : -1));
+		if (group < 0)
+			return [];
+
+		var snapshots = new List<DiagnosticPartSnapshot>();
+		float totalMass = 0f;
+		var seenAsm = new HashSet<ulong>();
+		foreach (var asm in live.Assemblies)
+		{
+			if (asm.IsKilled || asm.ControlGroup != group) continue;
+			if (seenAsm.Add(asm.GetInstanceId()))
+				totalMass += asm.Mass;
+			foreach (var child in asm.GetChildren())
+			{
+				if (child is not AssetHandle h || !IsInstanceValid(h)) continue;
+				var id = h.AssetId;
+				var props = h.Instance.Properties.Source.All;
+				var isMotor = MotorProfiles.IsMotorAsset(id);
+				var isDrivetrain = id is 200 or 201 or 202 or 203 or 204 or 205 or 206 or 207;
+				if (!isMotor && !isDrivetrain && id is not (15 or 20 or 210)) continue;
+				var bus = props.ContainsKey("controlBus") ? h.Instance.Properties.GetValue("controlBus").AsInt64() : 0;
+				double? torque = props.ContainsKey("torque") ? h.Instance.Properties.GetValue("torque").AsDouble() : null;
+				var mounted = h.Assembly is not null;
+				var hasOutput = h.Pieces.Count > 0 && h.Pieces[0].Assembly is not null && h.Pieces[0].Assembly != h.Assembly;
+				var shorted = h.Pieces.Count > 0 && h.Pieces[0].Assembly is not null && h.Pieces[0].Assembly == h.Assembly;
+				snapshots.Add(new DiagnosticPartSnapshot(
+					h.InstanceId, id, mounted, hasOutput, shorted, false, bus != 0, torque, asm.Mass));
+			}
+		}
+		return MechanicalDiagnostics.Analyze(snapshots, totalMass);
+	}
+
+	private List<MechanicalDiagnosticItem> SampleWorkshopDiagnostics()
+	{
+		if (LocalPlot is not { } plot)
+			return [];
+		var snapshots = new List<DiagnosticPartSnapshot>();
+		float totalMass = 0f;
+		foreach (var inst in plot.Instances.GetAll())
+		{
+			var id = inst.Asset.Id;
+			var props = inst.Properties.Source.All;
+			var isMotor = MotorProfiles.IsMotorAsset(id);
+			var isDrivetrain = id is 200 or 201 or 202 or 203 or 204 or 205 or 206 or 207;
+			totalMass += 50f;
+			if (!isMotor && !isDrivetrain && id is not (15 or 20 or 210)) continue;
+			var bus = props.ContainsKey("controlBus") ? inst.Properties.GetValue("controlBus").AsInt64() : 0;
+			double? torque = props.ContainsKey("torque") ? inst.Properties.GetValue("torque").AsDouble() : null;
+			snapshots.Add(new DiagnosticPartSnapshot(
+				inst.Id, id, true, true, false, false, bus != 0, torque, 50f));
+		}
+		return MechanicalDiagnostics.Analyze(snapshots, totalMass);
 	}
 }

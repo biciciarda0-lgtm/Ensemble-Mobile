@@ -60,22 +60,98 @@ public partial class PlotHandle
 	}
 
 	private Transform3D? _garageOrigin;
+	private long _activeServiceBus;
+	private VehicleControlGroupStore? _boundControlGroups;
 	internal bool InField => _garageOrigin.HasValue;
 
-	internal bool BeginService()
+	/// <summary>Binds the live HUD/session control group store so field edits update real vehicle profiles.</summary>
+	public void BindControlGroups(VehicleControlGroupStore store) => _boundControlGroups = store;
+
+	private long ResolvePrimaryControlBus()
+	{
+		foreach (var inst in _plot.Instances.GetAll())
+		{
+			if (inst.Properties.Source.All.ContainsKey("controlBus"))
+			{
+				var bus = inst.Properties.GetValue("controlBus").AsInt64();
+				if (bus > 0) return bus;
+			}
+		}
+		return 0L;
+	}
+
+	internal bool BeginService(long controlBus = 0L)
 	{
 		if (IsStreaming || !IsSimulatedLocally || Creation is not { } live ||
 		    !live.TryServiceFrame(out var frame)) return false;
+
+		var activeBus = controlBus > 0 ? controlBus : ResolvePrimaryControlBus();
+		_activeServiceBus = activeBus;
+
+		Assembly? chassis = null;
+		foreach (var body in live.Assemblies)
+			if (!body.IsKilled && (chassis is null || body.Mass > chassis.Mass))
+				chassis = body;
+
+		if (chassis is not null && activeBus > 0)
+		{
+			var memberIds = _plot.Instances.GetAll()
+				.Where(i => !i.Properties.Source.All.ContainsKey("controlBus") ||
+				            i.Properties.GetValue("controlBus").AsInt64() == activeBus)
+				.Select(static i => i.Id);
+			FieldEditor.BeginEdit(
+				activeBus,
+				chassis.GlobalTransform,
+				chassis.LinearVelocity,
+				chassis.AngularVelocity,
+				memberIds,
+				(ulong)Engine.GetPhysicsFrames());
+		}
 		_garageOrigin ??= OriginTransform;
 		SetBuildFrame(frame);
 		return true;
 	}
 
+	/// <summary>
+	///     Exits live field editing safely at the next real physics tick boundary without teleporting
+	///     the vehicle back to the old garage origin and without creating an empty control-group store.
+	/// </summary>
 	internal void ReturnToGarage()
 	{
-		if (_garageOrigin is not { } home) return;
-		SetBuildFrame(home);
-		_garageOrigin = null;
+		if (!_garageOrigin.HasValue) return;
+		var serviceBus = _activeServiceBus;
+		var store = _boundControlGroups;
+		var validIds = _plot.Instances.GetAll().Select(static i => i.Id).ToHashSet();
+
+		// Queue strictly for the next PlotHandle._PhysicsProcess tick boundary — never flush synchronously here.
+		FieldEditor.QueueLocalRebuild(() =>
+		{
+			if (serviceBus > 0 && store is not null)
+			{
+				var snap = FieldEditor.EndEdit(serviceBus, store, validIds, out _);
+				if (snap is not null && Creation is { } live)
+				{
+					// Restore clamped velocity only on the affected live vehicle's assemblies.
+					var targetGroup = live.Assemblies
+						.Where(a => !a.IsKilled && live.Buses.Any(kv => kv.Value == serviceBus && kv.Key.Assembly == a))
+						.Select(a => a.ControlGroup)
+						.FirstOrDefault(-1);
+					if (targetGroup >= 0)
+					{
+						foreach (var body in live.Assemblies)
+						{
+							if (body.IsKilled || body.ControlGroup != targetGroup || !body.IsFree) continue;
+							body.LinearVelocity = snap.LinearVelocity;
+							body.AngularVelocity = snap.AngularVelocity;
+							body.ResetPhysicsInterpolation();
+						}
+					}
+				}
+			}
+			// Keep vehicle at its real field world transform (do NOT SetBuildFrame(home)).
+			_garageOrigin = null;
+			_activeServiceBus = 0L;
+		});
 	}
 
 	private void SetBuildFrame(Transform3D frame)
@@ -83,6 +159,7 @@ public partial class PlotHandle
 		_originTransform = frame;
 		_staticInstances.GlobalTransform = frame;
 		_staticInstances.ResetPhysicsInterpolation();
+		SyncWorldZonePositions();
 	}
 
 	private void Despawn()

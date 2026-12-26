@@ -13,6 +13,7 @@ public partial class GdProperties : RefCounted
 	public delegate void ChangedEventHandler(string key, Variant value);
 
 	public const int MaxStringLength = 256;
+	public const int MaxControlGroupsStringLength = 8192;
 
 	private static readonly ConditionalWeakTable<IProperties, GdProperties> Wrappers = [];
 
@@ -92,7 +93,7 @@ public partial class GdProperties : RefCounted
 		return value.Type switch
 		{
 			CoreVariantType.Double when !double.IsFinite((double)value) => $"Property {key} not finite.",
-			CoreVariantType.String when ((string)value).Length > MaxStringLength => $"Property {key} too long.",
+			CoreVariantType.String when ((string)value).Length > (key == "controlGroupsJson" ? MaxControlGroupsStringLength : MaxStringLength) => $"Property {key} too long.",
 			_ => null
 		};
 	}

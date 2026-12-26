@@ -1,6 +1,7 @@
 using EnsembleRoot.Common.Input;
 using EnsembleRoot.Common.Utils;
 using EnsembleRoot.Scripts.Players;
+using EnsembleRoot.Scripts.Assets;
 using EnsembleRoot.Scripts.World;
 using EnsembleRoot.Tooling.Tools;
 using Godot;
@@ -217,16 +218,28 @@ public partial class MobileHud
 		else _jetSound?.Stop();
 
 		var peak=.5f;
+		var peakAssetId = MotorProfiles.LegacyMotorId;
+		var peakRpmRatio = 0f;
 		var source=Vector3.Zero;
 		var vehicleSpeed = 0f;
 		if (_soundLevel>0 && ToolCommon.LocalHandle?.Creation is { } live && PlayerManager.Instance?.LocalHandle is { } player)
 		{
 			foreach (var part in live.Buses.Keys)
 			{
-				if (!part.IsIntact || part.Instance.Asset.Id != 13 || part.Pieces.Count==0 || part.Pieces[0].Assembly is not { } head ||
+				var assetId = part.Instance.Asset.Id;
+				if (!part.IsIntact || !MotorProfiles.IsMotorAsset(assetId) || part.Pieces.Count==0 || part.Pieces[0].Assembly is not { } head ||
 				    part.Assembly is not { } body || body.GlobalPosition.DistanceSquaredTo(player.Body.GlobalPosition)>900) continue;
 				var spin=(head.AngularVelocity-body.AngularVelocity).Length();
-				if (spin>peak) { peak=spin; source=body.GlobalPosition; vehicleSpeed=body.LinearVelocity.Length(); }
+				if (spin>peak)
+				{
+					peak=spin;
+					peakAssetId = assetId;
+					var rpm = spin * 60f / MathF.Tau;
+					var refRpm = (float)(MotorProfiles.Get(assetId)?.DefaultRpm ?? 200.0);
+					peakRpmRatio = refRpm > 1f ? rpm / refRpm : 0f;
+					source=body.GlobalPosition;
+					vehicleSpeed=body.LinearVelocity.Length();
+				}
 			}
 		}
 
@@ -246,7 +259,7 @@ public partial class MobileHud
 			AddChild(_driveSound);
 		}
 		_driveSound.GlobalPosition=source;
-		_driveSound.PitchScale=Math.Clamp(.6f+peak*.055f,.6f,3f);
+		_driveSound.PitchScale=Math.Clamp(MotorProfiles.GetPitchScale(peakAssetId, peakRpmRatio), 0.45f, 3.0f);
 		_driveSound.VolumeDb=Mathf.LinearToDb(_soundLevel)-11;
 		if (!_driveSound.Playing) _driveSound.Play();
 

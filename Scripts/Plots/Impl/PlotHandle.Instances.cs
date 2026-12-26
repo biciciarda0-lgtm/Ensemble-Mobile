@@ -26,7 +26,10 @@ public partial class PlotHandle
 		var instances = _plot.Instances.GetAll();
 
 		foreach (var instance in instances)
+		{
 			AddStaticInstance(instance);
+			RegisterInWorldZones(instance);
+		}
 
 		foreach (var instance in instances)
 			_handlesByInstanceId[instance.Id].Initialize(this, instance);
@@ -55,17 +58,40 @@ public partial class PlotHandle
 		return handle;
 	}
 
-	private void OnInstanceAdded(GdInstance instance) => AddStaticInstance(instance).Initialize(this, instance);
+	private void OnInstanceAdded(GdInstance instance)
+	{
+		AddStaticInstance(instance).Initialize(this, instance);
+		RegisterInWorldZones(instance);
+	}
 
 	private void OnInstanceRemoved(GdInstance instance)
 	{
 		InstanceBoxes.Remove(instance.Id);
+		OpenWorldZoneManager.Shared.UnregisterStructure(GetZoneStructureId(Id, instance.Id));
 
 		if (_handlesByInstanceId.Remove(instance.Id, out var handle))
 			handle.QueueFree();
 	}
 
 	// The static instances mirror the plot even while it's spawned (hidden, out of the physics space)
+	private string GetZoneOwnerId() =>
+		_plot.Occupants.Owner?.Player.Id ?? $"plot_{Id}";
+
+	private void RegisterInWorldZones(GdInstance instance)
+	{
+		var worldPos = OriginTransform * (instance.Position * GridToWorldScale);
+		OpenWorldZoneManager.Shared.RegisterStructure(GetZoneStructureId(Id, instance.Id), GetZoneOwnerId(), worldPos, out _);
+	}
+
+	private void SyncWorldZonePositions()
+	{
+		foreach (var instance in _plot.Instances.GetAll())
+		{
+			var worldPos = OriginTransform * (instance.Position * GridToWorldScale);
+			OpenWorldZoneManager.Shared.MoveStructure(GetZoneStructureId(Id, instance.Id), worldPos);
+		}
+	}
+
 	private AssetHandle AddStaticInstance(GdInstance instance)
 	{
 		var handle = CreateHandle(instance);

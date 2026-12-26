@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using EnsembleRoot.GdCore.Assets;
+using EnsembleRoot.Scripts.Plots;
 using EnsembleRoot.Scripts.Plots.Placement;
 using EnsembleRoot.Sessions.Actions;
 using Godot;
@@ -27,7 +28,7 @@ public readonly record struct MoveStructureAction(IReadOnlyList<InstanceReferenc
 
 	public ActionValidation Validate(ActionSource source)
 	{
-		if (source.Plot is not { IsSpawned: false } plot || !source.Owns(plot))
+		if (source.Plot is not { IsSpawned: false } plot || (!source.IsHost && !source.Owns(plot)))
 			return Reject("Only the owner can move an editable structure.");
 		if (Instances.Count is 0 or > MaxCount || !Delta.IsFinite() || Delta.LengthSquared() > 256 || Turns is < -1 or > 1)
 			return Reject("Invalid move.");
@@ -63,6 +64,10 @@ public readonly record struct MoveStructureAction(IReadOnlyList<InstanceReferenc
 		{
 			var (position, rotation) = Destination(reference, Instances[0].Position, Delta, Turns);
 			plot.Instances.AddAt(reference.AssetId, position, rotation, reference.Id).Properties.UpdateAll(properties);
+			if (GPlotManager.GetHandleOrNull(plot.Id) is { } handle)
+				OpenWorldZoneManager.Shared.MoveStructure(
+					PlotHandle.GetZoneStructureId(plot.Id, reference.Id),
+					handle.OriginTransform * (position * GridToWorldScale));
 		}
 	}
 

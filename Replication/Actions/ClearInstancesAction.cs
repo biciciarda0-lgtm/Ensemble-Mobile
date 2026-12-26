@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using EnsembleRoot.Scripts.Plots;
 using EnsembleRoot.Sessions.Actions;
 using Godot;
 using Godot.Collections;
@@ -30,6 +31,7 @@ public readonly record struct ClearInstancesAction : INetworkAction<ClearInstanc
 
 		Log.Debug("Clearing {Count} instance(s) from plot {PlotId}", plot.Instances.Count, plot.Id);
 		plot.Instances.Clear();
+		OpenWorldZoneManager.Shared.RemoveByPrefix($"p{plot.Id}:");
 	}
 
 	[ModuleInitializer]

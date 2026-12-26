@@ -291,6 +291,20 @@ public partial class ConstructTool : ToolBase
 			_gridPosition = origin / GridToWorldScale;
 		}
 
+		if (plot.InField && PlotPlacement.OpenWorldFreeBuildEnabled && hit.Collider is CollisionObject3D worldSurface && (worldSurface.CollisionLayer & PhysicsLayers.World) != 0)
+		{
+			if (!PlotPlacement.TrySnapGridPositionToTerrain(plot, _gridPosition, AssetId, _placementRotation, out var snapped))
+			{
+				// Terrain tile collision not loaded yet — refuse safely instead of placing at 0f.
+				_state = PlacementState.OutOfBounds;
+				_preview!.Visible = false;
+				HideExtraPreviews();
+				return;
+			}
+			_gridPosition = snapped;
+		}
+
+		UpdateAlignmentFeedback(hit, plot);
 		_state = PlotPlacement.Evaluate(plot, AssetId, _gridPosition, _placementRotation);
 
 		if (_state is PlacementState.OutOfBounds)
@@ -411,6 +425,10 @@ public partial class ConstructTool : ToolBase
 	// Wheel cylinders are centered on local Y. Their contact plane must stay
 	// on the shaft even when a wide tire needs a half-cell origin.
 	public bool AutoSnapMechanical { get; set; } = true;
+	public AlignmentCheckResult? LastAlignmentCheck { get; private set; }
+	private MeshInstance3D? _portIndicators;
+	private ImmediateMesh? _portMesh;
+	private StandardMaterial3D? _portMaterial;
 
 	// Wheel cylinders and bearings are centered on local Y. Supports all 6 orientations (including upside-down hubs),
 	// dual tires, varying widths, and optional auto-centering disable.
@@ -418,7 +436,7 @@ public partial class ConstructTool : ToolBase
 	{
 		position = default;
 		if (!IsSnapping || !AutoSnapMechanical || !WheelCatalog.IsWheelAsset(AssetId) ||
-		    ToolCommon.FindInHierarchy<AssetHandle>(hit.Collider) is not { AssetId: 13 or 15 or 16 } hub ||
+		    ToolCommon.FindInHierarchy<AssetHandle>(hit.Collider) is not { } hub || (!MotorProfiles.IsMotorAsset(hub.AssetId) && hub.AssetId is not (15 or 16)) ||
 		    !ToolCommon.IsHandleLocal(hub) || hub.GetNodeOrNull<Node3D>("Head") != hit.Collider)
 			return false;
 
@@ -653,6 +671,7 @@ public partial class ConstructTool : ToolBase
 
 	private void HidePreview()
 	{
+		ClearPortIndicators();
 		_preview?.Visible = false;
 		HideExtraPreviews();
 		_state = null;
@@ -675,5 +694,106 @@ public partial class ConstructTool : ToolBase
 		});
 
 		Rotated?.Invoke(axis);
+	}
+
+	private void ClearPortIndicators()
+	{
+		LastAlignmentCheck = null;
+		if (_portMesh is not null)
+			_portMesh.ClearSurfaces();
+		if (_portIndicators is not null && IsInstanceValid(_portIndicators))
+			_portIndicators.Visible = false;
+	}
+
+	private void UpdateAlignmentFeedback(ToolRayHit hit, PlotHandle plot)
+	{
+		LastAlignmentCheck = null;
+		var target = ToolCommon.FindInHierarchy<AssetHandle>(hit.Collider);
+		if (target is null || !IsInstanceValid(target) || !ToolCommon.IsHandleLocal(target))
+		{
+			ClearPortIndicators();
+			return;
+		}
+
+		var targetPorts = MechanicalAlignment.GetPorts(target.AssetId);
+		var previewPorts = MechanicalAlignment.GetPorts(AssetId);
+		if (targetPorts.Count == 0 && previewPorts.Count == 0)
+		{
+			ClearPortIndicators();
+			return;
+		}
+
+		if (_portIndicators is null || !IsInstanceValid(_portIndicators))
+		{
+			_portMesh = new ImmediateMesh();
+			_portMaterial = new StandardMaterial3D
+			{
+				ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+				VertexColorUseAsAlbedo = true,
+				NoDepthTest = true
+			};
+			_portIndicators = new MeshInstance3D
+			{
+				Name = "MechanicalPortIndicators",
+				Mesh = _portMesh,
+				MaterialOverride = _portMaterial,
+				CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+			};
+			AddChild(_portIndicators);
+		}
+
+		_portMesh!.ClearSurfaces();
+		_portMesh.SurfaceBegin(Mesh.PrimitiveType.Lines);
+
+		void DrawCross(Vector3 center, Vector3 normal, Color color, float radius = 0.14f)
+		{
+			var n = normal.LengthSquared() > 1e-6f ? normal.Normalized() : Vector3.Up;
+			var refAxis = MathF.Abs(n.Dot(Vector3.Up)) < 0.9f ? Vector3.Up : Vector3.Right;
+			var u = n.Cross(refAxis).Normalized() * radius;
+			var v = n.Cross(u).Normalized() * radius;
+			_portMesh.SurfaceSetColor(color);
+			_portMesh.SurfaceAddVertex(center - u);
+			_portMesh.SurfaceAddVertex(center + u);
+			_portMesh.SurfaceSetColor(color);
+			_portMesh.SurfaceAddVertex(center - v);
+			_portMesh.SurfaceAddVertex(center + v);
+			_portMesh.SurfaceSetColor(color);
+			_portMesh.SurfaceAddVertex(center);
+			_portMesh.SurfaceAddVertex(center + n * (radius * 1.4f));
+		}
+
+		// Render ports on the aimed mechanical part
+		foreach (var tp in targetPorts)
+		{
+			var wp = target.GlobalTransform * tp.LocalPosition;
+			var wn = (target.GlobalBasis * tp.LocalNormal).Normalized();
+			DrawCross(wp, wn, MechanicalAlignment.GetPortColor(tp.Kind));
+		}
+
+		// Evaluate pairing between nearest source & target port
+		if (targetPorts.Count > 0 && previewPorts.Count > 0)
+		{
+			var worldPreview = plot.GridToWorld(_gridPosition, _placementRotation);
+			var nearTarget = MechanicalAlignment.FindNearestPort(target.AssetId, target.GlobalTransform, hit.Position);
+			if (nearTarget is not null)
+			{
+				var tpWorldPos = target.GlobalTransform * nearTarget.LocalPosition;
+				var tpWorldNormal = (target.GlobalBasis * nearTarget.LocalNormal).Normalized();
+				var nearSource = MechanicalAlignment.FindNearestPort(AssetId, worldPreview, tpWorldPos);
+				if (nearSource is not null)
+				{
+					var spWorldPos = worldPreview * nearSource.LocalPosition;
+					var spWorldNormal = (worldPreview.Basis * nearSource.LocalNormal).Normalized();
+					var check = MechanicalAlignment.EvaluatePairing(
+						AssetId, nearTarget, tpWorldPos, tpWorldNormal,
+						nearSource, spWorldPos, spWorldNormal);
+					LastAlignmentCheck = check;
+					DrawCross(spWorldPos, spWorldNormal, check.IndicatorColor, 0.16f);
+				}
+			}
+		}
+
+		_portMesh.SurfaceEnd();
+		_portIndicators.Visible = true;
 	}
 }

@@ -1,3 +1,4 @@
+using EnsembleRoot.Scripts.Creations;
 using EnsembleRoot.Replication.Actions;
 using Godot;
 using Godot.Collections;
@@ -31,7 +32,7 @@ public static class VehicleTemplateLibrary
 			"Gerçek aktarma: Motor → Debriyaj (R/F) → 4 vites Şanzıman (T/G) → Şaft → Diferansiyel → arka tekerlekler.",
 			"Real drivetrain: Motor → Clutch (R/F) → 4-speed Gearbox (T/G) → Driveshaft → Differential → rear wheels.",
 			false,
-			CreateGearboxCar),
+			o => AttachDefaultControlGroups("gearbox_car", CreateGearboxCar(o))),
 		new(
 			"offroad_4x4",
 			"4x4 Arazi Aracı",
@@ -39,7 +40,7 @@ public static class VehicleTemplateLibrary
 			"Bağımsız süspansiyon, arka Redüktör (5:1) + Diferansiyel, ön Ackermann direksiyon ve 3x2 arazi lastikleri.",
 			"Independent suspension, rear Reducer (5:1) + Differential, front Ackermann steering and 3x2 off-road tires.",
 			false,
-			CreateOffroad4x4),
+			o => AttachDefaultControlGroups("offroad_4x4", CreateOffroad4x4(o))),
 		new(
 			"sports_car",
 			"Spor Otomobil",
@@ -47,7 +48,7 @@ public static class VehicleTemplateLibrary
 			"Çift ön servo, Ackermann direksiyon, arka disk fren (Space) ve spor lastikler.",
 			"Dual front servos, Ackermann steering, rear disc brakes (Space) and sport tires.",
 			false,
-			CreateSportsCar),
+			o => AttachDefaultControlGroups("sports_car", CreateSportsCar(o))),
 		new(
 			"truck_6x6",
 			"6x6 Ağır Kamyon",
@@ -55,23 +56,23 @@ public static class VehicleTemplateLibrary
 			"3 akslı kamyon: orta aks Motor→Şanzıman(T/G)→Diferansiyel, arka aks Motor→Redüktör→Diferansiyel.",
 			"3-axle truck: mid axle Motor→Gearbox(T/G)→Differential, rear axle Motor→Reducer→Differential.",
 			false,
-			CreateTruck6x6),
+			o => AttachDefaultControlGroups("truck_6x6", CreateTruck6x6(o))),
 		new(
 			"hydraulic_loader",
 			"Hidrolik Kepçe",
 			"Hydraulic Loader",
-			"Çift hidrolik piston (T/G), mafsallı kepçe ağzı, arka direksiyon ve disk fren (Space).",
-			"Dual hydraulic pistons (T/G), hinged bucket blade, rear steering and disc brakes (Space).",
+			"Çift hidrolik piston (U/J), mafsallı kepçe ağzı, arka direksiyon ve disk fren (Space).",
+			"Dual hydraulic pistons (U/J), hinged bucket blade, rear steering and disc brakes (Space).",
 			false,
-			CreateHydraulicLoader),
+			o => AttachDefaultControlGroups("hydraulic_loader", CreateHydraulicLoader(o))),
 		new(
 			"forklift",
 			"Forklift",
 			"Forklift",
-			"Hidrolik kaldırma pistonu (T/G), doğrusal kızak rayları, kremayer yan kaydırma (A/D) ve arka denge ağırlığı.",
-			"Hydraulic lift piston (T/G), linear slide mast rails, steering-rack side-shift (A/D) and rear counterweight.",
+			"Hidrolik kaldırma pistonu (U/J), doğrusal kızak rayları, kremayer yan kaydırma (A/D) ve arka denge ağırlığı.",
+			"Hydraulic lift piston (U/J), linear slide mast rails, steering-rack side-shift (A/D) and rear counterweight.",
 			false,
-			CreateForklift),
+			o => AttachDefaultControlGroups("forklift", CreateForklift(o))),
 		new(
 			"mechanical_trainer",
 			"Mekanik Eğitim Aracı",
@@ -79,7 +80,7 @@ public static class VehicleTemplateLibrary
 			"Alpha 0.5.0 parçalarının tamamını (200–210) çalışan örneklerle gösteren açık şasi. Gaz W/S, Vites T/G, Debriyaj R/F, Fren Space.",
 			"Open chassis demonstrating all Alpha 0.5.0 parts (200–210). Drive W/S, Shift T/G, Clutch R/F, Brake Space.",
 			false,
-			CreateMechanicalTrainer)
+			o => AttachDefaultControlGroups("mechanical_trainer", CreateMechanicalTrainer(o)))
 	];
 
 	private static InstanceSpec Part(Vector3 gridOrigin, int id, Vector3 meters, Quaternion rotation, Dictionary? props = null) =>
@@ -90,7 +91,7 @@ public static class VehicleTemplateLibrary
 
 	private static Dictionary SeatProps() => new() { ["hasControls"] = true, ["forwardDirection"] = 0 };
 
-	private static Dictionary ServoProps(double deg, double wheelBase, double track, int steerSide, bool invertDirection = false) => new()
+	private static Dictionary ServoProps(double deg, double wheelBase, double track, double steerSide, bool invertDirection = false) => new()
 	{
 		["maxAngle"] = deg,
 		["leftAngle"] = deg,
@@ -201,7 +202,7 @@ public static class VehicleTemplateLibrary
 		const float yD = 0.50f;
 
 		// Central RWD drivetrain (no motors on rear wheels)
-		list.Add(Part(origin, 13, new Vector3(0, yD, -1.50f), rwd, MotorProps(450.0, 1400.0, tcs: false)));
+		list.Add(Part(origin, 221, new Vector3(0, yD, -1.50f), rwd, MotorProps(450.0, 1400.0, tcs: false)));
 		list.Add(Part(origin, 205, new Vector3(0, yD, -1.00f), rwd, ClutchProps()));
 		list.Add(Part(origin, 200, new Vector3(0, yD, -0.50f), rwd, GearboxProps(3.0, 4500.0)));
 		list.Add(Part(origin, 203, new Vector3(0, yD, 0.25f), rwd));
@@ -242,7 +243,7 @@ public static class VehicleTemplateLibrary
 		const float yW = 0.75f;
 
 		// Rear powered solid axle: Motor → Reducer (5:1) → Differential → Pipe2 half-shafts → Tire 3x2
-		list.Add(Part(origin, 13, new Vector3(0, yW, 0.25f), rwd, MotorProps(550.0, 1800.0, tcs: false)));
+		list.Add(Part(origin, 223, new Vector3(0, yW, 0.25f), rwd, MotorProps(220.0, 3200.0, tcs: false)));
 		list.Add(Part(origin, 202, new Vector3(0, yW, 0.75f), rwd, ReducerProps(5.0, 6500.0)));
 		list.Add(Part(origin, 201, new Vector3(0, yW, 1.25f), rwd, DiffProps(0.45, 6500.0)));
 		foreach (var side in new[] { -1, 1 })
@@ -262,7 +263,7 @@ public static class VehicleTemplateLibrary
 			list.Add(Part(origin, 12, new Vector3(side * 0.50f, 1.75f, -1.25f), upright, SuspProps(18000, 1500)));
 			list.Add(Part(origin, 15, new Vector3(side * 0.50f, 1.25f, -1.25f), down, ServoProps(35.0, 2.5, 3.5, side)));
 			list.Add(Part(origin, 0, new Vector3(side * 0.50f, 0.75f, -1.25f), upright));
-			list.Add(Part(origin, 13, new Vector3(side * 1.00f, 0.75f, -1.25f), Shaft(side), MotorProps(side * 140.0, 420.0)));
+			list.Add(Part(origin, 220, new Vector3(side * 1.00f, 0.75f, -1.25f), Shaft(side), MotorProps(side * 180.0, 420.0)));
 			list.Add(Part(origin, 121, new Vector3(side * 1.75f, 0.75f, -1.25f), Shaft(side)));
 		}
 
@@ -297,7 +298,7 @@ public static class VehicleTemplateLibrary
 			list.Add(Part(origin, 12, new Vector3(x, 1.50f, -1.00f), upright, SuspProps(32000, 2600)));
 			list.Add(Part(origin, 15, new Vector3(x, 1.00f, -1.00f), down, ServoProps(28.0, 2.0, 3.125, side)));
 			list.Add(Part(origin, 0, new Vector3(x, 0.50f, -1.00f), upright));
-			list.Add(Part(origin, 13, new Vector3(x + side * 0.50f, 0.50f, -1.00f), Shaft(side), MotorProps(side * 300.0, 420.0)));
+			list.Add(Part(origin, 222, new Vector3(x + side * 0.50f, 0.50f, -1.00f), Shaft(side), MotorProps(side * 650.0, 1500.0)));
 			list.Add(Part(origin, 124, new Vector3(x + side * 1.0625f, 0.50f, -1.00f), Shaft(side)));
 
 			// Rear braked corner with real Disc Brake (206)
@@ -322,7 +323,7 @@ public static class VehicleTemplateLibrary
 		const float yW = 0.75f;
 
 		// Mid axle: Motor → Gearbox (T/G) → Differential → dual tires
-		list.Add(Part(origin, 13, new Vector3(0, yW, -0.75f), rwd, MotorProps(420.0, 2200.0, tcs: false)));
+		list.Add(Part(origin, 224, new Vector3(0, yW, -0.75f), rwd, MotorProps(145.0, 6000.0, tcs: false)));
 		list.Add(Part(origin, 200, new Vector3(0, yW, -0.25f), rwd, GearboxProps(3.2, 6500.0)));
 		list.Add(Part(origin, 201, new Vector3(0, yW, 0.25f), rwd, DiffProps(0.35, 6500.0)));
 		foreach (var side in new[] { -1, 1 })
@@ -332,7 +333,7 @@ public static class VehicleTemplateLibrary
 		}
 
 		// Rear axle: Motor → Reducer → Differential → dual tires
-		list.Add(Part(origin, 13, new Vector3(0, yW, 1.00f), rwd, MotorProps(420.0, 2200.0, tcs: false)));
+		list.Add(Part(origin, 224, new Vector3(0, yW, 1.00f), rwd, MotorProps(145.0, 6000.0, tcs: false)));
 		list.Add(Part(origin, 202, new Vector3(0, yW, 1.50f), rwd, ReducerProps(3.5, 6500.0)));
 		list.Add(Part(origin, 201, new Vector3(0, yW, 2.00f), rwd, DiffProps(0.35, 6500.0)));
 		foreach (var side in new[] { -1, 1 })
@@ -358,7 +359,7 @@ public static class VehicleTemplateLibrary
 		{
 			list.Add(Part(origin, 15, new Vector3(side * 0.50f, 1.25f, -2.00f), down, ServoProps(30.0, 3.125, 3.5, side)));
 			list.Add(Part(origin, 0, new Vector3(side * 0.50f, 0.75f, -2.00f), upright));
-			list.Add(Part(origin, 13, new Vector3(side * 1.00f, 0.75f, -2.00f), Shaft(side), MotorProps(side * 120.0, 520.0)));
+			list.Add(Part(origin, 221, new Vector3(side * 1.00f, 0.75f, -2.00f), Shaft(side), MotorProps(side * 145.0, 1000.0)));
 			list.Add(Part(origin, 121, new Vector3(side * 1.75f, 0.75f, -2.00f), Shaft(side)));
 		}
 
@@ -383,7 +384,7 @@ public static class VehicleTemplateLibrary
 		foreach (var side in new[] { -1, 1 })
 		{
 			list.Add(Part(origin, 0, new Vector3(side * 0.50f, 2.50f, -1.50f), upright));
-			list.Add(Part(origin, 20, new Vector3(side * 0.50f, 3.00f, -1.50f), upright, PistonProps(3.0, 4.0, 14000.0)));
+			list.Add(Part(origin, 20, new Vector3(side * 0.50f, 3.00f, -1.50f), upright, PistonProps(3.0, 4.0, 14000.0, extKey: 85L, retKey: 74L)));
 		}
 		list.Add(Part(origin, 303, new Vector3(0, 3.375f, -1.50f), upright));
 		list.Add(Part(origin, 16, new Vector3(0, 3.375f, -1.875f), fwdNegZ));
@@ -405,7 +406,7 @@ public static class VehicleTemplateLibrary
 			else
 			{
 				list.Add(Part(origin, 100, new Vector3(x, 1.00f, z), vBeam));
-				list.Add(Part(origin, 13, new Vector3(x + side * 0.50f, 0.75f, z), Shaft(side), MotorProps(side * 110.0, 820.0)));
+				list.Add(Part(origin, 224, new Vector3(x + side * 0.50f, 0.75f, z), Shaft(side), MotorProps(side * 110.0, 3200.0)));
 				list.Add(Part(origin, 121, new Vector3(x + side * 1.25f, 0.75f, z), Shaft(side)));
 			}
 		}
@@ -428,7 +429,7 @@ public static class VehicleTemplateLibrary
 
 		// Vertical mast: central hydraulic Piston (20) + twin passive Linear Slide (209) guide rails
 		list.Add(Part(origin, 0, new Vector3(0, 2.25f, -1.50f), upright));
-		list.Add(Part(origin, 20, new Vector3(0, 2.75f, -1.50f), upright, PistonProps(4.0, 3.0, 14000.0)));
+		list.Add(Part(origin, 20, new Vector3(0, 2.75f, -1.50f), upright, PistonProps(4.0, 3.0, 14000.0, extKey: 85L, retKey: 74L)));
 		foreach (var side in new[] { -1, 1 })
 		{
 			list.Add(Part(origin, 0, new Vector3(side * 0.65f, 2.25f, -1.50f), upright));
@@ -459,7 +460,7 @@ public static class VehicleTemplateLibrary
 			{
 				list.Add(Part(origin, 100, new Vector3(x, 0.75f, z), vBeam));
 			}
-			list.Add(Part(origin, 13, new Vector3(x + side * 0.50f, 0.50f, z), Shaft(side), MotorProps(side * 100.0, 460.0)));
+			list.Add(Part(origin, 223, new Vector3(x + side * 0.50f, 0.50f, z), Shaft(side), MotorProps(side * 120.0, 1800.0)));
 			list.Add(Part(origin, 120, new Vector3(x + side * 1.00f, 0.50f, z), Shaft(side)));
 		}
 
@@ -478,7 +479,7 @@ public static class VehicleTemplateLibrary
 		const float yD = 0.50f;
 
 		// Primary RWD drivetrain: Motor → Clutch (205, R/F) → Gearbox (200, T/G) → Driveshaft (203) → Differential (201)
-		list.Add(Part(origin, 13, new Vector3(0, yD, -1.50f), rwd, MotorProps(450.0, 1400.0, tcs: false)));
+		list.Add(Part(origin, 221, new Vector3(0, yD, -1.50f), rwd, MotorProps(450.0, 1400.0, tcs: false)));
 		list.Add(Part(origin, 205, new Vector3(0, yD, -1.00f), rwd, ClutchProps()));
 		list.Add(Part(origin, 200, new Vector3(0, yD, -0.50f), rwd, GearboxProps(3.0, 4500.0)));
 		list.Add(Part(origin, 203, new Vector3(0, yD, 0.25f), rwd));
@@ -520,11 +521,63 @@ public static class VehicleTemplateLibrary
 		list.Add(Part(origin, 209, new Vector3(0.65f, 1.50f, 0.75f), upright));
 		list.Add(Part(origin, 208, new Vector3(0, 0.875f, 1.50f), fwdPosZ));
 
-		// Front showcase bar: Steering Rack (210, A/D), Piston (20, R/F), Suspension (12)
+		// Front showcase bar: Steering Rack (210, A/D), Piston (20, U/J), Suspension (12)
 		list.Add(Part(origin, 210, new Vector3(0, 1.75f, -2.00f), upright));
-		list.Add(Part(origin, 20, new Vector3(0.50f, 1.75f, -2.00f), upright, PistonProps(2.5, 3.0, 8000.0, extKey: 82L, retKey: 70L)));
+		list.Add(Part(origin, 20, new Vector3(0.50f, 1.75f, -2.00f), upright, PistonProps(2.5, 3.0, 8000.0, extKey: 85L, retKey: 74L)));
 		list.Add(Part(origin, 12, new Vector3(-0.50f, 1.75f, -2.00f), upright, SuspProps(15000, 1200)));
 
 		return list;
+	}
+
+	/// <summary>
+	///     Automatically builds an independent, conflict-free <see cref="VehicleControlProfile" /> for a preset vehicle
+	///     and embeds it inside the Seat's <see cref="VehicleControlGroupStore.SeatPropertyName" /> property.
+	/// </summary>
+	public static IReadOnlyList<InstanceSpec> AttachDefaultControlGroups(string templateId, IReadOnlyList<InstanceSpec> parts)
+	{
+		var store = new VehicleControlGroupStore();
+		const long bus = 0;
+
+		var hasMotor = parts.Any(p => p.AssetId is 13 or >= 220 and <= 225);
+		var hasSteer = parts.Any(p => p.AssetId is 15 or 210);
+		var hasBrake = parts.Any(p => p.AssetId == 206);
+		var hasGearbox = parts.Any(p => p.AssetId == 200);
+		var hasClutch = parts.Any(p => p.AssetId == 205);
+		var hasDiff = parts.Any(p => p.AssetId == 201);
+		var pistonCount = parts.Count(p => p.AssetId == 20);
+
+		if (hasMotor) store.CreateGroup(bus, "Gaz / Geri", ControlGroupKind.Throttle);
+		if (hasSteer) store.CreateGroup(bus, "Direksiyon", ControlGroupKind.Steering);
+		if (hasBrake) store.CreateGroup(bus, "Fren", ControlGroupKind.Brake);
+		if (hasGearbox) store.CreateGroup(bus, "Vites", ControlGroupKind.GearShift);
+		if (hasClutch) store.CreateGroup(bus, "Debriyaj", ControlGroupKind.Clutch);
+		if (hasDiff) store.CreateGroup(bus, "Dif. Kilidi", ControlGroupKind.DiffLock);
+
+		if (templateId == "hydraulic_loader" && pistonCount > 0)
+			store.CreateGroup(bus, "Ana kol", ControlGroupKind.Hydraulic);
+		else if (templateId == "forklift" && pistonCount > 0)
+			store.CreateGroup(bus, "Kaldırma", ControlGroupKind.Hydraulic);
+		else if (pistonCount > 0)
+			store.CreateGroup(bus, "Hidrolik", ControlGroupKind.Hydraulic);
+
+		var json = store.SerializeProfile(bus);
+		if (json.Length == 0) return parts;
+
+		var result = new List<InstanceSpec>(parts.Count);
+		foreach (var part in parts)
+		{
+			if (part.AssetId == 14)
+			{
+				var props = new Dictionary();
+				foreach (var kv in part.Properties) props[kv.Key] = kv.Value;
+				props[VehicleControlGroupStore.SeatPropertyName] = json;
+				result.Add(part with { Properties = props });
+			}
+			else
+			{
+				result.Add(part);
+			}
+		}
+		return result;
 	}
 }

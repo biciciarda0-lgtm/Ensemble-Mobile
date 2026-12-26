@@ -1,4 +1,5 @@
 using EnsembleRoot.GdCore.Plots;
+using EnsembleRoot.Scripts.Creations;
 using EnsembleRoot.Scripts.Plots.Outlines;
 using EnsembleRoot.Scripts.Plots.Placement;
 using Godot;
@@ -36,6 +37,11 @@ public partial class PlotHandle : Node3D
 
 	public Vector3 GridBoundarySize { get; private set; }
 
+	/// <summary>Per-plot live field editor flushed strictly on physics tick boundaries.</summary>
+	public LiveFieldEditor FieldEditor { get; } = new();
+
+	public static string GetZoneStructureId(int plotId, int instanceId) => $"p{plotId}:{instanceId}";
+
 	public override void _Ready()
 	{
 		_plot = GPlots.GetPlot(Id)!;
@@ -59,6 +65,7 @@ public partial class PlotHandle : Node3D
 
 	public override void _PhysicsProcess(double delta)
 	{
+		FieldEditor.FlushTickBoundary();
 		WatchSimulator(delta);
 		UpdateInput(delta);
 	}

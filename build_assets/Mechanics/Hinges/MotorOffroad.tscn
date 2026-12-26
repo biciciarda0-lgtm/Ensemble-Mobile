@@ -1,0 +1,166 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" uid="uid://43ppmtfymugp" path="res://build_assets/Mechanics/Hinges/Motor.cs" id="1_cnceo"]
+[ext_resource type="Script" uid="uid://df6a4m2i61bg5" path="res://Scripts/Assets/AssetPiece.cs" id="2_opxt8"]
+[ext_resource type="Texture2D" path="res://assets/textures/motor_housing.png" id="99_tex1"]
+[ext_resource type="Texture2D" path="res://assets/textures/metal_brushed.png" id="99_tex2"]
+[ext_resource type="Script" path="res://scenes/rotation_arrow.gd" id="arrow"]
+
+[sub_resource type="BoxShape3D" id="BaseShape"]
+size = Vector3(0.480, 0.160, 0.480)
+
+[sub_resource type="StandardMaterial3D" id="BaseMat"]
+shading_mode = 2
+albedo_color = Color(0.23, 0.27, 0.22, 1)
+albedo_texture = ExtResource("99_tex1")
+metallic = 0.58
+roughness = 0.42
+uv1_triplanar = true
+uv1_scale = Vector3(2, 2, 2)
+
+[sub_resource type="BoxMesh" id="BaseBlockMesh"]
+material = SubResource("BaseMat")
+size = Vector3(0.480, 0.160, 0.480)
+
+[sub_resource type="CylinderShape3D" id="HeadShape"]
+height = 0.320
+radius = 0.225
+
+[sub_resource type="StandardMaterial3D" id="HeadMat"]
+shading_mode = 2
+albedo_color = Color(0.76, 0.78, 0.72, 1)
+albedo_texture = ExtResource("99_tex2")
+metallic = 0.68
+roughness = 0.28
+uv1_triplanar = true
+uv1_scale = Vector3(2, 2, 2)
+
+[sub_resource type="CylinderMesh" id="HeadDiscMesh"]
+material = SubResource("HeadMat")
+top_radius = 0.225
+bottom_radius = 0.225
+height = 0.119
+radial_segments = 24
+rings = 0
+
+[sub_resource type="CylinderMesh" id="HeadHubMesh"]
+material = SubResource("HeadMat")
+top_radius = 0.155
+bottom_radius = 0.169
+height = 0.211
+radial_segments = 24
+rings = 0
+
+[sub_resource type="StandardMaterial3D" id="AccentMat"]
+albedo_color = Color(0.96, 0.62, 0.04, 1)
+metallic = 0.28
+roughness = 0.34
+
+[sub_resource type="CylinderMesh" id="CollarMesh"]
+material = SubResource("AccentMat")
+top_radius = 0.233
+bottom_radius = 0.233
+height = 0.044
+radial_segments = 24
+rings = 0
+
+[sub_resource type="BoxMesh" id="IndexMesh"]
+material = SubResource("AccentMat")
+size = Vector3(0.217, 0.026, 0.044)
+
+[sub_resource type="StandardMaterial3D" id="DirectionMat"]
+shading_mode = 0
+cull_mode = 2
+albedo_color = Color(1, 0.9, 0.14, 1)
+
+[sub_resource type="BoxMesh" id="GuardMesh"]
+material = SubResource("AccentMat")
+size = Vector3(0.495, 0.046, 0.055)
+
+[node name="MotorOffroad" type="StaticBody3D" node_paths=PackedStringArray("Hinge", "Base", "Head")]
+script = ExtResource("1_cnceo")
+Hinge = NodePath("Hinge")
+Base = NodePath("Base")
+Head = NodePath("Head")
+AssetId = 223
+AssetName = &"Off-road Motor"
+Description = &"High-torque rugged motor for steep climbs.\n220 RPM • 3200 Nm"
+Properties = Dictionary[StringName, Variant]({
+&"brakeBeforeReverse": true,
+&"brakeMultiplier": 1.5,
+&"brakesWhenIdle": true,
+&"controlBus": 0,
+&"forwardKey": 87,
+&"reverseKey": 83,
+&"speed": 220.0,
+&"toggles": false,
+&"torque": 3200.0,
+&"tcsSlipLimit": 0.18,
+&"torqueFalloff": true,
+&"tractionControl": true
+})
+MaxInstanceCount = 500
+Density = 165.0
+metadata/_custom_type_script = "uid://chfhof1o4nmth"
+
+[node name="Base" type="StaticBody3D" parent="."]
+script = ExtResource("2_opxt8")
+metadata/_custom_type_script = "uid://df6a4m2i61bg5"
+
+[node name="Base Collider" type="CollisionShape3D" parent="Base"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.1700, 0)
+shape = SubResource("BaseShape")
+
+[node name="Base Mesh" type="MeshInstance3D" parent="Base"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.1700, 0)
+mesh = SubResource("BaseBlockMesh")
+
+[node name="SkidGuardFront" type="MeshInstance3D" parent="Base"]
+position = Vector3(0, -0.165, 0.211)
+mesh = SubResource("GuardMesh")
+cast_shadow = 0
+
+[node name="SkidGuardRear" type="MeshInstance3D" parent="Base"]
+position = Vector3(0, -0.165, -0.211)
+mesh = SubResource("GuardMesh")
+cast_shadow = 0
+
+[node name="Head" type="StaticBody3D" parent="."]
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("2_opxt8")
+metadata/_custom_type_script = "uid://df6a4m2i61bg5"
+
+[node name="Head Collider" type="CollisionShape3D" parent="Head"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0900, 0)
+shape = SubResource("HeadShape")
+
+[node name="Head Mesh" type="MeshInstance3D" parent="Head"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0206, 0)
+mesh = SubResource("HeadDiscMesh")
+
+[node name="Head Hub" type="MeshInstance3D" parent="Head"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1444, 0)
+mesh = SubResource("HeadHubMesh")
+
+[node name="Hinge" type="HingeJoint3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 0, -0.0800, 0)
+node_a = NodePath("../Base")
+node_b = NodePath("../Head")
+exclude_nodes_from_collision = false
+
+[node name="Collar" type="MeshInstance3D" parent="Head"]
+position = Vector3(0, -0.0580, 0)
+mesh = SubResource("CollarMesh")
+cast_shadow = 0
+
+[node name="Index" type="MeshInstance3D" parent="Head"]
+position = Vector3(0.070, 0.235, 0)
+mesh = SubResource("IndexMesh")
+cast_shadow = 0
+
+[node name="Direction" type="MeshInstance3D" parent="Head"]
+position = Vector3(0, 0.262, 0)
+material_override = SubResource("DirectionMat")
+cast_shadow = 0
+script = ExtResource("arrow")

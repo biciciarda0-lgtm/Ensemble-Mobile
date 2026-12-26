@@ -43,7 +43,8 @@ Properties = Dictionary[StringName, Variant]({
 &"forwardDirection": 0,
 &"_colorHex": "A04030",
 &"_materialId": -1,
-&"hasControls": true
+&"hasControls": true,
+&"controlGroupsJson": ""
 })
 MaxInstanceCount = 100
 

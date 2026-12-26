@@ -4,6 +4,7 @@ using EnsembleRoot.Common.Utils;
 using EnsembleRoot.GdCore.Assets;
 using EnsembleRoot.GdCore.Utils;
 using EnsembleRoot.Scripts.Assets;
+using EnsembleRoot.Scripts.Creations;
 using EnsembleRoot.Scripts.Players;
 using EnsembleRoot.Tooling.Tools;
 using Serilog;
@@ -22,6 +23,13 @@ public partial class MobileHud
 	private readonly Dictionary<Button, Key> _pedals = [];
 	private readonly Dictionary<int, Button> _driveFingers = [];
 	private Label? _speedometerLabel;
+	private Label? _gearIndicatorLabel;
+	private Button? _brakePedal;
+	private DynamicDrivingCapabilities? _activeDriveCaps;
+	private ScrollContainer? _dynamicAuxScroll;
+	private HBoxContainer? _dynamicAuxBar;
+	private readonly List<Button> _dynamicButtons = [];
+	private int _activeVehicleGroup = -1;
 	private static Dictionary<string, CoreVariant>? _copiedPartSettings;
 	private static string? _copiedPartCategory;
 
@@ -72,6 +80,49 @@ public partial class MobileHud
 		_driveFingers.Clear();
 		foreach (var button in _pedals.Keys)
 			if (IsInstanceValid(button)) button.SetPressedNoSignal(false);
+	}
+
+	private void ClearDynamicAuxButtons()
+	{
+		foreach (var btn in _dynamicButtons)
+		{
+			if (_pedals.Remove(btn, out var key))
+				TouchInput.HeldKeys.Remove(key);
+			foreach (var finger in _driveFingers.Where(kv => kv.Value == btn).Select(kv => kv.Key).ToArray())
+				_driveFingers.Remove(finger);
+			if (IsInstanceValid(btn)) btn.QueueFree();
+		}
+		_dynamicButtons.Clear();
+		if (_dynamicAuxScroll is not null) _dynamicAuxScroll.Visible = false;
+	}
+
+	private void RebuildDynamicAuxButtons(long controlBus)
+	{
+		ClearDynamicAuxButtons();
+		if (_dynamicAuxBar is null || _dynamicAuxScroll is null) return;
+		if (!_controlGroups.TryGetProfile(controlBus, out var profile) || profile is null) return;
+		var shown = 0;
+		foreach (var group in profile.Groups)
+		{
+			if (group.Kind is ControlGroupKind.Throttle or ControlGroupKind.Steering or ControlGroupKind.Brake)
+				continue;
+			var (fwd, rev) = group.GetEffectiveKeys();
+			var baseColor = Color.FromHtml(group.ColorHex).Darkened(0.28f);
+			foreach (var (suffix, key) in new[] { ("+", fwd), ("−", rev) })
+			{
+				var b = MakeButton($"{group.Name} {suffix}", 104, 58, baseColor);
+				b.ToggleMode = true;
+				b.AddThemeStyleboxOverride("pressed", MakeStyle(ActiveBg, 8));
+				_pedals[b] = key;
+				_dynamicButtons.Add(b);
+				b.ButtonDown += () => TouchInput.HeldKeys.Add(key);
+				b.ButtonUp += () => ReleasePedal(b);
+				b.Pressed += () => b.SetPressedNoSignal(_driveFingers.ContainsValue(b));
+				_dynamicAuxBar.AddChild(b);
+				shown++;
+			}
+		}
+		_dynamicAuxScroll.Visible = shown > 0;
 	}
 
 	private static string L(string tr, string en) => MobileLanguage.IsTurkish ? tr : en;
@@ -136,6 +187,8 @@ public partial class MobileHud
 		Pedal("1 −", Key.G, ButtonBg);
 		Pedal("2 −", Key.F, ButtonBg);
 		Pedal("REV", Key.S, DangerBg);
+		Pedal(L("FREN", "BRAKE"), Key.Space, new Color(0.58f, 0.14f, 0.16f, 0.92f));
+		_brakePedal = _pedals.FirstOrDefault(kv => kv.Value == Key.Space).Key;
 		_speedometerLabel = new Label
 		{
 			Name = "Speedometer",
@@ -154,6 +207,40 @@ public partial class MobileHud
 		_speedometerLabel.OffsetRight = 90;
 		_speedometerLabel.OffsetTop = -84;
 		_speedometerLabel.OffsetBottom = -30;
+		_gearIndicatorLabel = new Label
+		{
+			Name = "GearIndicator",
+			Text = "N",
+			HorizontalAlignment = HorizontalAlignment.Center,
+			VerticalAlignment = VerticalAlignment.Center,
+			Visible = false,
+			MouseFilter = Control.MouseFilterEnum.Ignore
+		};
+		_gearIndicatorLabel.AddThemeFontSizeOverride("font_size", 24);
+		_gearIndicatorLabel.AddThemeColorOverride("font_color", Colors.LimeGreen);
+		_gearIndicatorLabel.AddThemeColorOverride("font_shadow_color", new Color(0, 0, 0, 0.8f));
+		parent.AddChild(_gearIndicatorLabel);
+		_gearIndicatorLabel.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
+		_gearIndicatorLabel.OffsetLeft = -42;
+		_gearIndicatorLabel.OffsetRight = 42;
+		_gearIndicatorLabel.OffsetTop = -124;
+		_gearIndicatorLabel.OffsetBottom = -84;
+		_dynamicAuxScroll = new ScrollContainer
+		{
+			Name = "DynamicControlGroupsScroll",
+			Visible = false,
+			VerticalScrollMode = ScrollContainer.ScrollMode.Disabled,
+			HorizontalScrollMode = ScrollContainer.ScrollMode.Auto
+		};
+		parent.AddChild(_dynamicAuxScroll);
+		_dynamicAuxScroll.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
+		_dynamicAuxScroll.OffsetLeft = -270;
+		_dynamicAuxScroll.OffsetRight = 270;
+		_dynamicAuxScroll.OffsetTop = -202;
+		_dynamicAuxScroll.OffsetBottom = -132;
+		_dynamicAuxBar = new HBoxContainer { Name = "DynamicControlGroups" };
+		_dynamicAuxBar.AddThemeConstantOverride("separation", 8);
+		_dynamicAuxScroll.AddChild(_dynamicAuxBar);
 		_garage = new PanelContainer { Visible = false };
 		_garage.AddThemeStyleboxOverride("panel", MakeStyle(new Color(.055f, .08f, .12f, .98f), 16));
 		root.AddChild(_garage);
@@ -188,13 +275,77 @@ public partial class MobileHud
 				_speedometerLabel.Text = MobileLanguage.IsTurkish ? $"{kmh:F0} km/sa" : $"{kmh:F0} km/h";
 			}
 		}
+		if (_gearIndicatorLabel is not null)
+		{
+			var showGear = seated && !_hudEditorActive && _activeDriveCaps?.HasGearbox == true;
+			_gearIndicatorLabel.Visible = showGear;
+			if (showGear && ToolCommon.LocalHandle?.Creation is { } liveGear)
+			{
+				foreach (var asm in liveGear.Assemblies)
+				{
+					if (asm.IsKilled) continue;
+					foreach (var child in asm.GetChildren())
+					{
+						if (child is AssetHandle h && h.AssetId == 200 && child is ITelemetrySource ts)
+						{
+							TelemetrySample s = default;
+							ts.ReadTelemetry(ref s);
+							_gearIndicatorLabel.Text = L($"Vites {DynamicDrivingCapabilities.FormatGearIndicator(s.IntValue, true)}",
+								$"Gear {DynamicDrivingCapabilities.FormatGearIndicator(s.IntValue, false)}");
+							goto GearDone;
+						}
+					}
+				}
+			}
+		GearDone:;
+		}
 	}
 
 	private void SetDriving(bool seated)
 	{
-		if (_driving == seated || _playLayer is null) return;
+		if (_playLayer is null) return;
+		var currentGroup = seated && ToolCommon.LocalHandle?.Creation is { } curLive
+			? (PlayerManager.Instance?.LocalHandle?.Seat?.Handle.Assembly?.ControlGroup ?? curLive.RemoteGroup)
+			: -1;
+		if (_driving == seated && _activeVehicleGroup == currentGroup) return;
+		_activeVehicleGroup = currentGroup;
+		ClearDynamicAuxButtons();
 		if (seated && IsLocalPlotSpawned is true && ToolCommon.LocalHandle?.Creation is { } live)
-			foreach (var (b,k) in _pedals) b.Visible = k is Key.W or Key.S or Key.A or Key.D || live.BoundKeys.Contains(k);
+		{
+			var activeGroup = currentGroup;
+			var assetIds = new List<int>();
+			foreach (var asm in live.Assemblies)
+			{
+				if (asm.IsKilled || (activeGroup >= 0 && asm.ControlGroup != activeGroup)) continue;
+				foreach (var child in asm.GetChildren())
+					if (child is AssetHandle ah && IsInstanceValid(ah)) assetIds.Add(ah.AssetId);
+			}
+			var caps = DynamicDrivingCapabilities.DetectFromAssetIds(assetIds);
+			_activeDriveCaps = caps;
+			long activeBus = PlayerManager.Instance?.LocalHandle?.Seat?.Handle is { } seatHandle ? Bus(seatHandle.Instance) : WiringHelper.RemoteBus;
+			if (activeBus != 0) RebuildDynamicAuxButtons(activeBus);
+			foreach (var (b, k) in _pedals)
+			{
+				if (_dynamicButtons.Contains(b))
+				{
+					b.Visible = true;
+					continue;
+				}
+				b.Visible = k switch
+				{
+					Key.W or Key.S => caps.HasThrottle || live.BoundKeys.Contains(k),
+					Key.A or Key.D => caps.HasSteering || live.BoundKeys.Contains(k),
+					Key.Space => caps.HasBrake || live.BoundKeys.Contains(k),
+					Key.T or Key.G => _dynamicButtons.Count == 0 && (caps.HasGearbox || live.BoundKeys.Contains(k)),
+					Key.R or Key.F => _dynamicButtons.Count == 0 && (caps.HasClutch || caps.HasDiffLock || live.BoundKeys.Contains(k)),
+					_ => live.BoundKeys.Contains(k)
+				};
+			}
+		}
+		else if (!seated)
+		{
+			_activeDriveCaps = null;
+		}
 		_driving = seated;
 		ResetControls();
 		if (seated) TouchInput.Flying = false;

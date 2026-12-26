@@ -169,6 +169,8 @@ public partial class MobileHud : Node, IAutoload
 
 	public override void _ExitTree()
 	{
+		CleanupChat();
+		CleanupTemplateHooks();
 		GSessionManager.SessionFailed -= LaunchError;
 		GSessionManager.SessionStarted -= OnSessionStarted;
 		GSessionManager.SessionStopped -= OnSessionStopped;
@@ -217,6 +219,9 @@ public partial class MobileHud : Node, IAutoload
 		}
 		WorkshopTick(delta);
 		TelemetryTick(delta);
+		ContextInteractTick(delta);
+		ChatTick(delta);
+		TemplatesTick();
 		AudioTick(delta);
 		UpdateDriveMode();
 		_statsTimer += delta;
@@ -345,6 +350,8 @@ public partial class MobileHud : Node, IAutoload
 
 		BuildLookArea(_playLayer);
 		BuildCrosshair(_playLayer);
+		BuildContextInteract(_playLayer);
+		BuildChat(_playLayer);
 		BuildTopBar(_playLayer);
 		BuildJoystick(_playLayer);
 		BuildActionButtons(_playLayer);

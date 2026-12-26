@@ -57,6 +57,9 @@ public partial class ChatManager : Node, IAutoload
 
 	public static ChatManager? Instance { get; private set; }
 
+	/// <summary>Raised when ChatManager tears down or clears session state so server-side chat tables reset.</summary>
+	public static event Action? SessionCleared;
+
 	public IReadOnlyCollection<ChatMessage> Messages => _messages;
 
 	/// <summary>Whether to append messages to a file per session in <see cref="ChatLogDir" />. Persisted.</summary>
@@ -104,6 +107,7 @@ public partial class ChatManager : Node, IAutoload
 
 	public override void _ExitTree()
 	{
+		SessionCleared?.Invoke();
 		GSessionManager.SessionStopped -= OnSessionStopped;
 
 		GPlayers.Added -= OnPlayerAdded;
@@ -151,6 +155,7 @@ public partial class ChatManager : Node, IAutoload
 
 	private void OnSessionStopped()
 	{
+		SessionCleared?.Invoke();
 		_messages.Clear();
 		StopSpeech();
 
