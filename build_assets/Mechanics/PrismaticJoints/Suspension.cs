@@ -1,3 +1,4 @@
+using EnsembleRoot.Scripts.Creations;
 using EnsembleRoot.Scripts.Assets;
 using Godot;
 
@@ -11,8 +12,14 @@ namespace EnsembleRoot.BuildAssets.Mechanics.PrismaticJoints;
 ///     are end to end, in grid units; a shortest length of 0 leaves only the plates' gap, and a longest of 0 only the
 ///     reach. While live, the coil between the plates stretches with them.
 /// </summary>
-public partial class Suspension : AssetHandle
+public partial class Suspension : AssetHandle, ITelemetrySource
 {
+	TelemetryPartKind ITelemetrySource.TelemetryKind => TelemetryPartKind.Suspension;
+
+	void ITelemetrySource.ReadTelemetry(ref TelemetrySample sample)
+	{
+		sample.ValueA = CompressionMeters;
+	}
 	private const string StiffnessKey = "stiffness";
 	private const string DampingKey = "damping";
 	private const string TargetLengthKey = "targetLength";

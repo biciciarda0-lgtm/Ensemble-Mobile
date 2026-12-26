@@ -28,6 +28,13 @@ public partial class MobileHud
 	private bool _selectWorkshopRequested;
 	private int _wireChannel;
 	private long _wireSource;
+	private Vector3? _regionCornerA;
+	private Vector3? _regionCornerB;
+	private BatchRegionResult? _regionResult;
+	private BatchRegionAction _regionAction = BatchRegionAction.Delete;
+	private string _regionColorHex = "408BE5";
+	internal static readonly string[] BulkPaintPalette =
+		["FFFFFF", "3A424E", "E04040", "F28C28", "F5C838", "34C759", "408BE5", "9B59B6"];
 	private Label? _targetTag;
 	private static long Bus(GdInstance part) => part.Properties.Source.All.ContainsKey("controlBus")
 		? part.Properties.GetValue("controlBus").AsInt64() : 0;
@@ -66,6 +73,8 @@ public partial class MobileHud
 		_wireSource = 0;
 		_liftIds = [];
 		_selectWorkshopRequested = false;
+		_regionCornerA = _regionCornerB = null;
+		_regionResult = null;
 		ClearWorkshopLines();
 		foreach (var child in _workshopBar.GetChildren())
 			if (child != _workshopStatus) { _workshopBar.RemoveChild(child); child.QueueFree(); }
@@ -82,22 +91,47 @@ public partial class MobileHud
 		{
 			Button("↑", () => MoveLift(Vector3.Up, 0));
 			Button("↓", () => MoveLift(Vector3.Down, 0));
-			Button("↶ 90°", () => MoveLift(Vector3.Zero, 1));
+			Button("←X", () => MoveLift(Vector3.Left, 0));
+			Button("X→", () => MoveLift(Vector3.Right, 0));
+			Button("↶90°", () => MoveLift(Vector3.Zero, 1));
+			Button("↷90°", () => MoveLift(Vector3.Zero, -1));
 			Button(L("Kopya", "Copy"), () => WorkshopMessage(PasteVehicle(SelectedParts()) ? L("Kopyalandı", "Copied") : L("Alan yok", "No space")));
 			Button(L("Kaydet", "Save"), Templates);
-			WorkshopMessage(L("Sarı kaldırıcı: yapıya nişan al", "Yellow lift: aim at structure"));
+			WorkshopMessage(L("Kaldırıcı: yapıya nişan al ve Seç", "Lift: aim at structure & tap Select"));
+		}
+		else if (mode == "region")
+		{
+			Button(L("Sil", "Del"), () => { _regionAction = BatchRegionAction.Delete; WorkshopMessage(L("Mod: Toplu Sil", "Mode: Bulk Delete")); });
+			Button(L("Boya", "Paint"), () => { _regionAction = BatchRegionAction.Paint; WorkshopMessage(L($"Mod: Toplu Boya (#{_regionColorHex})", $"Mode: Bulk Paint (#{_regionColorHex})")); });
+			foreach (var hex in BulkPaintPalette)
+			{
+				var capturedHex = hex;
+				var swatch = MakeButton("", 42, 42, Color.FromHtml("#" + capturedHex));
+				swatch.TooltipText = "#" + capturedHex;
+				swatch.Pressed += () =>
+				{
+					_regionColorHex = capturedHex;
+					_regionAction = BatchRegionAction.Paint;
+					WorkshopMessage(L($"Boya rengi: #{capturedHex}", $"Paint color: #{capturedHex}"));
+				};
+				_workshopBar.AddChild(swatch);
+			}
+			Button(L("Kopya", "Copy"), () => { _regionAction = BatchRegionAction.Copy; WorkshopMessage(L("Mod: Toplu Kopya", "Mode: Bulk Copy")); });
+			Button(L("Onayla", "Apply"), ApplyRegionSelection);
+			Button(L("Sıfırla", "Reset"), () => { _regionCornerA = _regionCornerB = null; _regionResult = null; WorkshopMessage(L("1. köşeyi seç", "Pick corner 1")); });
+			WorkshopMessage(L("Alan Seç: 1. köşeye nişan al → Seç", "Region: aim at corner 1 → Select"));
 		}
 		else
 		{
-			Button(L("Kumanda", "Remote"), () => { _wireSource = -1; WorkshopMessage(L("Kumanda seçili", "Remote selected")); });
-			Button(L("Oto", "Auto"), () => _wireSource = 0);
-			Button(L("Sil", "Cut"), () => { _wireSource = -2; WorkshopMessage(L("Bağı kes", "Disconnect")); });
-			Button(L("Gaz", "Throttle"), () => SetWireChannel(0));
-			Button(L("Direksiyon", "Steer"), () => SetWireChannel(1));
-			Button(L("Fren", "Brake"), () => SetWireChannel(4));
-			Button(L("Kanal 1", "Aux 1"), () => SetWireChannel(2));
-			Button(L("Kanal 2", "Aux 2"), () => SetWireChannel(3));
-			WorkshopMessage(L("Kaynak → parça", "Source → part"));
+			Button(L("Kumanda", "Remote"), () => { _wireSource = WiringHelper.RemoteBus; WorkshopMessage(L("Kumanda seçili → hedefe dokun", "Remote selected → tap target")); });
+			Button(L("Oto", "Auto"), () => { _wireSource = WiringHelper.AutoBus; WorkshopMessage(L("Oto kaynak → bağlı araç", "Auto source → connected vehicle")); });
+			Button(L("Bağ Kes", "Cut"), () => { _wireSource = WiringHelper.DisconnectBus; WorkshopMessage(L("Kesilecek hedefe dokun", "Tap target to disconnect")); });
+			Button(WiringHelper.GetChannelShortLabel(WiringHelper.ChannelThrottle, MobileLanguage.IsTurkish), () => SetWireChannel(WiringHelper.ChannelThrottle));
+			Button(WiringHelper.GetChannelShortLabel(WiringHelper.ChannelSteer, MobileLanguage.IsTurkish), () => SetWireChannel(WiringHelper.ChannelSteer));
+			Button(WiringHelper.GetChannelShortLabel(WiringHelper.ChannelBrake, MobileLanguage.IsTurkish), () => SetWireChannel(WiringHelper.ChannelBrake));
+			Button(WiringHelper.GetChannelShortLabel(WiringHelper.ChannelAux1, MobileLanguage.IsTurkish), () => SetWireChannel(WiringHelper.ChannelAux1));
+			Button(WiringHelper.GetChannelShortLabel(WiringHelper.ChannelAux2, MobileLanguage.IsTurkish), () => SetWireChannel(WiringHelper.ChannelAux2));
+			WorkshopMessage(L("1) Koltuk/Kumanda seç  2) Hedefe dokun", "1) Pick seat/remote  2) Tap targets"));
 		}
 		Button("×", () => SetWorkshopMode(""));
 	}
@@ -105,22 +139,10 @@ public partial class MobileHud
 	private void SetWireChannel(int channel)
 	{
 		_wireChannel = channel;
-		var name = channel switch
-		{
-			0 => L("Gaz", "Throttle"),
-			1 => L("Direksiyon", "Steer"),
-			2 => L("Yardımcı 1", "Aux 1"),
-			3 => L("Yardımcı 2", "Aux 2"),
-			4 => L("Fren", "Brake"),
-			_ => L("Gaz", "Throttle")
-		};
-		WorkshopMessage(name);
+		WorkshopMessage(WiringHelper.GetChannelLabel(channel, MobileLanguage.IsTurkish));
 	}
 
-	private static (Key Forward, Key Reverse) ChannelKeys(int channel) => channel switch
-	{
-		1 => (Key.A, Key.D), 2 => (Key.T, Key.G), 3 => (Key.R, Key.F), 4 => (Key.Space, Key.Shift), _ => (Key.W, Key.S)
-	};
+	private static (Key Forward, Key Reverse) ChannelKeys(int channel) => WiringHelper.GetKeys(channel);
 
 	private void WorkshopPhysics()
 	{
@@ -148,7 +170,8 @@ public partial class MobileHud
 		if (_workshopMode == "wire")
 		{
 			var instance = asset.Instance;
-			if (instance.Properties.Source.All.ContainsKey("hasControls"))
+			var propKeys = instance.Properties.Source.All.Keys;
+			if (WiringHelper.IsControlSource(propKeys))
 			{
 				_wireSource = Bus(instance);
 				if (_wireSource <= 0)
@@ -157,25 +180,55 @@ public partial class MobileHud
 					GToolManager.UndoRedo.SetProperties([(instance, new Dictionary<string, EnsembleCoreRoot.Api.Assets.CoreVariant>
 					{ ["controlBus"] = ((Variant)_wireSource).FromGodot() })]);
 				}
-				WorkshopMessage(L("Koltuk → hedef","Seat → target"));
+				WorkshopMessage(L("Koltuk seçili — birden fazla hedefe bağlayabilirsin", "Seat selected — tap multiple targets"));
 				return;
 			}
-			var f = instance.Properties.Source.All.ContainsKey("forwardKey") ? "forwardKey" : "extendKey";
-			if (instance.Properties.Source.All.ContainsKey("powerUpKey")) f = "powerUpKey";
-			var r = f switch { "forwardKey" => "reverseKey", "powerUpKey" => "powerDownKey", _ => "retractKey" };
-			if (!instance.Properties.Source.All.ContainsKey(f) || !instance.Properties.Source.All.ContainsKey(r))
+			var pair = WiringHelper.ResolveBindingPair(propKeys);
+			if (pair is null)
 			{
-				WorkshopMessage(L("Bu parça kumanda desteklemiyor", "No control bindings on this part"));
+				WorkshopMessage(L("Uyarı: Bu parça kumanda desteklemiyor", "Warning: Part has no control bindings"));
 				return;
 			}
-			var keys = ChannelKeys(_wireChannel);
+			var existingBus = Bus(instance);
+			if (WiringHelper.AreBusesIsolated(_wireSource, existingBus))
+			{
+				WorkshopMessage(L("Uyarı: Parça başka araca bağlı (önce Bağ Kes)", "Warning: Part wired to another vehicle (Cut first)"));
+				return;
+			}
+			var keys = WiringHelper.GetKeys(_wireChannel);
 			GToolManager.UndoRedo.SetProperties([(instance, new Dictionary<string, EnsembleCoreRoot.Api.Assets.CoreVariant>
 			{
 				["controlBus"] = ((Variant)_wireSource).FromGodot(),
-				[f] = ((Variant)(long)keys.Forward).FromGodot(),
-				[r] = ((Variant)(long)keys.Reverse).FromGodot()
+				[pair.Value.ForwardKeyName] = ((Variant)(long)keys.Forward).FromGodot(),
+				[pair.Value.ReverseKeyName] = ((Variant)(long)keys.Reverse).FromGodot()
 			})]);
-			WorkshopMessage(_wireSource == -2 ? L("Ayrıldı","Disconnected") : L("Bağlandı", "Connected"));
+			var hint = WiringHelper.GetRecommendedHint(instance.Asset.Id, MobileLanguage.IsTurkish);
+			WorkshopMessage(_wireSource == WiringHelper.DisconnectBus
+				? L("Bağ kesildi", "Disconnected")
+				: $"{WiringHelper.GetChannelShortLabel(_wireChannel, MobileLanguage.IsTurkish)} • {hint}");
+			return;
+		}
+		if (_workshopMode == "region")
+		{
+			var gp = asset.Instance.Position;
+			if (_regionCornerA is null || _regionCornerB is not null)
+			{
+				_regionCornerA = gp;
+				_regionCornerB = null;
+				_regionResult = null;
+				WorkshopMessage(L("1. köşe ayarlandı → 2. köşeye nişan al & Seç", "Corner 1 set → aim at corner 2 & Select"));
+			}
+			else
+			{
+				_regionCornerB = gp;
+				var candidates = plot.Instances.GetAll().Select(inst =>
+					new BatchRegionCandidate(inst.Id, inst.Position, true));
+				_regionResult = BatchSelectionHelper.Select(_regionCornerA.Value, _regionCornerB.Value, candidates);
+				var capNote = _regionResult.WasClamped ? L($" (limit {BatchSelectionHelper.MaxRegionCount})", $" (capped {BatchSelectionHelper.MaxRegionCount})") : "";
+				WorkshopMessage(L(
+					$"Seçilen: {_regionResult.SelectedIds.Count}{capNote} • Onayla'ya dokun",
+					$"Selected: {_regionResult.SelectedIds.Count}{capNote} • Tap Apply"));
+			}
 			return;
 		}
 		if (_workshopMode != "lift") return;
@@ -204,6 +257,45 @@ public partial class MobileHud
 		GToolManager.UndoRedo.Do(() => action.Submit(), () => new MoveStructureAction(moved, -delta, -turns).Submit());
 	}
 
+	private void ApplyRegionSelection()
+	{
+		if (!CanEditWorkshop || LocalPlot is not { } plot || _regionResult is null || _regionResult.SelectedIds.Count == 0)
+		{
+			WorkshopMessage(L("Önce iki köşe seç", "Select two corners first"));
+			return;
+		}
+		var instances = _regionResult.SelectedIds
+			.Select(plot.Instances.GetInstance)
+			.OfType<GdInstance>()
+			.ToArray();
+		if (instances.Length == 0)
+			return;
+
+		switch (_regionAction)
+		{
+			case BatchRegionAction.Delete:
+				GToolManager.UndoRedo.Remove(instances);
+				WorkshopMessage(L($"Silindi: {instances.Length}", $"Deleted: {instances.Length}"));
+				break;
+			case BatchRegionAction.Paint:
+				var colorVal = ((Variant)_regionColorHex).FromGodot();
+				var edits = instances
+					.Where(p => p.Properties.Source.All.ContainsKey("_colorHex"))
+					.Select(p => (p, (IReadOnlyDictionary<string, EnsembleCoreRoot.Api.Assets.CoreVariant>)
+						new Dictionary<string, EnsembleCoreRoot.Api.Assets.CoreVariant> { ["_colorHex"] = colorVal }))
+					.ToArray();
+				if (edits.Length > 0) GToolManager.UndoRedo.SetProperties(edits);
+				WorkshopMessage(L($"Boyandı: {edits.Length}", $"Painted: {edits.Length}"));
+				break;
+			case BatchRegionAction.Copy:
+				var specs = instances.Select(InstanceEdits.Capture).ToArray();
+				WorkshopMessage(PasteVehicle(specs) ? L($"Kopyalandı: {specs.Length}", $"Copied: {specs.Length}") : L("Alan yok", "No space"));
+				break;
+		}
+		_regionCornerA = _regionCornerB = null;
+		_regionResult = null;
+	}
+
 	private void ClearWorkshopLines()
 	{
 		if (_workshopLines is not null && IsInstanceValid(_workshopLines)) _workshopLines.QueueFree();
@@ -224,7 +316,21 @@ public partial class MobileHud
 		var mesh = _workshopMesh!;
 		mesh.ClearSurfaces();
 		var lines = new List<(Vector3 A, Vector3 B, Color Color)>();
-		if (_workshopMode == "lift")
+		if (_workshopMode == "region" && _regionCornerA is { } ca)
+		{
+			var cb = _regionCornerB ?? ca;
+			var (min, max) = BatchSelectionHelper.NormalizeBounds(ca, cb);
+			var col = _regionAction == BatchRegionAction.Delete ? Colors.Crimson : Colors.Aqua;
+			for (var i = 0; i < 8; i++)
+			{
+				Vector3 Corner(int n) => handle.OriginTransform * new Vector3(
+					((n & 1) == 0 ? min.X : max.X) * GridToWorldScale,
+					((n & 2) == 0 ? min.Y : max.Y) * GridToWorldScale,
+					((n & 4) == 0 ? min.Z : max.Z) * GridToWorldScale);
+				for (var k = 0; k < 3; k++) if ((i & (1 << k)) == 0) lines.Add((Corner(i), Corner(i | (1 << k)), col));
+			}
+		}
+		else if (_workshopMode == "lift")
 		{
 			foreach (var id in _liftIds)
 			{
@@ -256,9 +362,9 @@ public partial class MobileHud
 					anchor = handle.OriginTransform.Origin + Vector3.Up * 2;
 				}
 				var key = (Key)inst.Properties.GetValue(f).AsInt64();
-				var channel = Enumerable.Range(0, 5).FirstOrDefault(i => ChannelKeys(i).Forward == key, -1);
+				var channel = WiringHelper.FindChannelByForwardKey(key);
 				if (channel < 0) continue;
-				var color = new[] { Colors.Orange, Colors.Cyan, Colors.LimeGreen, Colors.Magenta, Colors.Crimson }[channel];
+				var color = WiringHelper.GetWireColor(channel);
 				var end = handle.GridToWorld(inst.Position, inst.Rotation).Origin;
 				lines.Add((anchor, end, color));
 				if (++count >= 128) break;

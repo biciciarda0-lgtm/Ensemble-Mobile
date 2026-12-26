@@ -9,8 +9,17 @@ namespace EnsembleRoot.BuildAssets.Mechanics.Hinges;
 ///     full-turn duration, auto-center, hold-position, and idle braking. Legacy saves with only maxAngle remain fully
 ///     compatible and are never overridden by scene default leftAngle/rightAngle values.
 /// </summary>
-public partial class Servo : DrivenHinge
+public partial class Servo : DrivenHinge, ITelemetrySource
 {
+	TelemetryPartKind ITelemetrySource.TelemetryKind => TelemetryPartKind.Servo;
+
+	void ITelemetrySource.ReadTelemetry(ref TelemetrySample sample)
+	{
+		sample.ValueA = TargetRadians;
+		sample.ValueB = MeasuredRadians;
+		sample.ValueC = TrackingError;
+		sample.OptionalFloat = ArrivalSeconds;
+	}
 	private const string MaxAngleKey = "maxAngle";
 	private const string LeftAngleKey = "leftAngle";
 	private const string RightAngleKey = "rightAngle";

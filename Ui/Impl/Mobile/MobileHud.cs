@@ -216,6 +216,7 @@ public partial class MobileHud : Node, IAutoload
 			OnDeletePressed();
 		}
 		WorkshopTick(delta);
+		TelemetryTick(delta);
 		AudioTick(delta);
 		UpdateDriveMode();
 		_statsTimer += delta;
@@ -246,6 +247,7 @@ public partial class MobileHud : Node, IAutoload
 		CloseGarage();
 		ShowKit(false);
 		SetWorkshopMode("");
+		SetTelemetryVisible(false);
 		TouchInput.RemoteActive = TouchInput.Flying = false;
 		TouchInput.CrouchToggled = false;
 		_starterOffered = false;
@@ -350,6 +352,7 @@ public partial class MobileHud : Node, IAutoload
 		BuildHotbar(_playLayer);
 		BuildGarage(_playLayer, _root);
 		BuildWorkshop(_playLayer);
+		BuildTelemetryPanel(_playLayer);
 		BuildKit(_root);
 		BuildInventoryOverlay(_root);
 		BuildPauseOverlay(_root);

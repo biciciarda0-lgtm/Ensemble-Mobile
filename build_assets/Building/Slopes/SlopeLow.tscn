@@ -1,0 +1,43 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://Scripts/Assets/AssetHandle.cs" id="asset"]
+[ext_resource type="Script" path="res://Scripts/Assets/Components/Paintable.cs" id="paint"]
+[ext_resource type="Texture2D" path="res://assets/textures/block_default_plastic.png" id="tex"]
+
+[sub_resource type="StandardMaterial3D" id="mat"]
+shading_mode = 2
+albedo_color = Color(0.88, 0.9, 0.94, 1.0)
+albedo_texture = ExtResource("tex")
+metallic = 0.12
+roughness = 0.45
+uv1_triplanar = true
+uv1_scale = Vector3(2, 2, 2)
+
+[sub_resource type="ConvexPolygonShape3D" id="col"]
+points = PackedVector3Array(-0.25, -0.125, -0.25, 0.25, -0.125, -0.25, -0.25, -0.125, 0.25, 0.25, -0.125, 0.25, -0.25, 0.125, -0.25, 0.25, 0.125, -0.25)
+
+[sub_resource type="PrismMesh" id="mesh"]
+material = SubResource("mat")
+left_to_right = 0.0
+size = Vector3(0.5, 0.25, 0.5)
+
+[node name="SlopeLow" type="StaticBody3D"]
+script = ExtResource("asset")
+AssetId = 318
+AssetName = &"Low Slope"
+Description = &"Gentle aerodynamic nose ramp (1:2 ratio)."
+Properties = Dictionary[StringName, Variant]({
+&"_colorHex": "FFFFFF",
+&"_materialId": -1
+})
+Density = 240.0
+MaxInstanceCount = 2000
+
+[node name="Collider" type="CollisionShape3D" parent="."]
+shape = SubResource("col")
+
+[node name="Mesh" type="MeshInstance3D" parent="."]
+mesh = SubResource("mesh")
+
+[node name="Paintable" type="Node" parent="."]
+script = ExtResource("paint")

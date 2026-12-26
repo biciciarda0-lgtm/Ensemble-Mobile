@@ -1,0 +1,32 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://Scripts/Assets/AssetHandle.cs" id="asset"]
+
+[sub_resource type="StandardMaterial3D" id="mat"]
+shading_mode = 2
+transparency = 1
+albedo_color = Color(0.55, 0.78, 0.92, 0.42)
+metallic = 0.1
+roughness = 0.08
+
+[sub_resource type="ConvexPolygonShape3D" id="col"]
+points = PackedVector3Array(-0.5, -0.25, -0.25, 0.5, -0.25, -0.25, -0.5, -0.25, 0.25, 0.5, -0.25, 0.25, -0.5, 0.25, -0.25, 0.5, 0.25, -0.25)
+
+[sub_resource type="PrismMesh" id="mesh"]
+material = SubResource("mat")
+left_to_right = 0.0
+size = Vector3(1.0, 0.5, 0.5)
+
+[node name="GlassSlope" type="StaticBody3D"]
+script = ExtResource("asset")
+AssetId = 329
+AssetName = &"Canopy Glass"
+Description = &"Angled cockpit windshield glass."
+Density = 180.0
+MaxInstanceCount = 2000
+
+[node name="Collider" type="CollisionShape3D" parent="."]
+shape = SubResource("col")
+
+[node name="Mesh" type="MeshInstance3D" parent="."]
+mesh = SubResource("mesh")

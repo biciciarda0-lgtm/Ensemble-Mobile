@@ -5,6 +5,7 @@ on:
     branches-ignore:
       - 'dependabot/**'
       - 'alpha-0.4.2' # Experimental package-only release
+      - 'alpha-0.5.0-dev' # Package-only release
   pull_request:
 
 permissions:

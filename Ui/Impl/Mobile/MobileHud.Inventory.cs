@@ -224,7 +224,7 @@ public partial class MobileHud
 		_previewFavButton.Pressed += OnTogglePreviewFavorite;
 		previewVBox.AddChild(_previewFavButton);
 
-		_previewEquipButton = MakeButton("Assign & Equip", 0, 50, ActiveBg);
+		_previewEquipButton = MakeButton(L("AL — Slota Ata", "EQUIP — Assign Slot"), 0, 54, AccentBg);
 		_previewEquipButton.Disabled = true;
 		_previewEquipButton.Pressed += OnEquipPreviewPart;
 		previewVBox.AddChild(_previewEquipButton);

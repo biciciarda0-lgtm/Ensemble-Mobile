@@ -153,6 +153,30 @@ public partial class MobileHud
 				catch (Exception ex) { ErrorMessage(ex); }
 			};
 		}
+		var presetHeader = new Label
+		{
+			Text = L("── Hazır Araçlar (6 şablon, isteğe bağlı) ──", "── Preset Vehicles (6 templates, on-demand) ──"),
+			HorizontalAlignment = HorizontalAlignment.Center
+		};
+		presetHeader.AddThemeColorOverride("font_color", Colors.Aquamarine);
+		list.AddChild(presetHeader);
+		foreach (var preset in VehicleTemplateLibrary.All)
+		{
+			var capturedPreset = preset;
+			var title = (MobileLanguage.IsTurkish ? preset.NameTr : preset.NameEn) +
+			            (preset.IsExperimental ? L("  [Deneysel]", "  [Experimental]") : "");
+			var btn = MakeButton(title, 420, 68, preset.IsExperimental ? new Color(0.28f, 0.24f, 0.14f, 0.94f) : AccentBg);
+			list.AddChild(btn);
+			btn.Pressed += () =>
+			{
+				var floorY = ToolCommon.LocalHandle is { } h ? PlotPlacement.GetBounds(h).Position.Y / GridToWorldScale : 0f;
+				chosen = capturedPreset.Build(new Vector3(0, floorY, 0)).ToArray();
+				var desc = MobileLanguage.IsTurkish ? capturedPreset.SummaryTr : capturedPreset.SummaryEn;
+				info.Text = $"{title}  ·  {chosen.Length}  —  {desc}";
+				insert.Visible = preview.Visible = true;
+				preview.QueueRedraw();
+			};
+		}
 		try
 		{
 			Directory.CreateDirectory(LibraryPath);

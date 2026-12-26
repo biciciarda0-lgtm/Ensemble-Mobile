@@ -21,6 +21,7 @@ const SKIRT_DEPTH := 4.0
 const MAX_VISUAL_CHUNKS := 85
 const MAX_FOLIAGE_REGIONS := 48
 const VISUAL_EVICT_MARGIN := 180.0
+const LOD_HYSTERESIS := 25.0
 const FOLIAGE_EVICT_MARGIN := 140.0
 
 # Physical terrain tile settings (60 x 60 = 3600 tiles of 50m x 50m, 1.0m HeightMapShape3D)
@@ -29,9 +30,9 @@ const PHYS_TILES_PER_AXIS := 60
 const PHYS_SAMPLES := 51           # 51x51 vertices -> exact 1.0m x 1.0m spacing
 const PHYS_LOAD_RADIUS := 140.0    # Always loaded around EVERY active player/vehicle
 const PHYS_UNLOAD_RADIUS := 205.0  # Hysteresis margin prevents border thrashing
-const PHYS_LOOKAHEAD_SEC := 1.5    # Velocity prediction for high-speed vehicles / jetpacks
-const PHYS_LOOKAHEAD_MAX := 120.0
-const MAX_PHYS_APPLY_PER_FRAME := 6
+const PHYS_LOOKAHEAD_SEC := 1.8    # Velocity prediction for high-speed vehicles / jetpacks
+const PHYS_LOOKAHEAD_MAX := 150.0
+const MAX_PHYS_APPLY_PER_FRAME := 8
 const MAX_VIS_APPLY_PER_FRAME := 2
 const MAX_FOL_APPLY_PER_FRAME := 1
 
@@ -297,6 +298,8 @@ func _prebuild_hub() -> void:
 			var key := Vector2i(cx, cz)
 			var data := _compute_visual_chunk_data(key, 0)
 			_apply_visual_chunk_data(data)
+	# Guarantee immediate surrounding physics ring is ready on frame 0
+	ensure_ground_ready(Vector3.ZERO)
 
 func _process(delta: float) -> void:
 	_frame_counter += 1
@@ -344,7 +347,7 @@ func _process(delta: float) -> void:
 
 	# Faster cadence for physics focus tracking (every 0.12s) vs visual streaming (every 0.35s)
 	_phys_timer += delta
-	if _phys_timer >= 0.12:
+	if _phys_timer >= 0.08:
 		_phys_timer = 0.0
 		_update_physics_streaming()
 
@@ -462,6 +465,14 @@ func _update_physics_streaming() -> void:
 						continue
 					needed[tk] = true
 
+	# Guarantee each active focus's immediate center tile exists synchronously (no spawn/teleport void!)
+	for f in focuses:
+		var fpos: Vector2 = f["pos"]
+		var center_tk := _world_to_phys_tile(fpos.x, fpos.y)
+		var ctc := _phys_tile_center(center_tk)
+		if not WorldData.is_in_build_hub(ctc.x, ctc.y, -25.0) and not _phys_tiles.has(center_tk):
+			_apply_physics_tile_data(_compute_phys_tile_data(center_tk))
+
 	# Pin active tiles and schedule missing ones on WorkerThreadPool
 	for tk in needed.keys():
 		if _phys_tiles.has(tk):
@@ -498,7 +509,27 @@ func _queue_phys_tile(key: Vector2i) -> void:
 	_active_task_ids.append(tid)
 	_mutex.unlock()
 
+func ensure_ground_ready(world_pos: Vector3) -> void:
+	var lp := to_local(world_pos)
+	var center_tk := _world_to_phys_tile(lp.x, lp.z)
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			var tk := Vector2i(center_tk.x + dx, center_tk.y + dz)
+			if tk.x < 0 or tk.y < 0 or tk.x >= PHYS_TILES_PER_AXIS or tk.y >= PHYS_TILES_PER_AXIS:
+				continue
+			var tc := _phys_tile_center(tk)
+			if WorldData.is_in_build_hub(tc.x, tc.y, -25.0) or _phys_tiles.has(tk):
+				continue
+			_apply_physics_tile_data(_compute_phys_tile_data(tk))
+
 func _worker_build_phys_tile(key: Vector2i) -> void:
+	var data := _compute_phys_tile_data(key)
+	_mutex.lock()
+	if not _shutting_down:
+		_ready_phys.append(data)
+	_mutex.unlock()
+
+func _compute_phys_tile_data(key: Vector2i) -> Dictionary:
 	var min_x := -WorldData.HALF_SIZE + float(key.x) * PHYS_TILE_SIZE
 	var min_z := -WorldData.HALF_SIZE + float(key.y) * PHYS_TILE_SIZE
 	var heights := PackedFloat32Array()
@@ -546,10 +577,7 @@ func _worker_build_phys_tile(key: Vector2i) -> void:
 				samples.append_array(heights.slice(offset,offset+w*5+1))
 			patches.append({"surface":kind, "width":w*5+1, "depth":h*5+1, "heights":samples,
 				"offset":Vector3(col*5+w*2.5-25,0,row*5+h*2.5-25)})
-	_mutex.lock()
-	if not _shutting_down:
-		_ready_phys.append({"key":key,"center":center,"patches":patches})
-	_mutex.unlock()
+	return {"key":key,"center":center,"patches":patches}
 
 func _apply_physics_tile_data(data: Dictionary) -> void:
 	var key: Vector2i = data["key"]
@@ -601,13 +629,30 @@ func _update_visual_streaming() -> void:
 			var is_hub := (cx >= 6 and cx <= 8 and cz >= 6 and cz <= 8)
 
 			if is_hub or dist <= _view_distance:
-				var want_lod := 0 if (is_hub or dist <= _lod0_distance) else (1 if dist <= _lod1_distance else 2)
 				if _vis_chunks.has(key):
 					_vis_chunks[key]["last_used"] = _frame_counter
-					if int(_vis_chunks[key]["lod"]) != want_lod:
+					var cur_lod := int(_vis_chunks[key]["lod"])
+					var want_lod := cur_lod
+					if is_hub:
+						want_lod = 0
+					elif cur_lod == 0:
+						if dist > _lod0_distance + LOD_HYSTERESIS:
+							want_lod = 1 if dist <= _lod1_distance + LOD_HYSTERESIS else 2
+					elif cur_lod == 1:
+						if dist <= _lod0_distance - LOD_HYSTERESIS:
+							want_lod = 0
+						elif dist > _lod1_distance + LOD_HYSTERESIS:
+							want_lod = 2
+					else:
+						if dist <= _lod0_distance - LOD_HYSTERESIS:
+							want_lod = 0
+						elif dist <= _lod1_distance - LOD_HYSTERESIS:
+							want_lod = 1
+					if want_lod != cur_lod:
 						_queue_visual_chunk(key, want_lod)
 				else:
-					_queue_visual_chunk(key, want_lod)
+					var init_lod := 0 if (is_hub or dist <= _lod0_distance) else (1 if dist <= _lod1_distance else 2)
+					_queue_visual_chunk(key, init_lod)
 
 				if not is_hub and dist <= _foliage_distance:
 					if _foliage_regions.has(key):

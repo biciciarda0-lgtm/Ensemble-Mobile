@@ -1,0 +1,31 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://Scripts/Assets/AssetHandle.cs" id="asset"]
+
+[sub_resource type="StandardMaterial3D" id="mat"]
+shading_mode = 2
+transparency = 1
+albedo_color = Color(0.55, 0.78, 0.92, 0.42)
+metallic = 0.1
+roughness = 0.08
+
+[sub_resource type="BoxShape3D" id="col"]
+size = Vector3(1.0, 0.1, 1.0)
+
+[sub_resource type="BoxMesh" id="mesh"]
+material = SubResource("mat")
+size = Vector3(1.0, 0.1, 1.0)
+
+[node name="RoofHatch" type="StaticBody3D"]
+script = ExtResource("asset")
+AssetId = 330
+AssetName = &"Roof Glass"
+Description = &"Low-profile tinted skylight panel."
+Density = 180.0
+MaxInstanceCount = 2000
+
+[node name="Collider" type="CollisionShape3D" parent="."]
+shape = SubResource("col")
+
+[node name="Mesh" type="MeshInstance3D" parent="."]
+mesh = SubResource("mesh")

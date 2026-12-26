@@ -1,0 +1,47 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://Scripts/Assets/AssetHandle.cs" id="asset"]
+[ext_resource type="Script" path="res://Scripts/Assets/Components/Paintable.cs" id="paint"]
+[ext_resource type="Texture2D" path="res://assets/textures/metal_brushed.png" id="tex"]
+
+[sub_resource type="StandardMaterial3D" id="mat"]
+shading_mode = 2
+albedo_color = Color(0.65, 0.67, 0.7, 1.0)
+albedo_texture = ExtResource("tex")
+metallic = 0.8
+roughness = 0.3
+uv1_triplanar = true
+uv1_scale = Vector3(2, 2, 2)
+
+[sub_resource type="CylinderShape3D" id="col"]
+radius = 0.1
+height = 1.25
+
+[sub_resource type="CylinderMesh" id="mesh"]
+material = SubResource("mat")
+top_radius = 0.1
+bottom_radius = 0.1
+height = 1.25
+radial_segments = 12
+rings = 0
+
+[node name="ExhaustStack" type="StaticBody3D"]
+script = ExtResource("asset")
+AssetId = 327
+AssetName = &"Exhaust Stack"
+Description = &"Vertical heavy truck exhaust pipe."
+Properties = Dictionary[StringName, Variant]({
+&"_colorHex": "FFFFFF",
+&"_materialId": -1
+})
+Density = 260.0
+MaxInstanceCount = 2000
+
+[node name="Collider" type="CollisionShape3D" parent="."]
+shape = SubResource("col")
+
+[node name="Mesh" type="MeshInstance3D" parent="."]
+mesh = SubResource("mesh")
+
+[node name="Paintable" type="Node" parent="."]
+script = ExtResource("paint")

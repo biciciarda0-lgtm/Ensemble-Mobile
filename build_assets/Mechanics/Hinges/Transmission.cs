@@ -6,8 +6,19 @@ namespace EnsembleRoot.BuildAssets.Mechanics.Hinges;
 
 // The case takes the reaction. Ports are welded by the normal creation builder.
 // No propagation through a graph, so a closed chain cannot recurse.
-public partial class Transmission : AssetHandle, ISimulationTicked, IReplicatedState
+public partial class Transmission : AssetHandle, ISimulationTicked, IReplicatedState, ITelemetrySource
 {
+	TelemetryPartKind ITelemetrySource.TelemetryKind => TelemetryPartKind.Transmission;
+
+	void ITelemetrySource.ReadTelemetry(ref TelemetrySample sample)
+	{
+		sample.IntValue = Gear;
+		sample.ValueA = InputRpm;
+		sample.ValueB = OutputRpm;
+		sample.ValueC = SecondRpm;
+		sample.ValueD = InputTorqueNm;
+		sample.ValueE = OutputTorqueNm;
+	}
 	private Assembly _case = null!, _input = null!, _output = null!;
 	private Assembly? _second;
 	private Vector3 _inAxis, _outAxis;

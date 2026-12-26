@@ -273,7 +273,8 @@ public partial class MobileHud
 		HSlider Slider(string label, double initial, double min, double max, double step)
 		{
 			var row = Row();
-			var value = new Label { Text = "  " + label, CustomMinimumSize = new Vector2(215, 52), VerticalAlignment = VerticalAlignment.Center };
+			var rangeHint = min < max ? $" [{min:0.##}..{max:0.##}]" : "";
+			var value = new Label { Text = "  " + label + rangeHint, CustomMinimumSize = new Vector2(255, 52), VerticalAlignment = VerticalAlignment.Center };
 			row.AddChild(value);
 			var slider = new HSlider { MinValue = min, MaxValue = max, Step = step, Value = Math.Clamp(initial, min, max),
 				SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(180, 52) };
@@ -484,14 +485,12 @@ public partial class MobileHud
 				rows.AddChild(paintAll);
 			}
 			var clipRow = Row();
-			var partKind = Has("maxAngle") ? "servo" : Has("torque") ? "motor" : Has("stiffness") ? "suspension" : target.Asset.Name;
+			var partKind = PartSettingsRegistry.GetCompatibilityKind(props.Source.All.Keys, target.Asset.Id, target.Asset.Name);
 			var copyBtn = MakeButton(L("Ayarları kopyala", "Copy settings"), 200, 48, ButtonBg);
 			copyBtn.Pressed += () =>
 			{
 				var snap = new Dictionary<string, CoreVariant>();
-				foreach (var key in new[] { "speed", "torque", "maxAngle", "leftAngle", "rightAngle", "fullTurnTime",
-					"invertDirection", "returnsToCenter", "brakesWhenIdle", "toggles", "stiffness", "damping",
-					"minLength", "maxLength", "centerFactor", "speedFade", "wheelBaseM", "trackM", "steerSide", "targetLength", "capacityNm", "efficiency", "ratio", "gear", "lockFactor", "engagement", "stopMin", "pullForce", "force", "pullSpeed", "idleTarget", "floatIdle", "autoRetract", "forwardDirection", "_colorHex" })
+				foreach (var key in PartSettingsRegistry.CopyableKeys)
 				{
 					if (changes.TryGetValue(key, out var v)) snap[key] = v;
 					else if (Has(key)) snap[key] = props.GetValue(key).FromGodot();
@@ -512,6 +511,27 @@ public partial class MobileHud
 			};
 			clipRow.AddChild(copyBtn);
 			clipRow.AddChild(pasteBtn);
+			var multiApplyBtn = MakeButton(L("Aynı tür bağlılara uygula", "Apply to same-type connected"), 260, 48, ButtonBg);
+			multiApplyBtn.Pressed += () =>
+			{
+				if (changes.Count == 0 || LocalPlot is not { } plot || IsLocalPlotSpawned is true) return;
+				var ids = EnsembleRoot.Scripts.Creations.LiveCreation.ConnectedParts(plot.Instances.GetAll(), target.Id);
+				var edits = ids.Select(id => plot.Instances.GetInstance(id)).OfType<GdInstance>()
+					.Where(p => PartSettingsRegistry.AreCompatible(partKind,
+						PartSettingsRegistry.GetCompatibilityKind(p.Properties.Source.All.Keys, p.Asset.Id, p.Asset.Name)))
+					.Select(p =>
+					{
+						var compatibleChanges = changes
+							.Where(kv => p.Properties.Source.All.ContainsKey(kv.Key))
+							.ToDictionary(kv => kv.Key, kv => kv.Value);
+						return (p, (IReadOnlyDictionary<string, CoreVariant>)compatibleChanges);
+					})
+					.Where(e => e.Item2.Count > 0)
+					.ToArray();
+				if (edits.Length > 0) GToolManager.UndoRedo.SetProperties(edits);
+				title.Text = L($"  {edits.Length} parçaya uygulandı", $"  Applied to {edits.Length} parts");
+			};
+			clipRow.AddChild(multiApplyBtn);
 		}
 		var alpha = Slider(L("Arayüz %", "HUD %"), _playLayer.Modulate.A * 100, 40, 100, 5);
 		apply.Pressed += () =>

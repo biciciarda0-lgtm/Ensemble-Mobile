@@ -60,7 +60,9 @@ public sealed class InventoryCatalog
 	/// <summary>Automatically classifies any asset (including future assets) into an inventory category.</summary>
 	public static string Classify(int assetId, string assetName, string rawFolderCategory)
 	{
-		if (assetId is 209 or 210) return InventoryCategories.Joints;
+		if (assetId is >= 200 and <= 210) return InventoryCategories.Joints;
+		if (assetId is >= 328 and <= 330 or 337 or 338 or 339 or 321) return InventoryCategories.Decorative;
+		if (assetId is >= 300 and <= 336) return InventoryCategories.Blocks;
 		if (WheelCatalog.IsTireAsset(assetId))
 			return InventoryCategories.Wheels;
 
@@ -160,7 +162,8 @@ public sealed class InventoryCatalog
 			seq = seq.Where(e =>
 				e.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
 				e.LocalizedName.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-				e.Category.Contains(query, StringComparison.OrdinalIgnoreCase));
+				e.Category.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+				e.AssetId.ToString().Contains(query, StringComparison.Ordinal));
 		}
 
 		return seq.ToList();

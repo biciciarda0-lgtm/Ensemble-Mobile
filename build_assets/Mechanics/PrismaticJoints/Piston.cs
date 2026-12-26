@@ -14,8 +14,15 @@ namespace EnsembleRoot.BuildAssets.Mechanics.PrismaticJoints;
 ///     from fully in, in grid units, and its keys toggle like a motor's if it toggles. While live, the shaft between
 ///     base and plate stretches with them.
 /// </summary>
-public partial class Piston : AssetHandle, ISimulationTicked, IReplicatedState
+public partial class Piston : AssetHandle, ISimulationTicked, IReplicatedState, ITelemetrySource
 {
+	TelemetryPartKind ITelemetrySource.TelemetryKind => TelemetryPartKind.Piston;
+
+	void ITelemetrySource.ReadTelemetry(ref TelemetrySample sample)
+	{
+		sample.ValueA = ExtensionMeters;
+		sample.ValueB = TargetMeters;
+	}
 	private const string ExtendBinding = "extendKey";
 	private const string RetractBinding = "retractKey";
 	private const string TogglesKey = "toggles";

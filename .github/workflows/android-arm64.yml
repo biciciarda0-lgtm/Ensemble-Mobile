@@ -1,7 +1,7 @@
 name: Android ARM64 test
 on:
   push:
-    branches: [android-arm64, alpha-0.2-mobile, alpha-0.2.1-mobile, alpha-0.2.2, alpha-0.3.0, alpha-0.3.1, alpha-0.4.0, alpha-0.4.1, alpha-0.4.2]
+    branches: [android-arm64, alpha-0.2-mobile, alpha-0.2.1-mobile, alpha-0.2.2, alpha-0.3.0, alpha-0.3.1, alpha-0.4.0, alpha-0.4.1, alpha-0.4.2, alpha-0.5.0-dev]
   workflow_dispatch:
 permissions:
   contents: read
@@ -137,7 +137,7 @@ jobs:
           retention-days: 5
 
   publish:
-    if: github.ref == 'refs/heads/alpha-0.4.2' && github.event_name == 'push'
+    if: (github.ref == 'refs/heads/alpha-0.4.2' || github.ref == 'refs/heads/alpha-0.5.0-dev') && github.event_name == 'push'
     needs: apk
     runs-on: ubuntu-latest
     permissions:
@@ -155,8 +155,10 @@ jobs:
           set -euo pipefail
           apk=Ensemble-Mobile.apk
           digest=$(sha256sum "$apk" | cut -d' ' -f1)
-          zip -9 Ensemble-Mobile-Alpha-0.4.2-ARM64.zip "$apk"
-          unzip -t Ensemble-Mobile-Alpha-0.4.2-ARM64.zip
-          gh release create v0.4.2-alpha Ensemble-Mobile-Alpha-0.4.2-ARM64.zip --target "$GITHUB_SHA" --prerelease \
-            --title 'Ensemble Mobile • Alpha 0.4.2' \
+          version=0.4.2
+          if [[ "$GITHUB_REF_NAME" == alpha-0.5.0-dev ]]; then version=0.5.0; fi
+          zip -9 "Ensemble-Mobile-Alpha-$version-ARM64.zip" "$apk"
+          unzip -t "Ensemble-Mobile-Alpha-$version-ARM64.zip"
+          gh release create "v$version-alpha" "Ensemble-Mobile-Alpha-$version-ARM64.zip" --target "$GITHUB_SHA" --prerelease \
+            --title "Ensemble Mobile • Alpha $version" \
             --notes "Android ARM64 • test build. Back up local saves before replacing a previous debug build. All peers need the same version. SHA-256 $digest"

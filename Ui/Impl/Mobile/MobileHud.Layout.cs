@@ -90,6 +90,12 @@ public partial class MobileHud
 		var pick = MakeButton(L("Parçayı al","Pick part"),290,70,ButtonBg);
 		grid.AddChild(pick);
 		pick.Pressed += () => { ShowKit(false); _pickPart = true; };
+		var regionBtn = MakeButton(L("Alan Seç","Region Select"),290,70,ButtonBg);
+		grid.AddChild(regionBtn);
+		regionBtn.Pressed += () => { ShowKit(false); SetWorkshopMode("region"); };
+		var teleBtn = MakeButton(L("Telemetri","Telemetry"),290,70,ButtonBg);
+		grid.AddChild(teleBtn);
+		teleBtn.Pressed += () => { ShowKit(false); ToggleTelemetry(); };
 		_toolsKey.Icon=Symbol("tools");
 		((Button)_history.GetChild(0)).Icon=Symbol("undo");
 		((Button)_history.GetChild(1)).Icon=Symbol("redo");

@@ -10,8 +10,19 @@ namespace EnsembleRoot.BuildAssets.Mechanics.Hinges;
 ///     that measures real wheel tangential speed (v = omega * r) and contact-point slip ratios without faking
 ///     visual wheel rotation.
 /// </summary>
-public partial class Motor : DrivenHinge
+public partial class Motor : DrivenHinge, ITelemetrySource
 {
+	TelemetryPartKind ITelemetrySource.TelemetryKind => TelemetryPartKind.Motor;
+
+	void ITelemetrySource.ReadTelemetry(ref TelemetrySample sample)
+	{
+		sample.ValueA = TargetRpm;
+		sample.ValueB = MeasuredRpm;
+		sample.ValueC = TorqueLimitNm;
+		sample.ValueD = CurrentLongitudinalSlip;
+		sample.ValueE = CurrentTcsFactor;
+		sample.Text = ContactSurface?.ToString();
+	}
 	private const string BrakesWhenIdleKey = "brakesWhenIdle";
 	private const string TorqueFalloffKey = "torqueFalloff";
 	private const string BrakeBeforeReverseKey = "brakeBeforeReverse";

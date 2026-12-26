@@ -1,0 +1,42 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://Scripts/Assets/AssetHandle.cs" id="asset"]
+[ext_resource type="Script" path="res://Scripts/Assets/Components/Paintable.cs" id="paint"]
+[ext_resource type="Texture2D" path="res://assets/textures/block_default_plastic.png" id="tex"]
+
+[sub_resource type="StandardMaterial3D" id="mat"]
+shading_mode = 2
+albedo_color = Color(0.2, 0.22, 0.26, 1.0)
+albedo_texture = ExtResource("tex")
+metallic = 0.25
+roughness = 0.38
+uv1_triplanar = true
+uv1_scale = Vector3(2, 2, 2)
+
+[sub_resource type="BoxShape3D" id="col"]
+size = Vector3(1.5, 0.1, 0.35)
+
+[sub_resource type="BoxMesh" id="mesh"]
+material = SubResource("mat")
+size = Vector3(1.5, 0.1, 0.35)
+
+[node name="SpoilerWing" type="StaticBody3D"]
+script = ExtResource("asset")
+AssetId = 321
+AssetName = &"Spoiler Wing"
+Description = &"Rear aerodynamic downforce blade."
+Properties = Dictionary[StringName, Variant]({
+&"_colorHex": "FFFFFF",
+&"_materialId": -1
+})
+Density = 140.0
+MaxInstanceCount = 2000
+
+[node name="Collider" type="CollisionShape3D" parent="."]
+shape = SubResource("col")
+
+[node name="Mesh" type="MeshInstance3D" parent="."]
+mesh = SubResource("mesh")
+
+[node name="Paintable" type="Node" parent="."]
+script = ExtResource("paint")
