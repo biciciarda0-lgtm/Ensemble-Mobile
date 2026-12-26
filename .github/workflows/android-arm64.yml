@@ -1,7 +1,7 @@
 name: Android ARM64 test
 on:
   push:
-    branches: [android-arm64, alpha-0.2-mobile, alpha-0.2.1-mobile, alpha-0.2.2, alpha-0.3.0, alpha-0.3.1]
+    branches: [android-arm64, alpha-0.2-mobile, alpha-0.2.1-mobile, alpha-0.2.2, alpha-0.3.0, alpha-0.3.1, alpha-0.4.0]
   workflow_dispatch:
 permissions:
   contents: read

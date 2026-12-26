@@ -91,6 +91,7 @@ jobs:
           cp .github/scripts/mobile-hud-smoke.cs.txt "$hud.Smoke.cs"
           sed -i '/Scope = AutoloadScope.RegularClient,/d; s/_isEnabledOnPlatform = IsMobilePlatform || IsHudEnabled;/_isEnabledOnPlatform = true;/; /MobileHud: Initialize completed/a\        _ = CheckHudAsync();' "$hud.cs"
           # Test an actual local player, not a dedicated host with no occupant.
+          sed -i '/Scope = AutoloadScope.RegularClient,/d' Tooling/ToolManager.cs
           sed -i 's/!Main.IsHeadlessServer \&\& args.ContainsKey(SinglePlayerArg)/args.ContainsKey(SinglePlayerArg)/' Scripts/Sessions/CommandLineSession.cs
           dotnet build EnsembleGame.csproj
           timeout 90 "$GODOT" --headless --resolution 1600x900 --quit-after 600 -- --single-player 2>&1 | tee hud.log
