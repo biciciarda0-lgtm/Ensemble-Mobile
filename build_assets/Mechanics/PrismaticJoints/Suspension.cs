@@ -30,7 +30,8 @@ public partial class Suspension : AssetHandle
 	// How far the helix shader sinks the coil's ends past the plates' faces
 	private const float CoilSink = 1 / 20f;
 
-	private float _coilLength;
+	private float _coilLength, _restGap;
+	public float CompressionMeters => _restGap - _coilLength;
 	private Vector3 _coilOrigin;
 
 	[Export] public Generic6DofJoint3D Spring { get; set; } = null!;
@@ -93,6 +94,7 @@ public partial class Suspension : AssetHandle
 			: GetLengthProperty(MaxLengthKey, minLength, MaxReach);
 
 		var targetLength = GetLengthProperty(TargetLengthKey, minLength, maxLength);
+		_restGap = targetLength - plates;
 		var stiffness = GetNumberProperty(StiffnessKey, 0, MaxStiffness);
 		var damping = GetNumberProperty(DampingKey, 0, MaxDamping);
 

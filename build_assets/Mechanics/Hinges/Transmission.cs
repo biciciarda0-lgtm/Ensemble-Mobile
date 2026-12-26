@@ -6,7 +6,7 @@ namespace EnsembleRoot.BuildAssets.Mechanics.Hinges;
 
 // The case takes the reaction. Ports are welded by the normal creation builder.
 // No propagation through a graph, so a closed chain cannot recurse.
-public partial class Transmission : AssetHandle, ISimulationTicked
+public partial class Transmission : AssetHandle, ISimulationTicked, IReplicatedState
 {
 	private Assembly _case = null!, _input = null!, _output = null!;
 	private Assembly? _second;
@@ -15,6 +15,15 @@ public partial class Transmission : AssetHandle, ISimulationTicked
 	private Key _plus, _minus;
 	private bool _valid;
 	public int Gear { get; private set; }
+	int IReplicatedState.State
+	{
+		get => AssetId == 205 ? (int)MathF.Round(_engagement * 1000) : Gear;
+		set
+		{
+			if (AssetId == 205) _engagement = Math.Clamp(value, 0, 1000) * .001f;
+			else if (AssetId == 200) Gear = Math.Clamp(value, -1, 4);
+		}
+	}
 	public float InputRpm { get; private set; }
 	public float OutputRpm { get; private set; }
 	public float SecondRpm { get; private set; }
@@ -96,6 +105,7 @@ public partial class Transmission : AssetHandle, ISimulationTicked
 		var ic = _second == null ? 0 : Response(_second, y);
 		var denom = Response(_input, x) + k*k*(_second == null ? ib : .25f*(ib+ic)) + Response(_case, reaction);
 		var capacity = _limit * _engagement;
+		// Dissipate some slip each step. Bound impulses even with a frozen case.
 		var torque = Math.Clamp(.22f * slip / (dt * MathF.Max(denom, .00001f)), -capacity, capacity);
 		if (!float.IsFinite(torque)) return;
 		InputTorqueNm = -torque;

@@ -7,7 +7,7 @@ public static class ServoMath
 {
 	public const float MaxAngleDegrees = 180f;
 	public const float MaxTorqueNm = 20_000f;
-	public const float MinTurnTimeSeconds = 0.05f;
+	public const float MinTurnTimeSeconds = 0.025f;
 	public const float MaxTurnTimeSeconds = 10f;
 	public const float MaxSpeedRpm = 1000f;
 	public const float MaxAngularSpeedRadPerSec = MaxSpeedRpm * MathF.Tau / 60f;
