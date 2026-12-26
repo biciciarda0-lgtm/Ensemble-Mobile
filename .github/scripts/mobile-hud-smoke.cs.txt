@@ -172,6 +172,11 @@ public partial class MobileHud
 			for (int i = 0; i < 15; i++) await ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
 			if (!creation.Drives[creation.RemoteGroup].Current.IsPressed(Key.W) || creation.Drives.Values.Count(d => d.Current.IsPressed(Key.W)) != 1) throw new InvalidOperationException("Remote control input failed");
 			creation.RemoteGroup = creation.Drives.Keys.Last();
+			UpdateDriveMode();
+			for (int i = 0; i < 5; i++) await ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
+			if (creation.Drives.Values.Any(d => d.Current.IsPressed(Key.W)))
+				throw new InvalidOperationException("Vehicle control stuck on switch");
+			TouchInput.HeldKeys.Add(Key.W);
 			for (int i = 0; i < 5; i++) await ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
 			if (!creation.Drives[creation.RemoteGroup].Current.IsPressed(Key.W) || creation.Drives.Values.Count(d => d.Current.IsPressed(Key.W)) != 1)
 				throw new InvalidOperationException("Vehicle control leaked on switch");
