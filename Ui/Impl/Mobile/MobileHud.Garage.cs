@@ -21,12 +21,16 @@ public partial class MobileHud
 	private HBoxContainer _steering = null!;
 	private readonly Dictionary<Button, Key> _pedals = [];
 	private readonly Dictionary<int, Button> _driveFingers = [];
+	private Label? _speedometerLabel;
+	private static Dictionary<string, CoreVariant>? _copiedPartSettings;
+	private static string? _copiedPartCategory;
 
 	// Take ownership only on a press inside a driving button. Other fingers keep
 	// controlling the camera, menus or their own pedals.
 	public override void _Input(InputEvent input)
 	{
-		if (PanelOpen || _driving != true || _playLayer?.IsVisibleInTree() != true) return;
+		if (HandleHudEditorInput(input)) return;
+		if (_hudEditorActive || PanelOpen || _driving != true || _playLayer?.IsVisibleInTree() != true) return;
 		if (input is InputEventScreenTouch touch)
 		{
 			if (_driveFingers.Remove(touch.Index, out var old))
@@ -132,6 +136,24 @@ public partial class MobileHud
 		Pedal("1 −", Key.G, ButtonBg);
 		Pedal("2 −", Key.F, ButtonBg);
 		Pedal("REV", Key.S, DangerBg);
+		_speedometerLabel = new Label
+		{
+			Name = "Speedometer",
+			Text = "0 km/h",
+			HorizontalAlignment = HorizontalAlignment.Center,
+			VerticalAlignment = VerticalAlignment.Center,
+			Visible = false,
+			MouseFilter = Control.MouseFilterEnum.Ignore
+		};
+		_speedometerLabel.AddThemeFontSizeOverride("font_size", 28);
+		_speedometerLabel.AddThemeColorOverride("font_color", new Color(0.95f, 0.98f, 1f));
+		_speedometerLabel.AddThemeColorOverride("font_shadow_color", new Color(0, 0, 0, 0.8f));
+		parent.AddChild(_speedometerLabel);
+		_speedometerLabel.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
+		_speedometerLabel.OffsetLeft = -90;
+		_speedometerLabel.OffsetRight = 90;
+		_speedometerLabel.OffsetTop = -84;
+		_speedometerLabel.OffsetBottom = -30;
 		_garage = new PanelContainer { Visible = false };
 		_garage.AddThemeStyleboxOverride("panel", MakeStyle(new Color(.055f, .08f, .12f, .98f), 16));
 		root.AddChild(_garage);
@@ -148,7 +170,25 @@ public partial class MobileHud
 	private static bool IsLocalPlayerSeated() =>
 		GSessionManager.IsActive && PlayerManager.Instance?.LocalHandle?.Seat is not null;
 
-	private void UpdateDriveMode() => SetDriving(IsLocalPlayerSeated() || TouchInput.RemoteActive && CanRemote);
+	private void UpdateDriveMode()
+	{
+		var seated = IsLocalPlayerSeated() || TouchInput.RemoteActive && CanRemote;
+		SetDriving(seated);
+		if (_speedometerLabel is not null)
+		{
+			_speedometerLabel.Visible = seated && !_hudEditorActive;
+			if (seated)
+			{
+				var vel = 0f;
+				if (PlayerManager.Instance?.LocalHandle?.Seat?.Handle.Assembly is { } asm)
+					vel = asm.LinearVelocity.Length();
+				else if (ToolCommon.LocalHandle?.Creation is { RemoteGroup: >= 0 } live && live.RemoteGroup < live.Assemblies.Count)
+					vel = live.Assemblies[live.RemoteGroup].LinearVelocity.Length();
+				var kmh = vel * 3.6f;
+				_speedometerLabel.Text = MobileLanguage.IsTurkish ? $"{kmh:F0} km/sa" : $"{kmh:F0} km/h";
+			}
+		}
+	}
 
 	private void SetDriving(bool seated)
 	{
@@ -233,14 +273,17 @@ public partial class MobileHud
 		HSlider Slider(string label, double initial, double min, double max, double step)
 		{
 			var row = Row();
-			var value = new Label { CustomMinimumSize = new Vector2(235, 56), VerticalAlignment = VerticalAlignment.Center };
+			var value = new Label { Text = "  " + label, CustomMinimumSize = new Vector2(215, 52), VerticalAlignment = VerticalAlignment.Center };
 			row.AddChild(value);
-			var slider = new HSlider { MinValue = min, MaxValue = max, Step = step, Value = initial,
-				SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(200, 56) };
-			void Display(double v) => value.Text = $"  {label}   {v:0.##}";
-			Display(slider.Value);
-			slider.ValueChanged += Display;
+			var slider = new HSlider { MinValue = min, MaxValue = max, Step = step, Value = Math.Clamp(initial, min, max),
+				SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(180, 52) };
+			var box = new SpinBox { MinValue = min, MaxValue = max, Step = step, Value = Math.Clamp(initial, min, max),
+				CustomMinimumSize = new Vector2(126, 48) };
+			var syncing = false;
+			slider.ValueChanged += v => { if (syncing) return; syncing = true; box.Value = v; syncing = false; };
+			box.ValueChanged += v => { if (syncing) return; syncing = true; slider.Value = v; syncing = false; };
 			row.AddChild(slider);
+			row.AddChild(box);
 			return slider;
 		}
 		void Options(string[] labels, int initial, Action<int> selected)
@@ -275,18 +318,57 @@ public partial class MobileHud
 			}
 			if (Has("forwardKey") && Has("torque"))
 			{
+				var isServo = Has("maxAngle");
 				var speed = Number("speed");
 				var sign = speed < 0 ? -1 : 1;
-				rows.AddChild(new Label { Text = L("  Mil ucundan bakınca • ileri komutu", "  Looking at shaft • forward input") });
-				var rpm = Slider("RPM", Math.Abs(speed), 0, 1000, 1);
+				rows.AddChild(new Label { Text = isServo
+					? L("  Direksiyon rulmanı ayarları", "  Steering bearing settings")
+					: L("  Mil ucundan bakınca • ileri komutu", "  Looking at shaft • forward input") });
+				var rpm = Slider(L("Dönüş hızı", "Speed") + " RPM", Math.Abs(speed), 0, 1000, 1);
 				rpm.ValueChanged += v => changes["speed"] = sign * v;
 				Options([L("Saat yönü", "Clockwise"), L("Saat yönünün tersi", "Counterclockwise")], sign < 0 ? 0 : 1,
 					i => { sign = i == 0 ? -1 : 1; changes["speed"] = sign * rpm.Value; });
-				Slider(L("Tork", "Torque") + " (Nm)", Number("torque"), 0, 20000, 25).ValueChanged += v => changes["torque"] = v;
-				if (Has("maxAngle"))
-					Slider(L("Açı", "Angle") + " °", Number("maxAngle"), 0, 180, 1).ValueChanged += v => changes["maxAngle"] = v;
-				Toggle("returnsToCenter", L("Merkeze dön", "Return to center"));
-				Toggle("brakesWhenIdle", L("Boşta fren", "Brake when idle"));
+				Slider(L("Maks. tork", "Max Torque") + " (Nm)", Number("torque"), 0, 20000, 50).ValueChanged += v => changes["torque"] = v;
+				if (isServo)
+				{
+					var fallbackDeg = Number("maxAngle");
+					var useAsym = Has("useAsymmetricAngles") && props.GetValue("useAsymmetricAngles").AsBool();
+					var leftDeg = useAsym && Has("leftAngle") ? Number("leftAngle") : fallbackDeg;
+					var rightDeg = useAsym && Has("rightAngle") ? Number("rightAngle") : fallbackDeg;
+					var turnTime = Has("fullTurnTime") ? Number("fullTurnTime") : 0.0;
+					Slider(L("Sol açı", "Left angle") + " °", leftDeg, 0, 180, 1).ValueChanged += v => { leftDeg = v; changes["useAsymmetricAngles"] = true; changes["leftAngle"] = v; changes["maxAngle"] = Math.Max(v, rightDeg); };
+					Slider(L("Sağ açı", "Right angle") + " °", rightDeg, 0, 180, 1).ValueChanged += v => { rightDeg = v; changes["useAsymmetricAngles"] = true; changes["rightAngle"] = v; changes["maxAngle"] = Math.Max(leftDeg, v); };
+					Slider(L("Dönüş süresi", "Turn time") + " (s)", turnTime, 0, 10, 0.05).ValueChanged += v => changes["fullTurnTime"] = v;
+					var autoCheck = new CheckButton { Text = L("Otomatik yön hizalama (ters montaj)", "Auto-align direction (upside-down mounts)"),
+						ButtonPressed = !Has("autoAlignDirection") || props.GetValue("autoAlignDirection").AsBool(), CustomMinimumSize = new Vector2(0, 54) };
+					autoCheck.Toggled += on => changes["autoAlignDirection"] = on;
+					rows.AddChild(autoCheck);
+					var invCheck = new CheckButton { Text = L("Manuel ters yön", "Manual invert direction"),
+						ButtonPressed = Has("invertDirection") && props.GetValue("invertDirection").AsBool(), CustomMinimumSize = new Vector2(0, 54) };
+					invCheck.Toggled += on => changes["invertDirection"] = on;
+					rows.AddChild(invCheck);
+					var brkCheck = new CheckButton { Text = L("Boştayken frenle", "Brake when idle"),
+						ButtonPressed = !Has("brakesWhenIdle") || props.GetValue("brakesWhenIdle").AsBool(), CustomMinimumSize = new Vector2(0, 54) };
+					brkCheck.Toggled += on => changes["brakesWhenIdle"] = on;
+					rows.AddChild(brkCheck);
+				}
+				Toggle("returnsToCenter", L("Otomatik merkeze dön", "Auto-return to center"));
+				if (!isServo)
+				{
+					Toggle("brakesWhenIdle", L("Boştayken frenle", "Brake when idle"));
+					var bfrCheck = new CheckButton { Text = L("Geri öncesi kontrollü fren", "Brake before reverse"),
+						ButtonPressed = !Has("brakeBeforeReverse") || props.GetValue("brakeBeforeReverse").AsBool(), CustomMinimumSize = new Vector2(0, 54) };
+					bfrCheck.Toggled += on => changes["brakeBeforeReverse"] = on;
+					rows.AddChild(bfrCheck);
+					var bMult = Has("brakeMultiplier") ? Number("brakeMultiplier") : 1.5;
+					Slider(L("Fren gücü çarpanı", "Brake multiplier"), bMult, 0.5, 3.0, 0.1).ValueChanged += v => changes["brakeMultiplier"] = v;
+					var tcsCheck = new CheckButton { Text = L("Çekiş kontrolü (TCS - patinaj önleme)", "Traction control (TCS)"),
+						ButtonPressed = !Has("tractionControl") || props.GetValue("tractionControl").AsBool(), CustomMinimumSize = new Vector2(0, 54) };
+					tcsCheck.Toggled += on => changes["tractionControl"] = on;
+					rows.AddChild(tcsCheck);
+					var tcsSlip = Has("tcsSlipLimit") ? Number("tcsSlipLimit") : 0.18;
+					Slider(L("İzin verilen kayma (TCS)", "Allowed slip (TCS)"), tcsSlip, 0.08, 0.80, 0.02).ValueChanged += v => changes["tcsSlipLimit"] = v;
+				}
 			}
 			if (Has("stiffness") && Has("damping") && Has("targetLength") && Has("minLength") && Has("maxLength"))
 			{
@@ -331,26 +413,74 @@ public partial class MobileHud
 				string r = f == "forwardKey" ? "reverseKey" : "retractKey";
 				Key[] plus = [Key.W, Key.A, Key.T, Key.R], minus = [Key.S, Key.D, Key.G, Key.F];
 				rows.AddChild(new Label { Text = L("  Koltuk kumandası", "  Driver controls") });
-				Options([L("Gaz", "Throttle"), L("Direksiyon", "Steer"), "1  T/G", "2  R/F"],
+				Options([L("Gaz", "Throttle"), L("Direksiyon", "Steer"), L("Yardımcı 1", "Aux 1"), L("Yardımcı 2", "Aux 2")],
 					Array.FindIndex(plus, key => key == (Key)props.GetValue(f).AsInt64() &&
 						minus[Array.IndexOf(plus, key)] == (Key)props.GetValue(r).AsInt64()),
 					i => { changes[f] = (long)plus[i]; changes[r] = (long)minus[i]; });
 				Toggle("toggles", L("Tek basışla aç / kapat", "Toggle on press"));
 			}
 			Toggle("hasControls", L("Sürücü koltuğu", "Driver seat"));
+			if (Has("hasControls"))
+			{
+				rows.AddChild(new Label { Text = L("  Araç ön yönü (yeşil ok)", "  Vehicle forward direction (green arrow)") });
+				var curDir = Has("forwardDirection") ? (int)props.GetValue("forwardDirection").AsInt64() % 4 : 0;
+				Options([L("Ön (+Z)", "Front (+Z)"), L("Sağ (+X)", "Right (+X)"), L("Arka (-Z)", "Back (-Z)"), L("Sol (-X)", "Left (-X)")],
+					curDir, i => changes["forwardDirection"] = (long)i);
+			}
 			Toggle("ghost", L("Çarpışmasız • simülasyonda", "No collision during simulation"));
 			if (Has("_colorHex"))
 			{
-				string[] colors = ["FFFFFF", "E64A40", "F5AC36", "36B692", "408BE5", "354056"];
+				string[] colors = ["FFFFFF", "E64A40", "F5AC36", "36B692", "408BE5", "354056", "22262E", "7D4AE0"];
 				string current = props.GetValue("_colorHex").AsString();
 				var row = Row();
 				foreach (var hex in colors)
 				{
-					var swatch = MakeButton("", 82, 58, new Color(hex));
+					var swatch = MakeButton("", 64, 54, new Color(hex));
 					swatch.Pressed += () => { changes["_colorHex"] = hex + (current.Length == 8 ? current[6..] : ""); title.Text = "  #" + hex; };
 					row.AddChild(swatch);
 				}
+				var paintAll = MakeButton(L("Tüm yapıyı boya", "Paint connected build"), 220, 48, ButtonBg);
+				paintAll.Pressed += () =>
+				{
+					if (!changes.TryGetValue("_colorHex", out var colorVal) || LocalPlot is not { } plot || IsLocalPlotSpawned is true) return;
+					var ids = EnsembleRoot.Scripts.Creations.LiveCreation.ConnectedParts(plot.Instances.GetAll(), target.Id);
+					var edits = ids.Select(id => plot.Instances.GetInstance(id)).OfType<GdInstance>()
+						.Where(p => p.Properties.Source.All.ContainsKey("_colorHex"))
+						.Select(p => (p, (IReadOnlyDictionary<string, CoreVariant>)new Dictionary<string, CoreVariant> { ["_colorHex"] = colorVal })).ToArray();
+					if (edits.Length > 0) GToolManager.UndoRedo.SetProperties(edits);
+					title.Text = L("  Yapı boyandı", "  Build painted");
+				};
+				rows.AddChild(paintAll);
 			}
+			var clipRow = Row();
+			var partKind = Has("maxAngle") ? "servo" : Has("torque") ? "motor" : Has("stiffness") ? "suspension" : target.Asset.Name;
+			var copyBtn = MakeButton(L("Ayarları kopyala", "Copy settings"), 200, 48, ButtonBg);
+			copyBtn.Pressed += () =>
+			{
+				var snap = new Dictionary<string, CoreVariant>();
+				foreach (var key in new[] { "speed", "torque", "maxAngle", "leftAngle", "rightAngle", "fullTurnTime",
+					"invertDirection", "returnsToCenter", "brakesWhenIdle", "toggles", "stiffness", "damping",
+					"minLength", "maxLength", "targetLength", "forwardDirection", "_colorHex" })
+				{
+					if (changes.TryGetValue(key, out var v)) snap[key] = v;
+					else if (Has(key)) snap[key] = props.GetValue(key).FromGodot();
+				}
+				_copiedPartSettings = snap;
+				_copiedPartCategory = partKind;
+				title.Text = L("  Ayarlar kopyalandı", "  Settings copied");
+			};
+			var pasteBtn = MakeButton(L("Ayarları yapıştır", "Paste settings"), 200, 48, AccentBg);
+			pasteBtn.Disabled = _copiedPartSettings == null || _copiedPartCategory != partKind;
+			pasteBtn.Pressed += () =>
+			{
+				if (_copiedPartSettings == null || _copiedPartCategory != partKind) return;
+				foreach (var (k, v) in _copiedPartSettings)
+					if (Has(k) || k is "leftAngle" or "rightAngle" or "fullTurnTime" or "invertDirection" or "brakesWhenIdle")
+						changes[k] = v;
+				title.Text = L("  Yapıştırıldı — Uygula", "  Pasted — tap Apply");
+			};
+			clipRow.AddChild(copyBtn);
+			clipRow.AddChild(pasteBtn);
 		}
 		var alpha = Slider(L("Arayüz %", "HUD %"), _playLayer.Modulate.A * 100, 40, 100, 5);
 		apply.Pressed += () =>

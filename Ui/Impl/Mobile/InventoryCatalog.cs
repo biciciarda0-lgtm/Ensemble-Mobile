@@ -78,7 +78,7 @@ public sealed class InventoryCatalog
 			return InventoryCategories.Pistons;
 		if (name.Contains("seat") || name.Contains("koltuk"))
 			return InventoryCategories.Seats;
-		if (name.Contains("hinge") || name.Contains("anchor") || name.Contains("thruster") ||
+		if (assetId == 130 || name.Contains("lift") || name.Contains("kaldırıcı") || name.Contains("hinge") || name.Contains("anchor") || name.Contains("thruster") ||
 		    folder.Contains("hinges") || folder.Contains("thrusters"))
 			return InventoryCategories.Joints;
 		if (name.Contains("glass") || name.Contains("windshield") || name.Contains("bumper") ||

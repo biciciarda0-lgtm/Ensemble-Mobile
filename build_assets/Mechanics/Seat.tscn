@@ -15,7 +15,6 @@ roughness = 0.85
 uv1_triplanar = true
 uv1_scale = Vector3(2, 2, 2)
 
-
 [sub_resource type="BoxMesh" id="BoxMesh_cushion"]
 material = SubResource("StandardMaterial3D_seat")
 size = Vector3(0.5, 0.2, 0.5)
@@ -38,9 +37,10 @@ size = Vector3(0.625, 0.8, 0.375)
 script = ExtResource("1_y05xf")
 AssetId = 14
 AssetName = &"Seat"
-Description = &"Touch it to sit, and press Space to leave. With\ncontrols, its rider drives the plot\'s creation\nwith the keys its assets bind (the longest-seated\nrider, if several)."
+Description = &"Touch it to sit, and leave anytime. With controls,\nits rider drives the vehicle using the configured\nforward direction (shown as a green arrow while\nbuilding)."
 Properties = Dictionary[StringName, Variant]({
 &"controlBus": 0,
+&"forwardDirection": 0,
 &"_colorHex": "A04030",
 &"_materialId": -1,
 &"hasControls": true

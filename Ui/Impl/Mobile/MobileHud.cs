@@ -353,6 +353,7 @@ public partial class MobileHud : Node, IAutoload
 		BuildKit(_root);
 		BuildInventoryOverlay(_root);
 		BuildPauseOverlay(_root);
+		BuildHudEditorBar(_root);
 		if (IsMobilePlatform || Main.IsHeadlessServer) BuildLaunch(_root);
 
 		FitDisplay();
@@ -532,8 +533,9 @@ public partial class MobileHud : Node, IAutoload
 			var areaSize = _joystickRadius * 2f + pad * 2f;
 			var knobSize = 90f * scale;
 
-			var left = BaseJoystickLeft + offsetX;
-			var bottom = BaseJoystickBottom + offsetY;
+			var joyDrag = LoadHudOffset("joystick");
+			var left = BaseJoystickLeft + offsetX + joyDrag.X;
+			var bottom = BaseJoystickBottom + offsetY - joyDrag.Y;
 
 			_joystickArea.OffsetLeft = left;
 			_joystickArea.OffsetBottom = -bottom;
@@ -563,16 +565,33 @@ public partial class MobileHud : Node, IAutoload
 			b.OffsetLeft = -x-size; b.OffsetTop = -y-size;
 			b.OffsetRight = -x; b.OffsetBottom = -y;
 		}
-		Round(_jump, TouchInput.Flying ? "up":"jump",40,48);
-		Round(_crouchButton!, TouchInput.Flying ? "down":"crouch",40,64+size);
-		Glyph(_rotateButton!,"rotate",size);
-		Glyph(_deleteButton!,"bin",size);
-		Glyph(_placeButton!,"block",size);
-		_actionGrid.AddThemeConstantOverride("h_separation",12);
-		_actionGrid.OffsetRight = -36;
-		_actionGrid.OffsetLeft = -36-3*size-24;
-		_actionGrid.OffsetBottom = -80-2*size;
-		_actionGrid.OffsetTop = -80-3*size;
+		var jumpOff = LoadHudOffset("jump");
+		var crouchOff = LoadHudOffset("crouch");
+		var actionOff = LoadHudOffset("actions");
+
+		// Ergonomic diagonal thumb layout for Jump / Crouch and Jetpack Up / Down
+		Round(_jump, TouchInput.Flying ? "up" : "jump", 34 - jumpOff.X, 42 - jumpOff.Y);
+		Round(_crouchButton!, TouchInput.Flying ? "down" : "crouch", 34 + size + 18 - crouchOff.X, 42 - crouchOff.Y);
+
+		_rotateButton!.Visible = false;
+		Glyph(_deleteButton!, "bin", size);
+		Glyph(_placeButton!, "block", size);
+		_actionGrid.Columns = 2;
+		_actionGrid.AddThemeConstantOverride("h_separation", 14);
+		_actionGrid.OffsetRight = -34 + actionOff.X;
+		_actionGrid.OffsetLeft = -34 - 2 * size - 14 + actionOff.X;
+		_actionGrid.OffsetBottom = -56 - size - 16 + actionOff.Y;
+		_actionGrid.OffsetTop = -56 - 2 * size - 16 + actionOff.Y;
+
+		if (_rotateAxisBar is not null)
+		{
+			_rotateAxisBar.SetAnchorsPreset(Control.LayoutPreset.BottomRight);
+			_rotateAxisBar.AddThemeConstantOverride("separation", 10);
+			_rotateAxisBar.OffsetRight = -34 + actionOff.X;
+			_rotateAxisBar.OffsetLeft = -34 - 246 + actionOff.X;
+			_rotateAxisBar.OffsetBottom = -56 - 2 * size - 30 + actionOff.Y;
+			_rotateAxisBar.OffsetTop = -56 - 2 * size - 88 + actionOff.Y;
+		}
 	}
 
 	private void OnJoystickInput(InputEvent @event)
@@ -709,17 +728,17 @@ public partial class MobileHud : Node, IAutoload
 		_rotateAxisBar.AnchorBottom = 1.0f;
 		parent.AddChild(_rotateAxisBar);
 
-		var rotUpBtn = MakeButton("X", 70, 40, ButtonBg);
-		rotUpBtn.Pressed += static () => RotateConstructAxis(Vector3.Axis.X);
-		_rotateAxisBar.AddChild(rotUpBtn);
+		var rotXBtn = MakeButton("X 90°", 76, 54, new Color(0.76f, 0.22f, 0.22f, 0.92f));
+		rotXBtn.Pressed += static () => RotateConstructAxis(Vector3.Axis.X);
+		_rotateAxisBar.AddChild(rotXBtn);
 
-		var rotPitchBtn = MakeButton("Y", 70, 40, ButtonBg);
-		rotPitchBtn.Pressed += static () => RotateConstructAxis(Vector3.Axis.Y);
-		_rotateAxisBar.AddChild(rotPitchBtn);
+		var rotYBtn = MakeButton("Y 90°", 76, 54, new Color(0.20f, 0.64f, 0.28f, 0.92f));
+		rotYBtn.Pressed += static () => RotateConstructAxis(Vector3.Axis.Y);
+		_rotateAxisBar.AddChild(rotYBtn);
 
-		var rotRollBtn = MakeButton("Z", 70, 40, ButtonBg);
-		rotRollBtn.Pressed += static () => RotateConstructAxis(Vector3.Axis.Z);
-		_rotateAxisBar.AddChild(rotRollBtn);
+		var rotZBtn = MakeButton("Z 90°", 76, 54, new Color(0.20f, 0.44f, 0.84f, 0.92f));
+		rotZBtn.Pressed += static () => RotateConstructAxis(Vector3.Axis.Z);
+		_rotateAxisBar.AddChild(rotZBtn);
 	}
 
 	private void BuildBuildAuxBar(Control parent)
@@ -999,7 +1018,13 @@ public partial class MobileHud : Node, IAutoload
 			ApplyControlLayout();
 			RefreshSettingsButtons();
 		};
-		vbox.AddChild(resetControlsBtn);
+		var hudEditorBtn = MakeButton(L("HUD Düzenleyici", "HUD Editor"), 210, 48, AccentBg);
+		hudEditorBtn.Pressed += () => SetHudEditorActive(true);
+		var hudBtnsRow = new HBoxContainer();
+		hudBtnsRow.AddThemeConstantOverride("separation", 12);
+		hudBtnsRow.AddChild(hudEditorBtn);
+		hudBtnsRow.AddChild(resetControlsBtn);
+		vbox.AddChild(hudBtnsRow);
 
 		var togglesRow = new HFlowContainer();
 		togglesRow.AddThemeConstantOverride("h_separation", 10);
@@ -1194,7 +1219,7 @@ public partial class MobileHud : Node, IAutoload
 	private void UpdatePlayLayer()
 	{
 		if (_playLayer is not null)
-			_playLayer.Visible = _launch?.Visible != true && !PanelOpen && _garage?.Visible != true && _pauseOverlay?.Visible != true && _inventoryOverlay?.Visible != true;
+			_playLayer.Visible = (_hudEditorActive || (_launch?.Visible != true && !PanelOpen && _garage?.Visible != true && _pauseOverlay?.Visible != true && _inventoryOverlay?.Visible != true));
 	}
 
 	private void SetInventoryVisible(bool visible)
@@ -1380,6 +1405,7 @@ public partial class MobileHud : Node, IAutoload
 	{
 		SetPauseVisible(false);
 		if (await Main.ConfirmEndingSessionAsync(MobileLanguage.T("End Session?"), MobileLanguage.T("Quitting the session")).ConfigureAwait(true))
+			MobileEditorPanels.SetClassicMenuVisible(false);
 			GSessionManager.StopSession();
 	}
 

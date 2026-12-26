@@ -67,9 +67,8 @@ public partial class MobileHud
 		Move(_toolsKey);
 		_toolsKey.Pressed += () => { ShowKit(false); _garageRequested=true; };
 		Move(_history);
-		Move(_rotateAxisBar!);
 		Move(_buildAuxBar!);
-		foreach (var row in new Control[]{_history,_rotateAxisBar!,_buildAuxBar!})
+		foreach (var row in new Control[]{_history,_buildAuxBar!})
 			foreach (var b in row.GetChildren().OfType<Button>())
 				b.CustomMinimumSize=new Vector2(Math.Max(86,b.CustomMinimumSize.X),62);
 		var grid=new GridContainer {Columns=2};

@@ -177,6 +177,7 @@ internal static class MobileLanguage
 		["Tire Dual"] = "Çift Tekerlek",
 		["Tire Kart"] = "Karting Lastiği",
 		["Free Hinge"] = "Serbest rulman",
+		["Vehicle Lift"] = "Sarı Kaldırıcı",
 		["Hinge"] = "Menteşe",
 		["Seat"] = "Koltuk",
 		["Piston"] = "Piston",
@@ -234,6 +235,27 @@ internal static class MobileLanguage
 		["Password:"] = "Şifre",
 		["Join!"] = "Katıl!",
 	};
+
+
+	private static readonly Dictionary<int, string> TurkishDescriptions = new()
+	{
+		[13] = "Kompakt sürekli dönen motor. Gaz verildikçe veya aç/kapa modunda döner. Boşta frenleme ve elektrikli tork düşüşü destekler.",
+		[14] = "Sürücü veya yolcu koltuğu. Ayarlardan aracın ön yönünü seçebilirsin; inşa modunda yeşil ok ile gösterilir.",
+		[15] = "Kompakt direksiyon rulmanı (Servo). Bağımsız sol/sağ açı (0-180°), tam dönüş süresi, ters yön, merkeze dönüş ve boşta frenleme destekler.",
+		[16] = "Motorsuz serbest rulman. Yalnızca fiziksel kuvvetlerle döner, kendi kendine güç üretmez.",
+		[12] = "Ayarlanabilir süspansiyon yayı ve amortisörü. Sertlik, sönüm, en kısa/en uzun ve serbest boy ayarlanabilir.",
+		[20] = "Doğrusal piston. İleri/geri uzayarak kapı, rampa ve mekanizmaları hareket ettirir.",
+		[120] = "Standart 2x1 lastik. Günlük araçlar için dengeli yol tutuşu.",
+		[121] = "Arazi lastiği 3x2. Engebeli ve toprak arazide yüksek çekiş.",
+		[122] = "Traktör lastiği 4x1. Dik yokuş ve ağır yükler için.",
+		[123] = "Dev arazi lastiği 5x2. Yüksek yerden geçiş ve güçlü görünüm.",
+		[124] = "Spor lastik. Hızlı asfalt ve düz zemin sürüşü.",
+		[125] = "Çift tekerlek. Ağır araçlar için ekstra denge ve yol tutuşu.",
+		[126] = "Karting lastiği. Küçük ve çevik araçlar için."
+	};
+
+	public static string DescribePart(int assetId, string fallback) =>
+		IsTurkish && TurkishDescriptions.TryGetValue(assetId, out var tr) ? tr : fallback;
 
 	public static string T(string key)
 	{

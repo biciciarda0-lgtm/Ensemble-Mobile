@@ -22,8 +22,8 @@ public abstract partial class DrivenHinge : AssetHandle, ISimulationTicked, IRep
 	private const string TogglesKey = "toggles";
 
 	// Revolutions per minute and newton-meters
-	private const float MaxSpeed = 1000f;
-	private const float MaxTorque = 20_000f;
+	private const float MaxSpeed = ServoMath.MaxSpeedRpm;
+	private const float MaxTorque = ServoMath.MaxTorqueNm;
 
 	private int _drivenDirection;
 
@@ -48,6 +48,9 @@ public abstract partial class DrivenHinge : AssetHandle, ISimulationTicked, IRep
 
 	/// <summary>Radians per second, negative to reverse.</summary>
 	protected float Speed { get; private set; }
+
+	/// <summary>Configured RPM value, negative to reverse.</summary>
+	protected float SpeedRpm { get; private set; }
 
 	/// <summary>Newton-meters.</summary>
 	protected float Torque { get; private set; }
@@ -80,7 +83,8 @@ public abstract partial class DrivenHinge : AssetHandle, ISimulationTicked, IRep
 			GetKeyProperty(ForwardBinding), GetKeyProperty(ReverseBinding),
 			Instance.Properties.GetValue(TogglesKey).AsBool());
 
-		Speed = GetNumberProperty(SpeedKey, -MaxSpeed, MaxSpeed) * float.Tau / TimeSpan.SecondsPerMinute;
+		SpeedRpm = GetNumberProperty(SpeedKey, -MaxSpeed, MaxSpeed);
+		Speed = SpeedRpm * float.Tau / TimeSpan.SecondsPerMinute;
 		Torque = GetNumberProperty(TorqueKey, 0, MaxTorque);
 	}
 
@@ -99,6 +103,9 @@ public abstract partial class DrivenHinge : AssetHandle, ISimulationTicked, IRep
 	// so only changes are written, and an idle creation can fall asleep.
 	protected void SetVelocity(float velocity)
 	{
+		if (!float.IsFinite(velocity))
+			velocity = 0f;
+
 		if (velocity == _velocity)
 			return;
 
@@ -108,7 +115,9 @@ public abstract partial class DrivenHinge : AssetHandle, ISimulationTicked, IRep
 
 	protected void SetTorque(float torque, double delta)
 	{
-		var impulse = torque * (float)delta;
+		var safeTorque = float.IsFinite(torque) ? Math.Clamp(torque, 0f, MaxTorque) : 0f;
+		var safeDelta = double.IsFinite(delta) && delta > 0 ? (float)delta : 1f / 120f;
+		var impulse = safeTorque * safeDelta;
 
 		if (impulse == _impulse)
 			return;

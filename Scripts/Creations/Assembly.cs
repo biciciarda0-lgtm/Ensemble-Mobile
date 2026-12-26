@@ -19,6 +19,7 @@ public partial class Assembly : RigidBody3D
 	private float _bounce = float.PositiveInfinity;
 	private Aabb? _bounds;
 	private float _frictionMoment;
+	private float _tireFriction;
 	private float _mass;
 	private Vector3 _massMoment;
 
@@ -31,6 +32,8 @@ public partial class Assembly : RigidBody3D
 
 	/// <summary>The bounds of the pieces' colliders, in the body's space, once built.</summary>
 	public Aabb Bounds { get; private set; }
+
+	internal float TireRadius { get; private set; }
 
 	public bool IsKilled { get; private set; }
 
@@ -112,7 +115,18 @@ public partial class Assembly : RigidBody3D
 
 		_mass += mass;
 		_massMoment += handleTransform * centerOfMass * mass;
-		_frictionMoment += (material?.Friction ?? AssetMaterial.DefaultFriction) * mass;
+		var baseFriction = material?.Friction ?? AssetMaterial.DefaultFriction;
+		if (EnsembleRoot.Scripts.Assets.Wheels.WheelCatalog.GetByAssetId(assetId) is { } tire)
+		{
+			TireRadius = MathF.Max(TireRadius, tire.Radius);
+			var gripMult = body is AssetHandle wheelHandle &&
+			               wheelHandle.Instance.Properties.Source.All.ContainsKey("wheelGrip")
+				? wheelHandle.Instance.Properties.GetValue("wheelGrip").AsSingle()
+				: 1f;
+			baseFriction = EnsembleRoot.Scripts.Assets.Wheels.WheelCatalog.GetFrictionForAsset(assetId, gripMult);
+			_tireFriction = MathF.Max(_tireFriction, baseFriction);
+		}
+		_frictionMoment += baseFriction * mass;
 		_bounce = MathF.Min(_bounce, material?.Bounce ?? AssetMaterial.DefaultBounce);
 		_pieces.Add(body);
 	}
@@ -141,7 +155,7 @@ public partial class Assembly : RigidBody3D
 
 		Transform = Transform.TranslatedLocal(center);
 
-		var friction = _frictionMoment / _mass;
+		var friction = _tireFriction > 0f ? _tireFriction : _frictionMoment / _mass;
 
 		Mass = _mass;
 		CenterOfMassMode = CenterOfMassModeEnum.Custom;

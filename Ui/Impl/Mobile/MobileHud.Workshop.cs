@@ -82,25 +82,22 @@ public partial class MobileHud
 		{
 			Button("↑", () => MoveLift(Vector3.Up, 0));
 			Button("↓", () => MoveLift(Vector3.Down, 0));
-			Button("↶", () => MoveLift(Vector3.Zero, 1));
-			Button("↔", () => MoveLift(Vector3.Right, 0));
-			Button("←", () => MoveLift(Vector3.Left, 0));
-			Button("Z+", () => MoveLift(Vector3.Back, 0));
-			Button("Z−", () => MoveLift(Vector3.Forward, 0));
-			Button(L("Kopya","Copy"), () => WorkshopMessage(PasteVehicle(SelectedParts()) ? L("Kopyalandı","Copied") : L("Alan yok","No space")));
-			Button(L("Kaydet","Save"), Templates);
-			WorkshopMessage(L("Yapıya nişan al", "Aim at structure"));
+			Button("↶ 90°", () => MoveLift(Vector3.Zero, 1));
+			Button(L("Kopya", "Copy"), () => WorkshopMessage(PasteVehicle(SelectedParts()) ? L("Kopyalandı", "Copied") : L("Alan yok", "No space")));
+			Button(L("Kaydet", "Save"), Templates);
+			WorkshopMessage(L("Sarı kaldırıcı: yapıya nişan al", "Yellow lift: aim at structure"));
 		}
 		else
 		{
-			Button("RC", () => { _wireSource = -1; WorkshopMessage(L("Kumanda","Remote")); });
-			Button("Auto", () => _wireSource = 0);
-			Button("−", () => { _wireSource = -2; WorkshopMessage(L("Bağı kes","Disconnect")); });
-			Button("W/S", () => SetWireChannel(0));
-			Button("A/D", () => SetWireChannel(1));
-			Button("T/G", () => SetWireChannel(2));
-			Button("R/F", () => SetWireChannel(3));
-			WorkshopMessage(L("Koltuk → parça", "Seat → part"));
+			Button(L("Kumanda", "Remote"), () => { _wireSource = -1; WorkshopMessage(L("Kumanda seçili", "Remote selected")); });
+			Button(L("Oto", "Auto"), () => _wireSource = 0);
+			Button(L("Sil", "Cut"), () => { _wireSource = -2; WorkshopMessage(L("Bağı kes", "Disconnect")); });
+			Button(L("Gaz", "Throttle"), () => SetWireChannel(0));
+			Button(L("Direksiyon", "Steer"), () => SetWireChannel(1));
+			Button(L("Fren", "Brake"), () => SetWireChannel(4));
+			Button(L("Kanal 1", "Aux 1"), () => SetWireChannel(2));
+			Button(L("Kanal 2", "Aux 2"), () => SetWireChannel(3));
+			WorkshopMessage(L("Kaynak → parça", "Source → part"));
 		}
 		Button("×", () => SetWorkshopMode(""));
 	}
@@ -108,12 +105,21 @@ public partial class MobileHud
 	private void SetWireChannel(int channel)
 	{
 		_wireChannel = channel;
-		WorkshopMessage(L("Kanal ", "Channel ") + (channel + 1));
+		var name = channel switch
+		{
+			0 => L("Gaz", "Throttle"),
+			1 => L("Direksiyon", "Steer"),
+			2 => L("Yardımcı 1", "Aux 1"),
+			3 => L("Yardımcı 2", "Aux 2"),
+			4 => L("Fren", "Brake"),
+			_ => L("Gaz", "Throttle")
+		};
+		WorkshopMessage(name);
 	}
 
 	private static (Key Forward, Key Reverse) ChannelKeys(int channel) => channel switch
 	{
-		1 => (Key.A, Key.D), 2 => (Key.T, Key.G), 3 => (Key.R, Key.F), _ => (Key.W, Key.S)
+		1 => (Key.A, Key.D), 2 => (Key.T, Key.G), 3 => (Key.R, Key.F), 4 => (Key.Space, Key.Shift), _ => (Key.W, Key.S)
 	};
 
 	private void WorkshopPhysics()
@@ -250,9 +256,9 @@ public partial class MobileHud
 					anchor = handle.OriginTransform.Origin + Vector3.Up * 2;
 				}
 				var key = (Key)inst.Properties.GetValue(f).AsInt64();
-				var channel = Enumerable.Range(0, 4).FirstOrDefault(i => ChannelKeys(i).Forward == key, -1);
+				var channel = Enumerable.Range(0, 5).FirstOrDefault(i => ChannelKeys(i).Forward == key, -1);
 				if (channel < 0) continue;
-				var color = new[] { Colors.Orange, Colors.Cyan, Colors.LimeGreen, Colors.Magenta }[channel];
+				var color = new[] { Colors.Orange, Colors.Cyan, Colors.LimeGreen, Colors.Magenta, Colors.Crimson }[channel];
 				var end = handle.GridToWorld(inst.Position, inst.Rotation).Origin;
 				lines.Add((anchor, end, color));
 				if (++count >= 128) break;

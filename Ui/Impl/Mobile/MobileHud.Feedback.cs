@@ -12,8 +12,13 @@ public partial class MobileHud
 	private int _lesson;
 	private AudioStreamPlayer? _jetSound;
 	private AudioStreamPlayer3D? _driveSound;
+	private AudioStreamPlayer3D? _surfaceSound;
+	private AudioStreamPlayer3D? _brakeSound;
+	private CpuParticles3D? _dustParticles;
 	private float _soundLevel;
+	private bool _vehicleFxEnabled = true;
 	private double _soundClock;
+	private float _prevSpeed;
 
 	private void BuildFeedback(Control parent, VBoxContainer settings)
 	{
@@ -33,6 +38,21 @@ public partial class MobileHud
 			_soundLevel=(float)value;
 			UserData.SetValue(Section,"mechanical_volume",_soundLevel);
 		});
+		_vehicleFxEnabled = UserData.GetValue(Section, "vehicle_fx", true).AsBool();
+		var fxToggle = new CheckButton
+		{
+			Text = L("Yüzey sesi, fren ve toz efekti", "Surface audio, brake & dust FX"),
+			ButtonPressed = _vehicleFxEnabled,
+			CustomMinimumSize = new Vector2(0, 52)
+		};
+		fxToggle.Toggled += on =>
+		{
+			_vehicleFxEnabled = on;
+			UserData.SetValue(Section, "vehicle_fx", on);
+			if (!on && _dustParticles is not null) _dustParticles.Emitting = false;
+			if (!on) { _surfaceSound?.Stop(); _brakeSound?.Stop(); }
+		};
+		settings.AddChild(fxToggle);
 	}
 
 	private void NextHint()
@@ -71,6 +91,42 @@ public partial class MobileHud
 			Data=bytes, LoopMode=AudioStreamWav.LoopModeEnum.Forward, LoopEnd=rate };
 	}
 
+	private static float SurfacePitch(Vector3 pos)
+	{
+		if (MathF.Abs(pos.X) < 65f && pos.Z > 28f && pos.Z < 88f) return 0.92f; // concrete
+		if (MathF.Abs(pos.X) < 90f && pos.Z > -121f && pos.Z < -99f) return 1.18f; // dirt
+		return 1.03f; // grass
+	}
+
+	private static bool IsDirtZone(Vector3 pos) =>
+		MathF.Abs(pos.X) < 90f && pos.Z > -121f && pos.Z < -99f;
+
+	private void EnsureDustParticles()
+	{
+		if (_dustParticles is not null || Main.IsHeadlessServer) return;
+		var mesh = new BoxMesh { Size = new Vector3(0.18f, 0.18f, 0.18f) };
+		mesh.Material = new StandardMaterial3D
+		{
+			ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+			AlbedoColor = new Color(0.68f, 0.56f, 0.40f, 0.45f),
+			Transparency = BaseMaterial3D.TransparencyEnum.Alpha
+		};
+		_dustParticles = new CpuParticles3D
+		{
+			Name = "DirtDustFX",
+			Mesh = mesh,
+			Amount = 16,
+			Lifetime = 0.55,
+			Emitting = false,
+			Spread = 35f,
+			InitialVelocityMin = 0.8f,
+			InitialVelocityMax = 2.2f,
+			Gravity = new Vector3(0, -1.5f, 0),
+			CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+		};
+		AddChild(_dustParticles);
+	}
+
 	private void AudioTick(double delta)
 	{
 		_soundClock += delta;
@@ -84,17 +140,31 @@ public partial class MobileHud
 			if (!_jetSound.Playing) _jetSound.Play();
 		}
 		else _jetSound?.Stop();
+
 		var peak=.5f;
 		var source=Vector3.Zero;
+		var vehicleSpeed = 0f;
 		if (_soundLevel>0 && ToolCommon.LocalHandle?.Creation is { } live && PlayerManager.Instance?.LocalHandle is { } player)
+		{
 			foreach (var part in live.Buses.Keys)
 			{
 				if (!part.IsIntact || part.Instance.Asset.Id != 13 || part.Pieces.Count==0 || part.Pieces[0].Assembly is not { } head ||
 				    part.Assembly is not { } body || body.GlobalPosition.DistanceSquaredTo(player.Body.GlobalPosition)>900) continue;
 				var spin=(head.AngularVelocity-body.AngularVelocity).Length();
-				if (spin>peak) { peak=spin; source=body.GlobalPosition; }
+				if (spin>peak) { peak=spin; source=body.GlobalPosition; vehicleSpeed=body.LinearVelocity.Length(); }
 			}
-		if (peak <= .5f) { _driveSound?.Stop(); return; }
+		}
+
+		if (peak <= .5f)
+		{
+			_driveSound?.Stop();
+			_surfaceSound?.Stop();
+			_brakeSound?.Stop();
+			if (_dustParticles is not null) _dustParticles.Emitting = false;
+			_prevSpeed = 0f;
+			return;
+		}
+
 		if (_driveSound == null)
 		{
 			_driveSound=new AudioStreamPlayer3D { Stream=Loop(true), MaxDistance=30, UnitSize=4 };
@@ -104,5 +174,50 @@ public partial class MobileHud
 		_driveSound.PitchScale=Math.Clamp(.6f+peak*.055f,.6f,3f);
 		_driveSound.VolumeDb=Mathf.LinearToDb(_soundLevel)-11;
 		if (!_driveSound.Playing) _driveSound.Play();
+
+		if (_vehicleFxEnabled && vehicleSpeed > 1.2f)
+		{
+			if (_surfaceSound == null)
+			{
+				_surfaceSound = new AudioStreamPlayer3D { Stream = Loop(false), MaxDistance = 24, UnitSize = 3 };
+				AddChild(_surfaceSound);
+			}
+			_surfaceSound.GlobalPosition = source;
+			_surfaceSound.PitchScale = Math.Clamp(SurfacePitch(source) * (0.75f + vehicleSpeed * 0.03f), 0.6f, 2.2f);
+			_surfaceSound.VolumeDb = Mathf.LinearToDb(_soundLevel * Math.Clamp(vehicleSpeed / 18f, 0.1f, 0.65f)) - 14;
+			if (!_surfaceSound.Playing) _surfaceSound.Play();
+
+			if (IsDirtZone(source))
+			{
+				EnsureDustParticles();
+				if (_dustParticles is not null)
+				{
+					_dustParticles.GlobalPosition = source - new Vector3(0, 0.35f, 0);
+					_dustParticles.Emitting = true;
+				}
+			}
+			else if (_dustParticles is not null) _dustParticles.Emitting = false;
+		}
+		else
+		{
+			_surfaceSound?.Stop();
+			if (_dustParticles is not null) _dustParticles.Emitting = false;
+		}
+
+		var decel = (_prevSpeed - vehicleSpeed) / 0.08f;
+		_prevSpeed = vehicleSpeed;
+		if (_vehicleFxEnabled && decel > 6.5f && vehicleSpeed > 0.8f)
+		{
+			if (_brakeSound == null)
+			{
+				_brakeSound = new AudioStreamPlayer3D { Stream = Loop(false), MaxDistance = 20, UnitSize = 3 };
+				AddChild(_brakeSound);
+			}
+			_brakeSound.GlobalPosition = source;
+			_brakeSound.PitchScale = 1.85f;
+			_brakeSound.VolumeDb = Mathf.LinearToDb(_soundLevel) - 16;
+			if (!_brakeSound.Playing) _brakeSound.Play();
+		}
+		else _brakeSound?.Stop();
 	}
 }

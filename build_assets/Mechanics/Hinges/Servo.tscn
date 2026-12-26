@@ -4,7 +4,6 @@
 [ext_resource type="Script" uid="uid://df6a4m2i61bg5" path="res://Scripts/Assets/AssetPiece.cs" id="2_nfbyh"]
 [ext_resource type="Texture2D" path="res://assets/textures/motor_housing.png" id="99_tex1"]
 [ext_resource type="Texture2D" path="res://assets/textures/metal_brushed.png" id="99_tex2"]
-
 [ext_resource type="Script" path="res://scenes/rotation_arrow.gd" id="arrow"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_1dwf4"]
@@ -12,17 +11,20 @@ size = Vector3(0.5, 0.1, 0.5)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_1dwf4"]
 shading_mode = 2
-albedo_color = Color(1, 1, 1, 1)
+albedo_color = Color(0.28, 0.31, 0.36, 1)
 albedo_texture = ExtResource("99_tex1")
-metallic = 0.35
-roughness = 0.42
+metallic = 0.55
+roughness = 0.38
 uv1_triplanar = true
 uv1_scale = Vector3(2, 2, 2)
 
-
-[sub_resource type="BoxMesh" id="BoxMesh_1dwf4"]
+[sub_resource type="CylinderMesh" id="BaseRingMesh"]
 material = SubResource("StandardMaterial3D_1dwf4")
-size = Vector3(0.5, 0.1, 0.5)
+top_radius = 0.245
+bottom_radius = 0.248
+height = 0.12
+radial_segments = 24
+rings = 0
 
 [sub_resource type="CylinderShape3D" id="CylinderShape3D_kvijv"]
 height = 0.35
@@ -30,36 +32,45 @@ radius = 0.225
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_opxt8"]
 shading_mode = 2
+albedo_color = Color(0.88, 0.91, 0.95, 1)
 albedo_texture = ExtResource("99_tex2")
-metallic = 0.45
-roughness = 0.35
+metallic = 0.6
+roughness = 0.28
 uv1_triplanar = true
 uv1_scale = Vector3(2, 2, 2)
 
-
-[sub_resource type="CylinderMesh" id="BoxMesh_opxt8"]
+[sub_resource type="CylinderMesh" id="HeadDiscMesh"]
 material = SubResource("StandardMaterial3D_opxt8")
-top_radius = 0.09
-bottom_radius = 0.09
-height = 0.4
+top_radius = 0.22
+bottom_radius = 0.22
+height = 0.1
+radial_segments = 24
+rings = 0
+
+[sub_resource type="CylinderMesh" id="HeadHubMesh"]
+material = SubResource("StandardMaterial3D_opxt8")
+top_radius = 0.115
+bottom_radius = 0.13
+height = 0.24
 radial_segments = 24
 rings = 0
 
 [sub_resource type="StandardMaterial3D" id="accent"]
-albedo_color = Color(0.08,0.65,1,1)
-roughness = 0.36
+albedo_color = Color(0.08, 0.65, 1, 1)
+metallic = 0.25
+roughness = 0.32
 
 [sub_resource type="CylinderMesh" id="collar"]
 material = SubResource("accent")
-top_radius = 0.145
-bottom_radius = 0.145
-height = 0.075
+top_radius = 0.236
+bottom_radius = 0.236
+height = 0.055
 radial_segments = 24
 rings = 0
 
 [sub_resource type="BoxMesh" id="mark"]
 material = SubResource("accent")
-size = Vector3(0.4, 0.036, 0.052)
+size = Vector3(0.38, 0.032, 0.055)
 
 [sub_resource type="StandardMaterial3D" id="directionMat"]
 shading_mode = 0
@@ -73,16 +84,23 @@ Base = NodePath("Base")
 Head = NodePath("Head")
 AssetId = 15
 AssetName = &"Servo (Motor2)"
-Description = &"Turns whatever is welded to its head toward Max\nAngle while its keys are held (A and D by\ndefault), and back to center when they\'re\nreleased, unless it holds: for steering, flaps,\nand arms. Holding both keys stops it where it is,\nand a Max Angle of 180 lets it turn a full circle.\nNothing collides with its head, so it never rubs.\n\nMax Angle  0 to 180 degrees each way\nSpeed      -1,000 to 1,000 RPM (negative reverses)\nTorque     0 to 20,000 N m"
+Description = &"Compact steering bearing. Rotates its top plate\ntoward independent Left/Right angles (0-180 deg)\nwith full-turn speed, invert direction, auto-center,\nhold, and idle braking support.\n\nTorque: 0 to 20,000 N m"
 Properties = Dictionary[StringName, Variant]({
+&"autoAlignDirection": true,
+&"brakesWhenIdle": true,
 &"controlBus": 0,
 &"forwardKey": 65,
+&"fullTurnTime": 0.0,
+&"invertDirection": false,
+&"leftAngle": 45.0,
 &"maxAngle": 45.0,
 &"returnsToCenter": true,
 &"reverseKey": 68,
-&"speed": 20.0,
+&"rightAngle": 45.0,
+&"speed": 30.0,
 &"toggles": false,
-&"torque": 3000.0
+&"torque": 4500.0,
+&"useAsymmetricAngles": false
 })
 MaxInstanceCount = 500
 Density = 62.5
@@ -96,8 +114,8 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.2, 0)
 shape = SubResource("BoxShape3D_1dwf4")
 
 [node name="Base Mesh" type="MeshInstance3D" parent="Base" unique_id=1277258221]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.2, 0)
-mesh = SubResource("BoxMesh_1dwf4")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.19, 0)
+mesh = SubResource("BaseRingMesh")
 
 [node name="Head" type="StaticBody3D" parent="." unique_id=913719734]
 collision_layer = 16
@@ -110,8 +128,12 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.075, 0)
 shape = SubResource("CylinderShape3D_kvijv")
 
 [node name="Head Mesh" type="MeshInstance3D" parent="Head" unique_id=521367772]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 0)
-mesh = SubResource("BoxMesh_opxt8")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.04, 0)
+mesh = SubResource("HeadDiscMesh")
+
+[node name="Head Hub" type="MeshInstance3D" parent="Head"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.13, 0)
+mesh = SubResource("HeadHubMesh")
 
 [node name="Hinge" type="HingeJoint3D" parent="." unique_id=812117035]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 0, 0, 0)
@@ -120,17 +142,17 @@ node_b = NodePath("../Head")
 exclude_nodes_from_collision = false
 
 [node name="Collar" type="MeshInstance3D" parent="Head"]
-position = Vector3(0, 0.19, 0)
+position = Vector3(0, -0.09, 0)
 mesh = SubResource("collar")
 cast_shadow = 0
 
 [node name="Index" type="MeshInstance3D" parent="Head"]
-position = Vector3(0, 0.231, 0)
+position = Vector3(0, 0.236, 0)
 mesh = SubResource("mark")
 cast_shadow = 0
 
 [node name="Direction" type="MeshInstance3D" parent="Head"]
-position = Vector3(0,0.256,0)
+position = Vector3(0, 0.258, 0)
 material_override = SubResource("directionMat")
 cast_shadow = 0
 script = ExtResource("arrow")

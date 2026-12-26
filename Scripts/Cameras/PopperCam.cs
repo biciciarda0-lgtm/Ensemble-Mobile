@@ -251,14 +251,14 @@ public partial class PopperCam : SpringArm3D
 
 		_yaw = Mathf.Wrap(_yaw, -float.Pi, float.Pi);
 
-		// VehicleChase smoothly aligns yaw behind the seat when moving forward
+		// VehicleChase smoothly aligns yaw behind the seat's configured forward direction (never flips 180 deg when reversing)
 		if (Mode is CameraMode.VehicleChase && Player?.Seat is { } seat && !InputSink.IsSunk)
 		{
-			var forward = -seat.Area.GlobalBasis.Z;
+			var forward = seat.GetForwardWorld();
 			if (forward.LengthSquared() > 0.01f)
 			{
-				var seatYaw = MathF.Atan2(forward.X, forward.Z) + float.Pi;
-				_yaw = Mathf.LerpAngle(_yaw, seatYaw, Smoothing.GetWeight(3.2f, delta));
+				var seatYaw = MathF.Atan2(-forward.X, -forward.Z);
+				_yaw = Mathf.LerpAngle(_yaw, seatYaw, Smoothing.GetWeight(4.0f, delta));
 			}
 		}
 

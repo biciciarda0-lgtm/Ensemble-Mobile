@@ -155,16 +155,20 @@ public partial class MobileHud
 		partScroll.AddChild(_partGrid);
 		body.AddChild(partScroll);
 
-		// Right-side enlarged preview panel
-		var previewPanel = new PanelContainer { CustomMinimumSize = new Vector2(250, 0) };
+		// Right-side enlarged preview panel with scrollable info so buttons never clip off-screen
+		var previewPanel = new PanelContainer
+		{
+			CustomMinimumSize = new Vector2(280, 0),
+			ClipContents = true
+		};
 		previewPanel.AddThemeStyleboxOverride("panel", MakeStyle(new Color(0.09f, 0.12f, 0.17f, 0.94f), 12));
-		var previewVBox = new VBoxContainer();
-		previewVBox.AddThemeConstantOverride("separation", 10);
+		var previewVBox = new VBoxContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill };
+		previewVBox.AddThemeConstantOverride("separation", 8);
 		previewPanel.AddChild(previewVBox);
 
 		_previewImage = new TextureRect
 		{
-			CustomMinimumSize = new Vector2(210, 190),
+			CustomMinimumSize = new Vector2(210, 150),
 			StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
 			ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
 			SizeFlagsHorizontal = Control.SizeFlags.ExpandFill
@@ -189,24 +193,38 @@ public partial class MobileHud
 		_previewCategoryLabel.AddThemeColorOverride("font_color", new Color(0.62f, 0.74f, 0.90f));
 		previewVBox.AddChild(_previewCategoryLabel);
 
+		var infoScroll = new ScrollContainer
+		{
+			SizeFlagsVertical = Control.SizeFlags.ExpandFill,
+			HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
+		};
 		_previewInfoLabel = new Label
 		{
 			Text = "",
 			HorizontalAlignment = HorizontalAlignment.Center,
-			AutowrapMode = TextServer.AutowrapMode.WordSmart
+			AutowrapMode = TextServer.AutowrapMode.WordSmart,
+			SizeFlagsHorizontal = Control.SizeFlags.ExpandFill
 		};
 		_previewInfoLabel.AddThemeFontSizeOverride("font_size", 13);
 		_previewInfoLabel.AddThemeColorOverride("font_color", new Color(0.75f, 0.78f, 0.84f));
-		previewVBox.AddChild(_previewInfoLabel);
+		infoScroll.AddChild(_previewInfoLabel);
+		previewVBox.AddChild(infoScroll);
 
-		previewVBox.AddChild(new Control { SizeFlagsVertical = Control.SizeFlags.ExpandFill });
+		var tapHint = new Label
+		{
+			Text = L("Almak için parçaya tekrar dokun", "Tap part again to equip"),
+			HorizontalAlignment = HorizontalAlignment.Center,
+			Modulate = new Color(0.55f, 0.85f, 0.72f)
+		};
+		tapHint.AddThemeFontSizeOverride("font_size", 12);
+		previewVBox.AddChild(tapHint);
 
 		_previewFavButton = MakeButton("Favorite", 0, 44, ButtonBg);
 		_previewFavButton.Disabled = true;
 		_previewFavButton.Pressed += OnTogglePreviewFavorite;
 		previewVBox.AddChild(_previewFavButton);
 
-		_previewEquipButton = MakeButton("Assign & Equip", 0, 52, ActiveBg);
+		_previewEquipButton = MakeButton("Assign & Equip", 0, 50, ActiveBg);
 		_previewEquipButton.Disabled = true;
 		_previewEquipButton.Pressed += OnEquipPreviewPart;
 		previewVBox.AddChild(_previewEquipButton);
@@ -350,11 +368,12 @@ public partial class MobileHud
 			_previewCategoryLabel.Text = MobileLanguage.T(entry.Category);
 		if (_previewInfoLabel is not null)
 		{
-			var desc = GAssetManager.GetDescription(entry.AssetId);
+			var rawDesc = GAssetManager.GetDescription(entry.AssetId);
+			var desc = MobileLanguage.DescribePart(entry.AssetId, rawDesc);
 			var bounds = GAssetManager.GetBoundary(entry.AssetId).Size;
 			_previewInfoLabel.Text = string.Create(CultureInfo.InvariantCulture,
 				$"{bounds.X:0.0} × {bounds.Y:0.0} × {bounds.Z:0.0} m") +
-				(string.IsNullOrWhiteSpace(desc) ? "" : $"\n{desc}");
+				(string.IsNullOrWhiteSpace(desc) ? "" : $"\n\n{desc}");
 		}
 		if (_previewFavButton is not null)
 		{

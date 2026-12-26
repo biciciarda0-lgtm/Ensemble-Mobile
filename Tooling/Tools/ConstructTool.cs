@@ -410,22 +410,38 @@ public partial class ConstructTool : ToolBase
 
 	// Wheel cylinders are centered on local Y. Their contact plane must stay
 	// on the shaft even when a wide tire needs a half-cell origin.
+	public bool AutoSnapMechanical { get; set; } = true;
+
+	// Wheel cylinders and bearings are centered on local Y. Supports all 6 orientations (including upside-down hubs),
+	// dual tires, varying widths, and optional auto-centering disable.
 	private bool TrySnapWheel(ToolRayHit hit, Transform3D toPlot, out Vector3 position)
 	{
 		position = default;
-		if (!IsSnapping || !WheelCatalog.IsWheelAsset(AssetId) ||
+		if (!IsSnapping || !AutoSnapMechanical || !WheelCatalog.IsWheelAsset(AssetId) ||
 		    ToolCommon.FindInHierarchy<AssetHandle>(hit.Collider) is not { AssetId: 13 or 15 or 16 } hub ||
-		    !ToolCommon.IsHandleLocal(hub) || hub.GetNodeOrNull<Node3D>("Head") != hit.Collider ||
-		    hit.Normal.Dot(hub.GlobalBasis.Y) < 0.98f)
+		    !ToolCommon.IsHandleLocal(hub) || hub.GetNodeOrNull<Node3D>("Head") != hit.Collider)
+			return false;
+
+		var hubUp = hub.GlobalBasis.Y.Normalized();
+		var normalDot = hit.Normal.Normalized().Dot(hubUp);
+		if (MathF.Abs(normalDot) < 0.96f)
 			return false;
 
 		var shaft = toPlot * hub.GlobalTransform;
-		var axis = shaft.Basis.Y.Normalized();
+		var axisSign = normalDot < 0f ? -1f : 1f;
+		var axis = shaft.Basis.Y.Normalized() * axisSign;
 		var wheel = GAssetManager.GetBoundary(AssetId);
 		var localUp = new Basis(_rotation).Y;
 		if (MathF.Abs(localUp.Dot(axis)) < 0.99999f)
-			_placementRotation = shaft.Basis.Orthonormalized().GetRotationQuaternion();
-		var end = GAssetManager.GetBoundary(hub.AssetId).End.Y;
+		{
+			var baseRot = shaft.Basis.Orthonormalized().GetRotationQuaternion();
+			_placementRotation = axisSign < 0f
+				? (baseRot * new Quaternion(Vector3.Right, MathF.PI)).Normalized()
+				: baseRot;
+		}
+
+		var hubBounds = GAssetManager.GetBoundary(hub.AssetId);
+		var end = axisSign < 0f ? MathF.Abs(hubBounds.Position.Y) : hubBounds.End.Y;
 		var center = shaft.Origin + axis * (end + wheel.Size.Y * 0.5f);
 		position = (center - new Basis(_placementRotation) * wheel.GetCenter()) / GridToWorldScale;
 		return true;

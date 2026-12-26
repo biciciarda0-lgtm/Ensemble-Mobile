@@ -1,0 +1,72 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" uid="uid://chfhof1o4nmth" path="res://Scripts/Assets/AssetHandle.cs" id="1_handle"]
+
+[sub_resource type="BoxShape3D" id="LiftBaseCollider"]
+size = Vector3(1.5, 0.5, 1.5)
+
+[sub_resource type="StandardMaterial3D" id="YellowLiftMat"]
+shading_mode = 2
+albedo_color = Color(0.95, 0.72, 0.08, 1)
+metallic = 0.25
+roughness = 0.42
+
+[sub_resource type="StandardMaterial3D" id="DarkSteelMat"]
+shading_mode = 2
+albedo_color = Color(0.22, 0.24, 0.28, 1)
+metallic = 0.65
+roughness = 0.36
+
+[sub_resource type="BoxMesh" id="BasePlateMesh"]
+material = SubResource("DarkSteelMat")
+size = Vector3(1.5, 0.14, 1.5)
+
+[sub_resource type="BoxMesh" id="LiftColumnMesh"]
+material = SubResource("YellowLiftMat")
+size = Vector3(0.44, 0.26, 0.44)
+
+[sub_resource type="BoxMesh" id="TopPlatformMesh"]
+material = SubResource("YellowLiftMat")
+size = Vector3(1.42, 0.1, 1.42)
+
+[sub_resource type="BoxMesh" id="StripeMesh"]
+material = SubResource("DarkSteelMat")
+size = Vector3(1.44, 0.04, 0.14)
+
+[node name="Lift" type="StaticBody3D"]
+script = ExtResource("1_handle")
+AssetId = 130
+AssetName = &"Vehicle Lift"
+Description = &"Industrial yellow hydraulic lift.\nPlace under a build to raise, lower, rotate,\nand lock it safely while editing.\nRemove the lift to release the vehicle."
+Properties = Dictionary[StringName, Variant]({
+&"liftHeight": 0.0,
+&"liftLocked": true
+})
+MaxInstanceCount = 32
+Density = 120.0
+
+[node name="Base Collider" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+shape = SubResource("LiftBaseCollider")
+
+[node name="Base Plate" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.18, 0)
+mesh = SubResource("BasePlateMesh")
+
+[node name="Hydraulic Core" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0)
+mesh = SubResource("LiftColumnMesh")
+
+[node name="Top Platform" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 0)
+mesh = SubResource("TopPlatformMesh")
+
+[node name="Hazard Stripe A" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.21, 0.56)
+mesh = SubResource("StripeMesh")
+cast_shadow = 0
+
+[node name="Hazard Stripe B" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.21, -0.56)
+mesh = SubResource("StripeMesh")
+cast_shadow = 0

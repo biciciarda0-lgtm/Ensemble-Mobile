@@ -161,4 +161,32 @@ public static class WheelCatalog
 
 	/// <summary>Returns true only for dedicated tire assets with procedural 3D geometry.</summary>
 	public static bool IsTireAsset(int assetId) => ById.ContainsKey(assetId);
+
+	public const float MinGrip = 0.2f;
+	public const float MaxGrip = 2.0f;
+
+	/// <summary>
+	///     Returns the Jolt-safe baseline friction coefficient for a wheel archetype so sport,
+	///     off-road, tractor, dual, and kart tires behave distinctly on concrete, grass, and dirt.
+	/// </summary>
+	public static float GetDefaultGrip(WheelArchetype archetype) => archetype switch
+	{
+		WheelArchetype.Kart => 1.45f,
+		WheelArchetype.SportCar => 1.35f,
+		WheelArchetype.Tractor => 1.20f,
+		WheelArchetype.DualTire => 1.15f,
+		WheelArchetype.MonsterTruck => 1.10f,
+		WheelArchetype.OffRoad => 1.05f,
+		_ => 1.00f
+	};
+
+	/// <summary>
+	///     Resolves effective friction for a wheel asset with an optional user grip multiplier.
+	/// </summary>
+	public static float GetFrictionForAsset(int assetId, float gripMultiplier = 1f)
+	{
+		var baseGrip = ById.TryGetValue(assetId, out var spec) ? GetDefaultGrip(spec.Archetype) : 1.0f;
+		var safeMult = float.IsFinite(gripMultiplier) ? Math.Clamp(gripMultiplier, MinGrip, MaxGrip) : 1.0f;
+		return Math.Clamp(baseGrip * safeMult, MinGrip, MaxGrip);
+	}
 }
