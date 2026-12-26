@@ -901,18 +901,16 @@ public partial class MobileHud : Node, IAutoload
 
 		var profiles = new HFlowContainer();
 		vbox.AddChild(profiles);
-		foreach (var (profileName, resolution, shadows, glow) in new[] {
-			(L("Düşük","Low"),RenderResolution.P540,false,false),
-			(L("Orta","Medium"),RenderResolution.P720,false,false),
-			(L("Yüksek","High"),RenderResolution.P900,true,false),
-			("Ultra",RenderResolution.P1080,true,true)})
+		foreach (var (profileName, profile) in new[] {
+			(L("Düşük","Low"), GraphicsProfile.Low),
+			(L("Orta","Medium"), GraphicsProfile.Medium),
+			(L("Yüksek","High"), GraphicsProfile.High),
+			("Ultra", GraphicsProfile.Ultra)})
 		{
 			var choice = MakeButton(profileName,126,58,ButtonBg);
 			choice.Pressed += () =>
 			{
-				MobileGraphicsSettings.Resolution = resolution;
-				MobileGraphicsSettings.ShadowsEnabled = shadows;
-				MobileGraphicsSettings.GlowEnabled = glow;
+				MobileGraphicsSettings.ApplyProfile(profile);
 				RefreshSettingsButtons();
 			};
 			profiles.AddChild(choice);

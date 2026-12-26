@@ -1,0 +1,376 @@
+class_name WorldData
+extends RefCounted
+
+## Deterministic single source of truth for Ensemble Mobile Alpha 0.5.0 Open World.
+## Every host and client computes the exact same heights, biomes, roads, lake/river,
+## and prop placement from WORLD_SEED without network replication overhead.
+
+const WORLD_SEED := 50052026
+const HALF_SIZE := 1500.0        # Total world: 3000m x 3000m (9 km²)
+const CHUNK_SIZE := 200.0        # 15 x 15 chunk grid
+const CHUNKS_PER_AXIS := 15
+const WATER_LEVEL := -6.5        # Lake & river surface height (local Y)
+
+# Region centers (local coordinates relative to Map node at world (460, 80.4, -736))
+const HUB_HALF := 200.0          # 400m x 400m completely flat central Build Hub
+const INDUSTRIAL_CENTER := Vector2(-560.0, -300.0)
+const INDUSTRIAL_HALF := Vector2(140.0, 130.0)
+const INDUSTRIAL_HEIGHT := 1.5
+const LAKE_CENTER := Vector2(460.0, 560.0)
+const LAKE_RADIUS := 215.0
+
+# Surface identifiers for physics, audio, and dust FX
+enum SurfaceType {
+	CONCRETE = 0,
+	ASPHALT = 1,
+	GRASS = 2,
+	DIRT = 3,
+	SAND = 4,
+	ROCK = 5,
+	SNOW = 6,
+	WATER = 7,
+}
+
+# Cached deterministic road polylines (built once lazily)
+static var _roads_built := false
+static var _roads: Array[Dictionary] = []
+static var _bridges: Array[Dictionary] = []
+
+static func ensure_roads() -> void:
+	if _roads_built:
+		return
+	_roads_built = true
+	_roads.clear()
+	_bridges.clear()
+
+	# 1. Main Ring Road (Asphalt loop connecting all major regions around the Build Hub)
+	var ring_pts: Array[Vector2] = []
+	const RING_SEGS := 48
+	for i in RING_SEGS + 1:
+		var a := (float(i) / float(RING_SEGS)) * TAU
+		var r := 520.0 + 48.0 * sin(a * 2.0) + 28.0 * cos(a * 3.0 - 0.6)
+		ring_pts.append(Vector2(cos(a) * r, sin(a) * r))
+	_roads.append({"id": "ring_road", "kind": "asphalt", "width": 12.0, "points": ring_pts, "closed": true, "has_lines": true})
+
+	# 2. Four Hub Arterial Roads connecting central 400x400 hub to the Ring Road
+	_roads.append({"id": "hub_north", "kind": "asphalt", "width": 12.0, "points": [
+		Vector2(0, -195), Vector2(0, -340), Vector2(8, -485)
+	], "has_lines": true})
+	_roads.append({"id": "hub_south", "kind": "asphalt", "width": 12.0, "points": [
+		Vector2(0, 195), Vector2(-10, 360), Vector2(-20, 505)
+	], "has_lines": true})
+	_roads.append({"id": "hub_west", "kind": "asphalt", "width": 12.0, "points": [
+		Vector2(-195, 0), Vector2(-340, -15), Vector2(-430, -110), Vector2(-505, -240)
+	], "has_lines": true})
+	_roads.append({"id": "hub_east", "kind": "asphalt", "width": 12.0, "points": [
+		Vector2(195, 0), Vector2(360, 12), Vector2(540, 20)
+	], "has_lines": true})
+
+	# 3. Mountain Switchback Asphalt Road (sweeping hairpins climbing North Peak)
+	_roads.append({"id": "mountain_switchback", "kind": "asphalt", "width": 10.5, "points": [
+		Vector2(8, -485), Vector2(120, -560), Vector2(210, -640),
+		Vector2(140, -735), Vector2(-60, -765), Vector2(-200, -830),
+		Vector2(-120, -935), Vector2(70, -965), Vector2(190, -1045),
+		Vector2(90, -1150), Vector2(-80, -1185), Vector2(-180, -1260)
+	], "has_lines": true})
+
+	# 4. Forest Dirt Trails (Eastern / Northeastern pine forest)
+	_roads.append({"id": "forest_trail_main", "kind": "dirt", "width": 10.0, "points": [
+		Vector2(540, 20), Vector2(690, -80), Vector2(820, -240),
+		Vector2(920, -450), Vector2(860, -690), Vector2(690, -840),
+		Vector2(490, -890), Vector2(330, -740), Vector2(210, -640)
+	], "has_lines": false})
+	_roads.append({"id": "forest_trail_loop", "kind": "dirt", "width": 9.5, "points": [
+		Vector2(690, -80), Vector2(870, 50), Vector2(1060, 120),
+		Vector2(1180, -60), Vector2(1140, -270), Vector2(920, -450)
+	], "has_lines": false})
+
+	# 5. Desert Canyon Asphalt Highway (SW red-rock canyon corridor)
+	_roads.append({"id": "desert_highway", "kind": "asphalt", "width": 11.5, "points": [
+		Vector2(-320, 405), Vector2(-430, 520), Vector2(-560, 620),
+		Vector2(-700, 720), Vector2(-840, 810), Vector2(-990, 910),
+		Vector2(-1140, 1020)
+	], "has_lines": true})
+
+	# 6. Desert Dirt Off-Road Spur (sandy dunes loop)
+	_roads.append({"id": "desert_dirt_spur", "kind": "dirt", "width": 10.0, "points": [
+		Vector2(-560, 620), Vector2(-470, 790), Vector2(-340, 940),
+		Vector2(-500, 1090), Vector2(-720, 1050), Vector2(-840, 810)
+	], "has_lines": false})
+
+	# 7. Southern Lake Scenic Road connecting South Hub & Desert to Lake shore
+	_roads.append({"id": "lake_south_road", "kind": "asphalt", "width": 10.5, "points": [
+		Vector2(-20, 505), Vector2(110, 640), Vector2(260, 760),
+		Vector2(470, 845), Vector2(720, 760), Vector2(860, 560),
+		Vector2(870, 310), Vector2(870, 50)
+	], "has_lines": true})
+
+	# 8. Deterministic Bridges over River/Lake crossings
+	_bridges.append({
+		"id": "east_river_bridge",
+		"start": Vector2(252.0, 4.0),
+		"end": Vector2(332.0, 10.0),
+		"width": 13.0,
+		"deck_y": 0.4,
+	})
+	_bridges.append({
+		"id": "north_river_bridge",
+		"start": Vector2(198.0, -490.0),
+		"end": Vector2(278.0, -482.0),
+		"width": 13.0,
+		"deck_y": 2.2,
+	})
+	_bridges.append({
+		"id": "south_river_bridge",
+		"start": Vector2(418.0, 832.0),
+		"end": Vector2(522.0, 850.0),
+		"width": 12.5,
+		"deck_y": 1.6,
+	})
+
+static func get_roads() -> Array[Dictionary]:
+	ensure_roads()
+	return _roads
+
+static func get_bridges() -> Array[Dictionary]:
+	ensure_roads()
+	return _bridges
+
+# Smooth noise helpers (pure trigonometric multi-octave FBM: identical on every CPU/platform)
+static func _fbm_low(x: float, z: float) -> float:
+	var n := 0.0
+	n += 0.50 * sin(x * 0.0041 + 0.7) * cos(z * 0.0038 - 0.4)
+	n += 0.28 * sin((x * 0.71 + z * 0.70) * 0.0089 + 1.9)
+	n += 0.14 * cos((x * 0.65 - z * 0.76) * 0.0173 - 0.8)
+	n += 0.08 * sin((x * 0.31 + z * 0.95) * 0.0310 + 2.3)
+	return n
+
+static func _fbm_detail(x: float, z: float) -> float:
+	return (
+		0.55 * sin(x * 0.023 + cos(z * 0.019) * 1.1) +
+		0.30 * cos((x - z) * 0.037 + 0.6) +
+		0.15 * sin((x + z) * 0.059 - 1.2)
+	)
+
+static func _river_center_x(z: float) -> float:
+	# Winding river flowing from North mountains (-1100) through (290, 0) into Lake (460, 560) and South
+	return 290.0 + 95.0 * sin(z * 0.0024 + 0.35) + 42.0 * cos(z * 0.0061)
+
+static func river_distance(x: float, z: float) -> float:
+	if z < -1080.0 or z > 1360.0:
+		return 9999.0
+	return absf(x - _river_center_x(z))
+
+static func lake_distance(x: float, z: float) -> float:
+	var p := Vector2(x, z) - LAKE_CENTER
+	var warped := p.length() + 18.0 * sin(atan2(p.y, p.x) * 4.0 + 0.8)
+	return warped
+
+static func is_in_build_hub(x: float, z: float, margin: float = 0.0) -> bool:
+	return absf(x) <= (HUB_HALF + margin) and absf(z) <= (HUB_HALF + margin)
+
+static func is_in_industrial_zone(x: float, z: float, margin: float = 0.0) -> bool:
+	return (
+		absf(x - INDUSTRIAL_CENTER.x) <= (INDUSTRIAL_HALF.x + margin) and
+		absf(z - INDUSTRIAL_CENTER.y) <= (INDUSTRIAL_HALF.y + margin)
+	)
+
+static func get_biome_weights(x: float, z: float) -> Vector4:
+	# Returns Vector4(dirt, sand, rock, concrete) — remainder is meadow grass.
+	var hub_box := maxf(absf(x), absf(z))
+	var hub_w := 1.0 - smoothstep(HUB_HALF - 4.0, HUB_HALF + 32.0, hub_box)
+
+	var ind_d := maxf(
+		absf(x - INDUSTRIAL_CENTER.x) / INDUSTRIAL_HALF.x,
+		absf(z - INDUSTRIAL_CENTER.y) / INDUSTRIAL_HALF.y
+	)
+	var ind_w := 1.0 - smoothstep(0.95, 1.25, ind_d)
+
+	# Desert region (SW & South)
+	var desert_field := smoothstep(-160.0, -480.0, x) * smoothstep(140.0, 420.0, z)
+	var sand_w := clampf(desert_field * (1.0 - hub_w), 0.0, 1.0)
+
+	# Canyon rock walls along the SW desert highway
+	var canyon_wall_w := _canyon_wall_factor(x, z)
+
+	# Mountain rockiness (North)
+	var mtn_w := smoothstep(-320.0, -760.0, z) * (1.0 - smoothstep(680.0, 1080.0, absf(x - (-40.0))))
+	var rock_w := clampf(maxf(canyon_wall_w, mtn_w * 0.65), 0.0, 1.0) * (1.0 - hub_w)
+
+	# Dirt along shoreline, riverbanks, and forest trails
+	var lake_d := lake_distance(x, z)
+	var shore_dirt := (1.0 - smoothstep(LAKE_RADIUS - 18.0, LAKE_RADIUS + 26.0, lake_d))
+	var river_d := river_distance(x, z)
+	var bank_dirt := 1.0 - smoothstep(18.0, 42.0, river_d)
+	var forest_dirt := _forest_factor(x, z) * 0.14
+	var dirt_w := clampf(maxf(maxf(shore_dirt * 0.72, bank_dirt * 0.55), forest_dirt), 0.0, 1.0)
+
+	# Road proximity turns underlying bed to dirt (under dirt trails) or clean shoulder
+	var road_info := get_road_info(x, z)
+	if road_info.distance < road_info.width * 0.95:
+		if road_info.is_dirt:
+			dirt_w = maxf(dirt_w, 1.0 - smoothstep(road_info.width * 0.42, road_info.width * 0.9, road_info.distance))
+		else:
+			dirt_w = maxf(dirt_w, 0.35 * (1.0 - smoothstep(road_info.width * 0.5, road_info.width * 0.95, road_info.distance)))
+
+	var concrete_w := clampf(maxf(hub_w, ind_w * 0.95), 0.0, 1.0)
+	return Vector4(dirt_w * (1.0 - concrete_w), sand_w * (1.0 - concrete_w), rock_w * (1.0 - concrete_w), concrete_w)
+
+static func _forest_factor(x: float, z: float) -> float:
+	var east := smoothstep(320.0, 560.0, x)
+	var z_band := (1.0 - smoothstep(260.0, 460.0, z)) * smoothstep(-1050.0, -780.0, z)
+	return east * z_band
+
+static func _canyon_wall_factor(x: float, z: float) -> float:
+	# Sculpted sandstone canyon flanking the SW desert highway
+	var corridor := Vector2(x + 680.0, z - 710.0)
+	var along := (corridor.x * -0.78 + corridor.y * 0.62)
+	var across := absf(corridor.x * 0.62 + corridor.y * 0.78)
+	var in_len := 1.0 - smoothstep(380.0, 580.0, absf(along))
+	var wall_band := smoothstep(26.0, 52.0, across) * (1.0 - smoothstep(145.0, 230.0, across))
+	return in_len * wall_band
+
+static func get_road_info(x: float, z: float) -> Dictionary:
+	ensure_roads()
+	var p := Vector2(x, z)
+	var best_d := 99999.0
+	var best_w := 10.0
+	var best_dirt := false
+	for road in _roads:
+		var pts: Array = road["points"]
+		var w: float = road["width"]
+		var is_dirt: bool = (road["kind"] == "dirt")
+		for i in pts.size() - 1:
+			var a: Vector2 = pts[i]
+			var b: Vector2 = pts[i + 1]
+			var ab := b - a
+			var len_sq := ab.length_squared()
+			var t := 0.0 if len_sq < 0.001 else clampf((p - a).dot(ab) / len_sq, 0.0, 1.0)
+			var proj := a + ab * t
+			var d := p.distance_to(proj)
+			if d < best_d:
+				best_d = d
+				best_w = w
+				best_dirt = is_dirt
+	return {"distance": best_d, "width": best_w, "is_dirt": best_dirt}
+
+static func _base_terrain_height(x: float, z: float) -> float:
+	# 1. Green rolling plains everywhere outside flat hub
+	var plains := 6.5 * _fbm_low(x, z) + 2.2 * _fbm_detail(x, z)
+
+	# 2. Northern alpine mountain range (peaks ~135 m)
+	var mtn_mask := smoothstep(-340.0, -760.0, z) * (1.0 - smoothstep(760.0, 1280.0, absf(x + 40.0)))
+	var ridge_a := 0.5 + 0.5 * sin(x * 0.0046 + 0.4) * cos(z * 0.0042 - 0.5)
+	var ridge_b := absf(sin((x * 0.7 + z * 0.7) * 0.0052))
+	var mountains := mtn_mask * (52.0 + 78.0 * ridge_a + 26.0 * (1.0 - ridge_b))
+
+	# Outer world scenic perimeter ridge so players see mountains at world edges
+	var edge_d := maxf(absf(x), absf(z))
+	var rim := smoothstep(1180.0, 1460.0, edge_d) * (34.0 + 28.0 * (0.5 + 0.5 * _fbm_low(x * 1.3, z * 1.3)))
+
+	# 3. Forest hills (E/NE)
+	var forest_m := _forest_factor(x, z)
+	var forest_h := forest_m * (10.0 + 11.0 * _fbm_low(x * 1.4, z * 1.4))
+
+	# 4. Desert dunes & layered red-rock canyon walls (SW/S)
+	var desert_m := smoothstep(-180.0, -520.0, x) * smoothstep(160.0, 460.0, z)
+	var dunes := desert_m * (5.5 + 6.5 * sin(x * 0.018 + z * 0.012 + _fbm_low(x, z) * 2.0))
+	var canyon_w := _canyon_wall_factor(x, z)
+	# Terraced mesa effect matching reference 1000475868 / 1000475870
+	var raw_wall := canyon_w * (42.0 + 18.0 * (0.5 + 0.5 * _fbm_low(x * 2.1, z * 2.1)))
+	var terraced_wall : float = round(raw_wall / 9.0) * 9.0 * 0.55 + raw_wall * 0.45
+
+	var h : float = plains + mountains + rim + forest_h + dunes + terraced_wall
+
+	# 5. Lake & River carving
+	var lake_d := lake_distance(x, z)
+	if lake_d < LAKE_RADIUS + 85.0:
+		var lake_carve := 1.0 - smoothstep(LAKE_RADIUS - 35.0, LAKE_RADIUS + 85.0, lake_d)
+		var bed := WATER_LEVEL - 9.0 + 2.0 * _fbm_detail(x * 0.8, z * 0.8)
+		h = lerpf(h, bed, lake_carve)
+
+	var river_d := river_distance(x, z)
+	if river_d < 78.0:
+		var river_carve := 1.0 - smoothstep(16.0, 78.0, river_d)
+		var river_bed := WATER_LEVEL - 4.8 + 0.8 * _fbm_detail(x, z)
+		h = lerpf(h, river_bed, river_carve)
+
+	# 6. Flatten Central Build Hub (400m x 400m completely flat at y = 0.0)
+	var hub_box := maxf(absf(x), absf(z))
+	if hub_box < HUB_HALF + 85.0:
+		var hub_blend := 1.0 - smoothstep(HUB_HALF, HUB_HALF + 85.0, hub_box)
+		h = lerpf(h, 0.0, hub_blend)
+
+	# 7. Flatten Industrial Zone working yard
+	var ind_d := maxf(
+		absf(x - INDUSTRIAL_CENTER.x) / INDUSTRIAL_HALF.x,
+		absf(z - INDUSTRIAL_CENTER.y) / INDUSTRIAL_HALF.y
+	)
+	if ind_d < 1.55:
+		var ind_blend := 1.0 - smoothstep(1.0, 1.55, ind_d)
+		h = lerpf(h, INDUSTRIAL_HEIGHT, ind_blend)
+
+	return h
+
+static func get_height(x: float, z: float) -> float:
+	var h := _base_terrain_height(x, z)
+
+	# Keep desert canyon highway floor flat & cleanly drivable between sandstone walls
+	var corridor := Vector2(x + 680.0, z - 710.0)
+	var along := (corridor.x * -0.78 + corridor.y * 0.62)
+	var across := absf(corridor.x * 0.62 + corridor.y * 0.78)
+	if absf(along) < 460.0 and across < 36.0:
+		var c_blend := (1.0 - smoothstep(12.0, 36.0, across)) * (1.0 - smoothstep(350.0, 460.0, absf(along)))
+		h = lerpf(h, 1.2, c_blend)
+
+	# Smoothly flatten terrain cross-slope under roads (never under bridge river cuts)
+	var river_d := river_distance(x, z)
+	var lake_d := lake_distance(x, z)
+	if river_d > 26.0 and lake_d > LAKE_RADIUS + 4.0:
+		var rinfo := get_road_info(x, z)
+		if rinfo.distance < rinfo.width * 1.4:
+			var road_blend := 1.0 - smoothstep(rinfo.width * 0.55, rinfo.width * 1.4, rinfo.distance)
+			# Sample lightly averaged height so roads stay smooth lengthwise while flat crosswise
+			var avg := (
+				_base_terrain_height(x + 6.0, z) +
+				_base_terrain_height(x - 6.0, z) +
+				_base_terrain_height(x, z + 6.0) +
+				_base_terrain_height(x, z - 6.0)
+			) * 0.25
+			h = lerpf(h, avg, road_blend * 0.58)
+
+	# Re-enforce exact 0.0 inside central 400x400 Build Hub so Plots & TestRange never drift
+	var hub_box := maxf(absf(x), absf(z))
+	if hub_box <= HUB_HALF:
+		return 0.0
+
+	return h
+
+static func get_surface_type(x: float, z: float) -> SurfaceType:
+	var h := get_height(x, z)
+	if h < WATER_LEVEL - 0.1:
+		return SurfaceType.WATER
+	if is_in_build_hub(x, z):
+		# Test center asphalt & dirt lanes inside hub
+		if absf(x) < 65.0 and z > 28.0 and z < 88.0:
+			return SurfaceType.CONCRETE
+		if absf(x) < 90.0 and z > -121.0 and z < -99.0:
+			return SurfaceType.DIRT
+		if x > -185.0 and x < -105.0 and z > -170.0 and z < 110.0:
+			return SurfaceType.ASPHALT
+		return SurfaceType.CONCRETE
+	var rinfo := get_road_info(x, z)
+	if rinfo.distance <= rinfo.width * 0.55:
+		return SurfaceType.DIRT if rinfo.is_dirt else SurfaceType.ASPHALT
+	var w := get_biome_weights(x, z)
+	if w.w > 0.5:
+		return SurfaceType.CONCRETE
+	if h > 82.0:
+		return SurfaceType.SNOW
+	if w.z > 0.45:
+		return SurfaceType.ROCK
+	if w.y > 0.45:
+		return SurfaceType.SAND
+	if w.x > 0.45:
+		return SurfaceType.DIRT
+	return SurfaceType.GRASS

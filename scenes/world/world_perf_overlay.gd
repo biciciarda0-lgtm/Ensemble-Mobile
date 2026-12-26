@@ -1,0 +1,83 @@
+class_name WorldPerfOverlay
+extends CanvasLayer
+
+## Optional, zero-overhead-when-hidden developer performance measurement overlay.
+## Displays ONLY genuine real-time Godot Engine Performance monitors & OpenWorld stats.
+## Toggle with F3 key or call toggle_overlay() from HUD settings.
+
+@export var open_world_path: NodePath = NodePath("..")
+
+var _panel: PanelContainer
+var _label: Label
+var _open_world: Node = null
+var _update_timer := 0.0
+var _enabled := false
+
+func _ready() -> void:
+	layer = 90
+	_open_world = get_node_or_null(open_world_path)
+
+	_panel = PanelContainer.new()
+	_panel.name = "PerfPanel"
+	_panel.visible = false
+	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_panel.position = Vector2(18, 76)
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.05, 0.07, 0.11, 0.78)
+	style.corner_radius_top_left = 8
+	style.corner_radius_top_right = 8
+	style.corner_radius_bottom_left = 8
+	style.corner_radius_bottom_right = 8
+	style.content_margin_left = 12
+	style.content_margin_right = 12
+	style.content_margin_top = 8
+	style.content_margin_bottom = 8
+	_panel.add_theme_stylebox_override("panel", style)
+
+	_label = Label.new()
+	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_label.add_theme_font_size_override("font_size", 14)
+	_label.add_theme_color_override("font_color", Color(0.88, 0.96, 0.90))
+	_panel.add_child(_label)
+	add_child(_panel)
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F3:
+		toggle_overlay()
+
+func toggle_overlay() -> void:
+	_enabled = not _enabled
+	_panel.visible = _enabled
+	if _enabled:
+		_refresh_metrics()
+
+func _process(delta: float) -> void:
+	# Zero measurement overhead when closed
+	if not _enabled:
+		return
+	_update_timer += delta
+	if _update_timer >= 0.25:
+		_update_timer = 0.0
+		_refresh_metrics()
+
+func _refresh_metrics() -> void:
+	var fps := Engine.get_frames_per_second()
+	var frame_ms := Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+	var phys_ms := Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
+	var draws := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+	var mem_mb := Performance.get_monitor(Performance.MEMORY_STATIC) / (1024.0 * 1024.0)
+
+	var text := "PERF (F3)\n"
+	text += "FPS: %d | Process: %.2f ms\n" % [fps, frame_ms]
+	text += "Physics: %.2f ms (120 Hz)\n" % phys_ms
+	text += "Draw Calls: %d | RAM: %.1f MB\n" % [draws, mem_mb]
+
+	if _open_world and _open_world.has_method("get_perf_stats"):
+		var s: Dictionary = _open_world.call("get_perf_stats")
+		text += "Vis Chunks: %d / %d\n" % [s["vis_chunks"], s["max_vis_chunks"]]
+		text += "Phys Tiles (1m): %d\n" % s["phys_tiles"]
+		text += "Foliage Regions: %d / %d\n" % [s["foliage_regions"], s["max_foliage"]]
+		text += "Jobs (run/ready): %d / %d\n" % [s["inflight_jobs"], s["ready_jobs"]]
+		text += "Last Build: %.2f ms" % s["last_build_ms"]
+
+	_label.text = text

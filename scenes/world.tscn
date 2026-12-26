@@ -8,23 +8,26 @@
 [ext_resource type="Script" uid="uid://deifgknfa4son" path="res://Scripts/Plots/PlotManager.cs" id="15_7t5mc"]
 [ext_resource type="ArrayMesh" uid="uid://brgrd3hjktrcx" path="res://assets/meshes/plots_base.obj" id="18_lakw3"]
 [ext_resource type="PackedScene" uid="uid://cpjdka33c6ypj" path="res://scenes/map.tscn" id="19_map"]
-[ext_resource type="Texture2D" path="res://assets/textures/concrete_pad.png" id="20_concrete"]
+[ext_resource type="Texture2D" path="res://assets/map/textures/part3/concrete_albedo.png" id="20_concrete"]
 
 [sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_i6g32"]
 points = PackedVector3Array(-80, -1, -20, -80, -1, 20, -76, 0, -16, 80, -1, -20, -76, 0, 16, 80, -1, 20, 76, 0, -16, 76, 0, 16)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_7t5mc"]
-albedo_color = Color(0.86, 0.87, 0.89, 1)
+albedo_color = Color(0.88, 0.89, 0.90, 1)
 albedo_texture = ExtResource("20_concrete")
-roughness = 0.9
-uv1_scale = Vector3(0.25, 0.25, 0.25)
+roughness = 0.88
+uv1_scale = Vector3(0.22, 0.22, 0.22)
 uv1_triplanar = true
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_mobile"]
-sky_top_color = Color(0.32, 0.52, 0.78, 1)
-sky_horizon_color = Color(0.72, 0.80, 0.88, 1)
-ground_bottom_color = Color(0.28, 0.30, 0.32, 1)
-ground_horizon_color = Color(0.62, 0.66, 0.68, 1)
+sky_top_color = Color(0.18, 0.48, 0.84, 1)
+sky_horizon_color = Color(0.68, 0.82, 0.94, 1)
+sky_curve = 0.14
+ground_bottom_color = Color(0.28, 0.34, 0.28, 1)
+ground_horizon_color = Color(0.64, 0.72, 0.76, 1)
+sun_angle_max = 22.0
+sun_curve = 0.12
 
 [sub_resource type="Sky" id="Sky_mobile"]
 sky_material = SubResource("ProceduralSkyMaterial_mobile")
@@ -33,11 +36,20 @@ sky_material = SubResource("ProceduralSkyMaterial_mobile")
 background_mode = 2
 sky = SubResource("Sky_mobile")
 ambient_light_source = 2
-ambient_light_color = Color(0.79, 0.87, 0.99, 1)
-ambient_light_energy = 0.6
-ambient_light_sky_contribution = 0.0
+ambient_light_color = Color(0.76, 0.86, 0.98, 1)
+ambient_light_energy = 0.58
+ambient_light_sky_contribution = 0.25
 reflected_light_source = 2
+tonemap_mode = 2
+fog_enabled = true
+fog_light_color = Color(0.74, 0.84, 0.94, 1)
+fog_sun_scatter = 0.22
+fog_density = 0.00042
+fog_aerial_perspective = 0.45
+fog_sky_affect = 0.35
 glow_enabled = false
+glow_intensity = 0.35
+glow_bloom = 0.1
 
 [node name="World" type="Node3D" unique_id=1840370715]
 script = ExtResource("1_o8fc1")
@@ -103,9 +115,9 @@ environment = SubResource("Environment_264po")
 
 [node name="SunLight" type="DirectionalLight3D" parent="Sky" unique_id=1782178301]
 transform = Transform3D(0.63046616, 0.38466057, -0.6742022, 0, 0.8685747, 0.49555823, 0.7762167, -0.3124327, 0.547607, -0.6742022, 0.49555823, 0.547607)
-light_color = Color(1, 0.955, 0.87, 1)
-light_energy = 0.95
+light_color = Color(1, 0.945, 0.85, 1)
+light_energy = 1.08
 shadow_enabled = false
-directional_shadow_max_distance = 64.0
+directional_shadow_max_distance = 72.0
 
 [node name="Map" parent="." unique_id=125306369 instance=ExtResource("19_map")]

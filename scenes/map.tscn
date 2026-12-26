@@ -1,22 +1,13 @@
 [gd_scene format=3 uid="uid://cpjdka33c6ypj"]
 
 [ext_resource type="Script" path="res://scenes/test_range.gd" id="range"]
-[ext_resource type="Texture2D" path="res://assets/textures/ground_grass_dirt.png" id="1_ground"]
+[ext_resource type="Script" path="res://scenes/world/open_world.gd" id="open_world"]
+[ext_resource type="Script" path="res://scenes/world/road_network.gd" id="road_network"]
+[ext_resource type="Script" path="res://scenes/world/world_graphics_controller.gd" id="gfx_ctrl"]
+[ext_resource type="Script" path="res://scenes/world/world_perf_overlay.gd" id="perf_overlay"]
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_ground"]
-size = Vector3(2000, 1, 2000)
-
-[sub_resource type="PlaneMesh" id="PlaneMesh_ground"]
-size = Vector2(2000, 2000)
-subdivide_width = 1
-subdivide_depth = 1
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ground"]
-albedo_color = Color(0.95, 0.95, 0.92, 1)
-albedo_texture = ExtResource("1_ground")
-roughness = 0.95
-metallic = 0.0
-uv1_scale = Vector3(200, 200, 1)
+[sub_resource type="BoxShape3D" id="BoxShape3D_hub_floor"]
+size = Vector3(400, 1, 400)
 
 [node name="Map" type="Node3D" unique_id=1930571466]
 
@@ -24,13 +15,22 @@ uv1_scale = Vector3(200, 200, 1)
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 460, 79.9, -736)
 
 [node name="Collider" type="CollisionShape3D" parent="Terrain" unique_id=1117092642]
-shape = SubResource("BoxShape3D_ground")
+shape = SubResource("BoxShape3D_hub_floor")
 
-[node name="Mesh" type="MeshInstance3D" parent="Terrain" unique_id=1117092643]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
-cast_shadow = 0
-mesh = SubResource("PlaneMesh_ground")
-surface_material_override/0 = SubResource("StandardMaterial3D_ground")
+[node name="OpenWorld" type="Node3D" parent="." unique_id=1930571500]
+position = Vector3(460, 80.4, -736)
+script = ExtResource("open_world")
+
+[node name="RoadNetwork" type="Node3D" parent="OpenWorld" unique_id=1930571501]
+script = ExtResource("road_network")
+
+[node name="GraphicsController" type="Node" parent="OpenWorld" unique_id=1930571502]
+script = ExtResource("gfx_ctrl")
+open_world_path = NodePath("..")
+
+[node name="PerfOverlay" type="CanvasLayer" parent="OpenWorld" unique_id=1930571503]
+script = ExtResource("perf_overlay")
+open_world_path = NodePath("..")
 
 [node name="TestRange" type="StaticBody3D" parent="."]
 position = Vector3(460, 80.4, -736)

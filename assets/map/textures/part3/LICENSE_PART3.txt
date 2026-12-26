@@ -1,0 +1,19 @@
+Ensemble Mobile Alpha 0.5.0 Part 3 — World Textures License Notice
+===================================================================
+
+All PNG textures in this directory were procedurally generated specifically
+for Ensemble Mobile Alpha 0.5.0 Part 3 using Python (NumPy + Pillow) and are
+released under the Creative Commons CC0 1.0 Universal Public Domain Dedication
+(https://creativecommons.org/publicdomain/zero/1.0/).
+
+Included textures (all 512x512 seamless power-of-two PNGs):
+- grass_albedo.png     (512x512) — Stylized alpine meadow grass
+- dirt_albedo.png      (512x512) — Packed earth and forest dirt trail
+- sand_albedo.png      (512x512) — Warm desert sand with wind ripples
+- rock_albedo.png      (512x512) — Stratified cliff and mountain rock
+- asphalt_albedo.png   (512x512) — Weathered road asphalt aggregate
+- concrete_albedo.png  (512x512) — Poured concrete slab with expansion joints
+
+Android compression compatibility:
+All textures are power-of-two seamless PNGs compatible with ETC2/ASTC VRAM
+compression and mipmaps enabled in project.godot.

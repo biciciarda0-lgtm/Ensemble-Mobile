@@ -15,9 +15,19 @@ public enum RenderResolution
 	Native = 0
 }
 
+public enum GraphicsProfile
+{
+	Low = 0,
+	Medium = 1,
+	High = 2,
+	Ultra = 3
+}
+
 /// <summary>
 ///     Manages adjustable 3D render resolution (keeping UI sharp at native resolution),
-///     FPS cap, shadows, and glow with live application and persistence via <see cref="UserData" />.
+///     FPS cap, shadows, glow, and visual-only graphics profiles (Low/Medium/High/Ultra)
+///     with live application and persistence via <see cref="UserData" />.
+///     Never modifies physics frequency (120 Hz Jolt Physics remains fixed).
 /// </summary>
 public static class MobileGraphicsSettings
 {
@@ -26,6 +36,7 @@ public static class MobileGraphicsSettings
 	private const string FpsLimitKey = "fps_limit";
 	private const string ShadowsKey = "shadows_enabled";
 	private const string GlowKey = "glow_enabled";
+	private const string ProfileKey = "graphics_profile";
 
 	private const float MinScale = 0.25f;
 	private const float MaxScale = 1.0f;
@@ -45,10 +56,61 @@ public static class MobileGraphicsSettings
 
 	private static bool _loaded;
 	private static RenderResolution _resolution = RenderResolution.P720;
+	private static GraphicsProfile _profile = GraphicsProfile.Medium;
 	private static int _fpsLimit = 60;
 	private static bool _shadowsEnabled;
 	private static bool _glowEnabled;
 	private static bool _vsyncDisableUnsupported;
+
+	public static GraphicsProfile Profile
+	{
+		get
+		{
+			EnsureLoaded();
+			return _profile;
+		}
+		set
+		{
+			EnsureLoaded();
+			_profile = value;
+			UserData.SetValue(Section, ProfileKey, (int)value);
+			SettingsChanged?.Invoke();
+		}
+	}
+
+	public static void ApplyProfile(GraphicsProfile profile)
+	{
+		EnsureLoaded();
+		_profile = profile;
+		UserData.SetValue(Section, ProfileKey, (int)profile);
+		switch (profile)
+		{
+			case GraphicsProfile.Low:
+				_resolution = RenderResolution.P540;
+				_shadowsEnabled = false;
+				_glowEnabled = false;
+				break;
+			case GraphicsProfile.Medium:
+				_resolution = RenderResolution.P720;
+				_shadowsEnabled = false;
+				_glowEnabled = false;
+				break;
+			case GraphicsProfile.High:
+				_resolution = RenderResolution.P900;
+				_shadowsEnabled = true;
+				_glowEnabled = false;
+				break;
+			case GraphicsProfile.Ultra:
+				_resolution = RenderResolution.P1080;
+				_shadowsEnabled = true;
+				_glowEnabled = true;
+				break;
+		}
+		UserData.SetValue(Section, ResolutionKey, (int)_resolution);
+		UserData.SetValue(Section, ShadowsKey, _shadowsEnabled);
+		UserData.SetValue(Section, GlowKey, _glowEnabled);
+		SettingsChanged?.Invoke();
+	}
 
 	public static RenderResolution Resolution
 	{
@@ -157,9 +219,9 @@ public static class MobileGraphicsSettings
 		ApplySceneEffects(root);
 
 		Log.Information(
-			"Applied graphics settings: Resolution={Resolution} (scale={Scale:F3}, window={W}x{H}), " +
+			"Applied graphics settings: Profile={Profile}, Resolution={Resolution} (scale={Scale:F3}, window={W}x{H}), " +
 			"MaxFps={MaxFps}, Shadows={Shadows}, Glow={Glow}",
-			GetResolutionLabel(_resolution), scale, size.X, size.Y,
+			_profile, GetResolutionLabel(_resolution), scale, size.X, size.Y,
 			GetFpsLimitLabel(_fpsLimit), _shadowsEnabled, _glowEnabled);
 	}
 
@@ -197,6 +259,13 @@ public static class MobileGraphicsSettings
 			if (node is WorldEnvironment { Environment: not null } env)
 				env.Environment.GlowEnabled = _glowEnabled;
 		}
+
+		// Sync visual-only world profile (LOD distances, foliage range, fog, water quality, clouds)
+		foreach (var node in root.FindChildren("GraphicsController", "", true, false))
+		{
+			if (node.HasMethod("apply_profile"))
+				node.Call("apply_profile", (int)_profile);
+		}
 	}
 
 	private static void EnsureLoaded()
@@ -205,6 +274,11 @@ public static class MobileGraphicsSettings
 			return;
 
 		_loaded = true;
+
+		var rawProfile = UserData.GetValue(Section, ProfileKey, (int)GraphicsProfile.Medium).AsInt32();
+		_profile = Enum.IsDefined(typeof(GraphicsProfile), rawProfile)
+			? (GraphicsProfile)rawProfile
+			: GraphicsProfile.Medium;
 
 		var rawRes = UserData.GetValue(Section, ResolutionKey, (int)RenderResolution.P720).AsInt32();
 		_resolution = Enum.IsDefined(typeof(RenderResolution), rawRes)

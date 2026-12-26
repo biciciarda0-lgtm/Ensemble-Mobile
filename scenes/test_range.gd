@@ -1,12 +1,17 @@
 extends StaticBody3D
 
-# Alpha 0.4.2 expanded world:
-# 1. Wide flat central build zone (r < 195 m)
-# 2. Gentle rolling grassy terrain & small hills (195 m <= r < 430 m)
-# 3. Winding dirt tracks with smooth transitions
-# 4. Distant mountain ring (430 m <= r <= 760 m)
-# 5. Sparse low-poly trees (MultiMeshInstance3D) and simple high-altitude clouds
-# 6. Preserved & refined slope test ramps (10, 20, 30, 45 deg) and suspension bumps
+## Ensemble Mobile Alpha 0.5.0 — Professional Vehicle Test Center
+## Placed inside the flat 400x400 m Build Hub (Plots at z in [-20..20] remain completely clear).
+## Contains:
+##  - 10°, 20°, 30°, 45° slope test ramps with labels
+##  - 260m acceleration drag strip + marked braking test zone
+##  - Slalom pylon handling course
+##  - Progressive washboard suspension bumps
+##  - Staggered cross-axle articulation test mounds
+##  - Off-road rocky crawl lane
+##  - 4 distinct friction surface test pads (Asphalt, Concrete, Dirt, Sand)
+##  - Wide turnaround aprons & preserved DirtGripZone for legacy compatibility
+
 var surface := SurfaceTool.new()
 
 func vertex(p: Vector3, shade: Color) -> void:
@@ -17,174 +22,117 @@ func strip(a: Vector3, b: Vector3, c: Vector3, d: Vector3, shade: Color) -> void
 	for p: Vector3 in [a, b, c, a, c, d]:
 		vertex(p, shade)
 
-func road_factor(x: float, z: float) -> float:
-	var track_a := absf(x - 62.0 * sin(z / 88.0))
-	var track_b := absf(z - 54.0 * cos(x / 96.0))
-	var d := minf(track_a, track_b)
-	return 1.0 - smoothstep(5.5, 14.0, d)
-
-func hill(x: float, z: float) -> float:
-	var r := Vector2(x * 0.85, z).length()
-	var road := road_factor(x, z)
-
-	# Rolling meadow zone (gentle drivable hills and hollows)
-	var meadow := smoothstep(195.0, 320.0, r) * (1.0 - smoothstep(420.0, 520.0, r))
-	var rolling := (
-		5.5 * sin(x / 46.0) * cos(z / 52.0) +
-		3.2 * sin((x + z) / 34.0) +
-		2.0 * cos((x - z) / 26.0)
-	)
-	var meadow_h := meadow * (4.0 + rolling) * (1.0 - 0.72 * road)
-
-	# Distant scenic mountain ring far away from the build zone
-	var ring := smoothstep(430.0, 620.0, r) * (1.0 - smoothstep(690.0, 780.0, r))
-	var ridge := (
-		46.0 +
-		26.0 * sin(x / 68.0) +
-		22.0 * cos(z / 58.0) +
-		14.0 * sin((x + z) / 42.0)
-	)
-	var mountain_h := ring * maxf(0.0, ridge) * (1.0 - 0.45 * road)
-
-	# Slightly recessed under the flat center so base plane never z-fights
-	return -0.10 + meadow_h + mountain_h
-
-func point(x: float, z: float) -> Vector3:
-	return Vector3(x, hill(x, z), z)
-
-func terrain_color(x: float, z: float, y: float) -> Color:
-	var road := road_factor(x, z)
-	var grass_a := Color("69964f")
-	var grass_b := Color("558040")
-	var grass := grass_a.lerp(grass_b, 0.5 + 0.5 * sin(x / 45.0) * cos(z / 45.0))
-	var dirt := Color("9c7d5a")
-	var rock := Color("7d746b")
-	var snow := Color("edf1f5")
-
-	var base := grass.lerp(dirt, road * 0.85)
-	if y > 14.0:
-		base = base.lerp(rock, smoothstep(14.0, 44.0, y))
-	if y > 58.0:
-		base = base.lerp(snow, smoothstep(58.0, 76.0, y))
-	return base
-
-func lane(x: float, start: float, end: float, h1: float, h2: float, shade: Color) -> void:
-	var a := Vector3(x - 5.5, h1, start)
-	var b := Vector3(x + 5.5, h1, start)
-	var c := Vector3(x + 5.5, h2, end)
-	var d := Vector3(x - 5.5, h2, end)
+func lane(x: float, start: float, end: float, h1: float, h2: float, shade: Color, half_w: float = 5.5) -> void:
+	var a := Vector3(x - half_w, h1, start)
+	var b := Vector3(x + half_w, h1, start)
+	var c := Vector3(x + half_w, h2, end)
+	var d := Vector3(x - half_w, h2, end)
 	strip(a, b, c, d, shade)
 	strip(a, d, Vector3(d.x, -0.05, end), Vector3(a.x, -0.05, start), shade.darkened(0.32))
 	strip(b, Vector3(b.x, -0.05, start), Vector3(c.x, -0.05, end), c, shade.darkened(0.32))
 
-func _add_trees() -> void:
-	var trunk_mesh := CylinderMesh.new()
-	trunk_mesh.top_radius = 0.28
-	trunk_mesh.bottom_radius = 0.42
-	trunk_mesh.height = 3.2
-	trunk_mesh.radial_segments = 6
-	var trunk_mat := StandardMaterial3D.new()
-	trunk_mat.albedo_color = Color("6b4b32")
-	trunk_mat.roughness = 0.95
-	trunk_mesh.material = trunk_mat
+func _add_label(text: String, pos: Vector3, color: Color = Color.WHITE, size: float = 0.05) -> void:
+	var label := Label3D.new()
+	label.text = text
+	label.position = pos
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.pixel_size = size
+	label.modulate = color
+	label.outline_size = 6
+	add_child(label)
 
-	var crown_mesh := CylinderMesh.new()
-	crown_mesh.top_radius = 0.1
-	crown_mesh.bottom_radius = 2.4
-	crown_mesh.height = 5.4
-	crown_mesh.radial_segments = 7
-	var crown_mat := StandardMaterial3D.new()
-	crown_mat.albedo_color = Color("3f7a38")
-	crown_mat.roughness = 0.9
-	crown_mesh.material = crown_mat
+func _add_surface_pad(node_name: String, center: Vector3, size: Vector3, friction: float, tex_path: String, tint: Color, label_text: String) -> void:
+	var body := StaticBody3D.new()
+	body.name = node_name
+	var phys := PhysicsMaterial.new()
+	phys.friction = friction
+	phys.bounce = 0.0
+	body.physics_material_override = phys
 
-	var positions: Array[Transform3D] = []
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 402026
-	for _i in 120:
-		var angle := rng.randf() * TAU
-		var dist := rng.randf_range(215.0, 440.0)
-		var x := cos(angle) * dist / 0.85
-		var z := sin(angle) * dist
-		if road_factor(x, z) > 0.25:
-			continue
-		var y := hill(x, z)
-		if y > 24.0:
-			continue
-		var s := rng.randf_range(0.85, 1.45)
-		var t := Transform3D(Basis.IDENTITY.scaled(Vector3(s, s, s)), Vector3(x, y, z))
-		positions.append(t)
+	var col := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	col.shape = box
+	col.position = center
+	body.add_child(col)
 
-	if positions.is_empty():
-		return
+	var bm := BoxMesh.new()
+	bm.size = Vector3(size.x, 0.06, size.z)
+	var mat := StandardMaterial3D.new()
+	var tex := load(tex_path) as Texture2D
+	if tex:
+		mat.albedo_texture = tex
+		mat.uv1_scale = Vector3(0.22, 0.22, 1.0)
+		mat.uv1_triplanar = true
+	mat.albedo_color = tint
+	mat.roughness = 0.90
+	var mi := MeshInstance3D.new()
+	mi.mesh = bm
+	mi.material_override = mat
+	mi.position = Vector3(center.x, 0.03, center.z)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	body.add_child(mi)
 
-	var trunks := MultiMesh.new()
-	trunks.transform_format = MultiMesh.TRANSFORM_3D
-	trunks.mesh = trunk_mesh
-	trunks.instance_count = positions.size()
+	add_child(body)
+	if label_text != "":
+		_add_label(label_text, Vector3(center.x, 2.2, center.z - size.z * 0.5 - 2.0), Color(0.95, 0.97, 1.0), 0.042)
 
-	var crowns := MultiMesh.new()
-	crowns.transform_format = MultiMesh.TRANSFORM_3D
-	crowns.mesh = crown_mesh
-	crowns.instance_count = positions.size()
-
-	for i in positions.size():
-		var t := positions[i]
-		trunks.set_instance_transform(i, t.translated_local(Vector3(0, 1.6, 0)))
-		crowns.set_instance_transform(i, t.translated_local(Vector3(0, 4.9, 0)))
-
-	var trunk_node := MultiMeshInstance3D.new()
-	trunk_node.multimesh = trunks
-	trunk_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(trunk_node)
-
-	var crown_node := MultiMeshInstance3D.new()
-	crown_node.multimesh = crowns
-	crown_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(crown_node)
-
-func _add_clouds() -> void:
-	var cloud_mesh := BoxMesh.new()
-	cloud_mesh.size = Vector3(36.0, 4.5, 22.0)
-	var cloud_mat := StandardMaterial3D.new()
-	cloud_mat.albedo_color = Color(0.96, 0.97, 0.99, 0.82)
-	cloud_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	cloud_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	cloud_mesh.material = cloud_mat
+func _add_slalom_course() -> void:
+	var cone_mesh := CylinderMesh.new()
+	cone_mesh.top_radius = 0.14
+	cone_mesh.bottom_radius = 0.42
+	cone_mesh.height = 1.15
+	cone_mesh.radial_segments = 6
+	var cone_mat := StandardMaterial3D.new()
+	cone_mat.albedo_color = Color(0.98, 0.42, 0.08)
+	cone_mat.roughness = 0.65
+	cone_mesh.material = cone_mat
 
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = cloud_mesh
-	mm.instance_count = 24
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 9001
-	for i in 24:
-		var pos := Vector3(rng.randf_range(-520.0, 520.0), rng.randf_range(120.0, 165.0), rng.randf_range(-520.0, 520.0))
-		var sc := Vector3(rng.randf_range(0.8, 1.8), rng.randf_range(0.8, 1.4), rng.randf_range(0.8, 1.8))
-		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(sc), pos))
+	mm.mesh = cone_mesh
+	const COUNT := 10
+	mm.instance_count = COUNT
+	for i in COUNT:
+		var side := -4.5 if (i % 2 == 0) else 4.5
+		var z := -110.0 + float(i) * 20.0
+		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(-114.0 + side, 0.58, z)))
 
-	var clouds := MultiMeshInstance3D.new()
-	clouds.multimesh = mm
-	clouds.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(clouds)
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "SlalomCones"
+	mmi.multimesh = mm
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mmi)
+	_add_label("SLALOM", Vector3(-114.0, 2.6, -122.0), Color(1.0, 0.72, 0.25), 0.05)
+
+func _add_drag_and_brake_strip() -> void:
+	# 260m straight asphalt drag strip + 70m high-grip brake zone
+	_add_surface_pad(
+		"AccelerationStrip",
+		Vector3(-145.0, -0.09, -35.0),
+		Vector3(16.0, 0.2, 260.0),
+		1.08,
+		"res://assets/map/textures/part3/asphalt_albedo.png",
+		Color(0.92, 0.92, 0.94),
+		"DRAG 260m"
+	)
+	_add_surface_pad(
+		"BrakeTestZone",
+		Vector3(-145.0, -0.09, 130.0),
+		Vector3(16.0, 0.2, 70.0),
+		1.15,
+		"res://assets/map/textures/part3/asphalt_albedo.png",
+		Color(1.0, 0.85, 0.82),
+		"BRAKE ZONE"
+	)
+	for m in [50, 100, 150, 200]:
+		_add_label(str(m) + "m", Vector3(-156.5, 2.2, -165.0 + float(m)), Color(0.95, 0.95, 0.90), 0.04)
 
 func _ready() -> void:
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	surface.set_smooth_group(-1)
-	const STEP := 16
-	for x in range(-752, 752, STEP):
-		for z in range(-752, 752, STEP):
-			var a := point(x, z)
-			var b := point(x + STEP, z)
-			var c := point(x + STEP, z + STEP)
-			var d := point(x, z + STEP)
-			var y := maxf(maxf(a.y, b.y), maxf(c.y, d.y))
-			if y > -0.05:
-				var cx := x + STEP * 0.5
-				var cz := z + STEP * 0.5
-				strip(a, b, c, d, terrain_color(cx, cz, y))
 
-	# Slope test ramps (10, 20, 30, 45 deg)
+	# 1. Slope test ramps (10, 20, 30, 45 deg)
 	for i in 4:
 		var angle: int = [10, 20, 30, 45][i]
 		var x := -48.0 + 32.0 * i
@@ -193,26 +141,41 @@ func _ready() -> void:
 		lane(x, 38, 53, 0, height, color)
 		lane(x, 53, 64, height, height, color)
 		lane(x, 64, 79, height, 0, color)
-		var label := Label3D.new()
-		label.text = str(angle) + "°"
-		label.position = Vector3(x, height + 2.2, 53)
-		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		label.pixel_size = 0.045
-		add_child(label)
+		_add_label(str(angle) + "°", Vector3(x, height + 2.2, 53), Color.WHITE, 0.048)
 
-	# Suspension washboard test bumps
+	# 2. Progressive washboard suspension bumps
 	for i in 12:
 		var start := -78.0 + i * 3.0
 		var h := 0.06 + 0.025 * i
 		lane(0, start, start + 0.65, 0, h, Color("eda651"))
 		lane(0, start + 0.65, start + 1.3, h, 0, Color("e3b573"))
+	_add_label("BUMPS", Vector3(0.0, 2.4, -84.0), Color(1.0, 0.85, 0.45), 0.045)
+
+	# 3. Staggered cross-axle articulation test course
+	for i in 8:
+		var z0 := -86.0 + i * 6.5
+		var side_x := 31.0 if (i % 2 == 0) else 37.0
+		var h := 0.45 + 0.06 * (i % 3)
+		lane(side_x, z0, z0 + 2.2, 0, h, Color("4b94c7"), 2.8)
+		lane(side_x, z0 + 2.2, z0 + 4.4, h, 0, Color("3c7aa8"), 2.8)
+	_add_label("CROSS-AXLE", Vector3(34.0, 2.4, -92.0), Color(0.65, 0.88, 1.0), 0.045)
+
+	# 4. Rocky crawl lane (off-road torque & ground clearance)
+	for i in 14:
+		var rx := -46.0 + sin(float(i) * 1.7) * 3.6
+		var rz := -86.0 + float(i) * 3.8
+		var rh := 0.28 + 0.14 * (0.5 + 0.5 * cos(float(i) * 2.3))
+		lane(rx, rz, rz + 1.4, 0, rh, Color("7d736a"), 1.9)
+		lane(rx, rz + 1.4, rz + 2.8, rh, 0, Color("696058"), 1.9)
+	_add_label("ROCK CRAWL", Vector3(-46.0, 2.4, -92.0), Color(0.90, 0.84, 0.78), 0.045)
 
 	surface.generate_normals()
 	var mesh := surface.commit()
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 0.96
+	mat.roughness = 0.92
 	var view := MeshInstance3D.new()
+	view.name = "TestRangeMeshes"
 	view.mesh = mesh
 	view.material_override = mat
 	view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -224,10 +187,11 @@ func _ready() -> void:
 	physics_material_override = grass_mat
 
 	var collision := CollisionShape3D.new()
+	collision.name = "TestRangeCollision"
 	collision.shape = mesh.create_trimesh_shape()
 	add_child(collision)
 
-	# Concrete test apron with higher grip around slope ramps and washboard lane
+	# Concrete apron under slope ramps (preserved exact coordinates)
 	var concrete_body := StaticBody3D.new()
 	concrete_body.name = "ConcreteGripZone"
 	var concrete_phys := PhysicsMaterial.new()
@@ -242,7 +206,7 @@ func _ready() -> void:
 	concrete_body.add_child(concrete_col)
 	add_child(concrete_body)
 
-	# Dirt test track zone with lower grip for controlled slip and dust feedback
+	# Dirt test track zone (preserved exact coordinates for dust/audio compatibility)
 	var dirt_body := StaticBody3D.new()
 	dirt_body.name = "DirtGripZone"
 	var dirt_phys := PhysicsMaterial.new()
@@ -257,5 +221,12 @@ func _ready() -> void:
 	dirt_body.add_child(dirt_col)
 	add_child(dirt_body)
 
-	_add_trees()
-	_add_clouds()
+	# 5. Four dedicated Surface Test Pads (friction & audio comparison)
+	_add_surface_pad("PadAsphalt", Vector3(-75.0, -0.09, 132.0), Vector3(34.0, 0.2, 28.0), 1.10, "res://assets/map/textures/part3/asphalt_albedo.png", Color.WHITE, "ASPHALT")
+	_add_surface_pad("PadConcrete", Vector3(-25.0, -0.09, 132.0), Vector3(34.0, 0.2, 28.0), 1.05, "res://assets/map/textures/part3/concrete_albedo.png", Color.WHITE, "CONCRETE")
+	_add_surface_pad("PadDirt", Vector3(25.0, -0.09, 132.0), Vector3(34.0, 0.2, 28.0), 0.60, "res://assets/map/textures/part3/dirt_albedo.png", Color.WHITE, "DIRT")
+	_add_surface_pad("PadSand", Vector3(75.0, -0.09, 132.0), Vector3(34.0, 0.2, 28.0), 0.48, "res://assets/map/textures/part3/sand_albedo.png", Color.WHITE, "SAND")
+
+	# 6. Drag strip, Brake zone & Slalom course
+	_add_drag_and_brake_strip()
+	_add_slalom_course()

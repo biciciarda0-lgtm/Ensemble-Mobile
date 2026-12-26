@@ -1,0 +1,981 @@
+class_name OpenWorld
+extends Node3D
+
+## Ensemble Mobile Alpha 0.5.0 PART 3 REV2 — 3000m x 3000m (9 km²) Open World
+## Major Rev2 Upgrades:
+##  1. Decoupled Visual Chunks (200m, 3 LODs: 4m / 10m / 25m + 4m edge skirts)
+##     and Physical Terrain Tiles (50m x 50m HeightMapShape3D at EXACT 1.0m resolution).
+##  2. Physics tracks ALL Players/*/Character (fixing Rev1 bug) AND ALL Plots descendant
+##     RigidBody3D vehicles (remote-controlled, parked, far-away, multiplayer) with velocity lookahead.
+##  3. Physics tile loading is 100% independent of graphics profiles or camera view distance.
+##  4. True WorkerThreadPool async terrain/heightmap/foliage generation with strict thread-safety
+##     and deduplicated priority queue (Physics > Near Visual > Far Visual > Foliage).
+##  5. Bounded LRU caches actually free distant visual chunks & foliage MultiMeshes (no RAM growth).
+##  6. Per-biome Jolt PhysicsMaterial friction on every 50m x 50m physics tile.
+
+# Visual chunk settings (15 x 15 = 225 chunks of 200m x 200m)
+const LOD0_DIVS := 50   # 4.0m vertex spacing (near)
+const LOD1_DIVS := 20   # 10.0m vertex spacing (mid)
+const LOD2_DIVS := 8    # 25.0m vertex spacing (far)
+const SKIRT_DEPTH := 4.0
+const MAX_VISUAL_CHUNKS := 85
+const MAX_FOLIAGE_REGIONS := 48
+const VISUAL_EVICT_MARGIN := 180.0
+const FOLIAGE_EVICT_MARGIN := 140.0
+
+# Physical terrain tile settings (60 x 60 = 3600 tiles of 50m x 50m, 1.0m HeightMapShape3D)
+const PHYS_TILE_SIZE := 50.0
+const PHYS_TILES_PER_AXIS := 60
+const PHYS_SAMPLES := 51           # 51x51 vertices -> exact 1.0m x 1.0m spacing
+const PHYS_LOAD_RADIUS := 140.0    # Always loaded around EVERY active player/vehicle
+const PHYS_UNLOAD_RADIUS := 205.0  # Hysteresis margin prevents border thrashing
+const PHYS_LOOKAHEAD_SEC := 1.5    # Velocity prediction for high-speed vehicles / jetpacks
+const PHYS_LOOKAHEAD_MAX := 120.0
+const MAX_PHYS_APPLY_PER_FRAME := 6
+const MAX_VIS_APPLY_PER_FRAME := 2
+const MAX_FOL_APPLY_PER_FRAME := 1
+
+var _terrain_mat: ShaderMaterial
+var _water_mat: ShaderMaterial
+var _trunk_mat: StandardMaterial3D
+var _pine_mat: StandardMaterial3D
+var _leaf_mat: StandardMaterial3D
+var _rock_mat: StandardMaterial3D
+var _cactus_mat: StandardMaterial3D
+var _ind_wall_mat: StandardMaterial3D
+var _ind_roof_mat: StandardMaterial3D
+var _ind_steel_mat: StandardMaterial3D
+var _ind_concrete_mat: StandardMaterial3D
+
+var _pine_trunk_mesh: CylinderMesh
+var _pine_crown_mesh: CylinderMesh
+var _broad_trunk_mesh: CylinderMesh
+var _broad_crown_mesh: SphereMesh
+var _rock_mesh: BoxMesh
+var _cactus_mesh: CylinderMesh
+
+# Shared PhysicsMaterials per surface type (zero per-tile allocation)
+var _phys_mats: Dictionary = {}
+
+# Visual chunk LRU cache: Vector2i -> {root, mesh_node, lod, last_used}
+var _vis_chunks: Dictionary = {}
+# Foliage region LRU cache: Vector2i -> {node, last_used}
+var _foliage_regions: Dictionary = {}
+# Physical tile cache: Vector2i -> {body, last_pinned_tick, surface}
+var _phys_tiles: Dictionary = {}
+
+# Async WorkerThreadPool management (strictly thread-safe)
+var _mutex := Mutex.new()
+var _inflight_vis: Dictionary = {}   # Vector2i -> bool
+var _inflight_phys: Dictionary = {}  # Vector2i -> bool
+var _inflight_fol: Dictionary = {}   # Vector2i -> bool
+var _ready_phys: Array[Dictionary] = []
+var _ready_vis: Array[Dictionary] = []
+var _ready_fol: Array[Dictionary] = []
+var _active_task_ids: Array[int] = []
+var _shutting_down := false
+
+# Streaming & profile state
+var _stream_timer := 0.0
+var _phys_timer := 0.0
+var _tick_counter := 0
+var _view_distance := 900.0
+var _lod0_distance := 320.0
+var _lod1_distance := 620.0
+var _foliage_distance := 280.0
+var _clouds_node: MultiMeshInstance3D = null
+
+var _chunks_root: Node3D
+var _phys_root: Node3D
+var _foliage_root: Node3D
+
+# Real measured stats for WorldPerfOverlay
+var _last_build_ms := 0.0
+var _frame_counter := 0
+
+# Cached focus tracking (refreshed periodically without stalling 120 Hz physics)
+var _cached_phys_focuses: Array[Dictionary] = [] # {pos: Vector2, radius: float}
+
+func _ready() -> void:
+	_init_shared_resources()
+
+	_chunks_root = Node3D.new()
+	_chunks_root.name = "TerrainChunks"
+	add_child(_chunks_root)
+
+	_phys_root = Node3D.new()
+	_phys_root.name = "PhysicsTiles"
+	add_child(_phys_root)
+
+	_foliage_root = Node3D.new()
+	_foliage_root.name = "FoliageRegions"
+	add_child(_foliage_root)
+
+	_build_water_surface()
+	_build_industrial_zone()
+	_build_clouds()
+
+	# Prebuild immediate Build Hub ring synchronously so spawn is solid on frame 1
+	_prebuild_hub()
+	_update_physics_streaming()
+	_update_visual_streaming()
+
+func _exit_tree() -> void:
+	_mutex.lock()
+	_shutting_down = true
+	var tasks := _active_task_ids.duplicate()
+	_active_task_ids.clear()
+	_ready_phys.clear()
+	_ready_vis.clear()
+	_ready_fol.clear()
+	_inflight_vis.clear()
+	_inflight_phys.clear()
+	_inflight_fol.clear()
+	_mutex.unlock()
+
+	for tid in tasks:
+		WorkerThreadPool.wait_for_task_completion(tid)
+
+	_vis_chunks.clear()
+	_foliage_regions.clear()
+	_phys_tiles.clear()
+
+func apply_graphics_profile(view_dist: float, lod0_dist: float, lod1_dist: float, foliage_dist: float, water_quality: float, terrain_quality: float, show_clouds: bool) -> void:
+	# Strictly visual-only: NEVER touches _phys_tiles or physics load/unload radii!
+	_view_distance = minf(view_dist, 940.0)
+	_lod0_distance = lod0_dist
+	_lod1_distance = lod1_dist
+	_foliage_distance = foliage_dist
+	if _terrain_mat:
+		_terrain_mat.set_shader_parameter("quality_level", terrain_quality)
+	if _water_mat:
+		_water_mat.set_shader_parameter("quality_level", water_quality)
+	if _clouds_node:
+		_clouds_node.visible = show_clouds
+	for entry in _foliage_regions.values():
+		var rnode := entry["node"] as Node3D
+		if is_instance_valid(rnode):
+			for mm in rnode.get_children():
+				if mm is MultiMeshInstance3D:
+					mm.visibility_range_end = _foliage_distance
+	_update_visual_streaming()
+
+func get_perf_stats() -> Dictionary:
+	_mutex.lock()
+	var queued_phys := _ready_phys.size()
+	var queued_vis := _ready_vis.size()
+	var queued_fol := _ready_fol.size()
+	var inflight := _inflight_phys.size() + _inflight_vis.size() + _inflight_fol.size()
+	_mutex.unlock()
+	return {
+		"vis_chunks": _vis_chunks.size(),
+		"max_vis_chunks": MAX_VISUAL_CHUNKS,
+		"phys_tiles": _phys_tiles.size(),
+		"foliage_regions": _foliage_regions.size(),
+		"max_foliage": MAX_FOLIAGE_REGIONS,
+		"inflight_jobs": inflight,
+		"ready_jobs": queued_phys + queued_vis + queued_fol,
+		"last_build_ms": _last_build_ms,
+	}
+
+func _init_shared_resources() -> void:
+	var terrain_shader := load("res://shaders/open_world_terrain.gdshader") as Shader
+	_terrain_mat = ShaderMaterial.new()
+	_terrain_mat.shader = terrain_shader
+	_terrain_mat.set_shader_parameter("grass_tex", load("res://assets/map/textures/part3/grass_albedo.png"))
+	_terrain_mat.set_shader_parameter("dirt_tex", load("res://assets/map/textures/part3/dirt_albedo.png"))
+	_terrain_mat.set_shader_parameter("sand_tex", load("res://assets/map/textures/part3/sand_albedo.png"))
+	_terrain_mat.set_shader_parameter("rock_tex", load("res://assets/map/textures/part3/rock_albedo.png"))
+	_terrain_mat.set_shader_parameter("concrete_tex", load("res://assets/map/textures/part3/concrete_albedo.png"))
+	_terrain_mat.set_shader_parameter("quality_level", 0.5)
+
+	var water_shader := load("res://shaders/mobile_water.gdshader") as Shader
+	_water_mat = ShaderMaterial.new()
+	_water_mat.shader = water_shader
+	_water_mat.set_shader_parameter("quality_level", 0.45)
+
+	# Shared per-surface Jolt PhysicsMaterials
+	var frictions := {
+		WorldData.SurfaceType.CONCRETE: 1.05,
+		WorldData.SurfaceType.ASPHALT: 1.10,
+		WorldData.SurfaceType.GRASS: 0.78,
+		WorldData.SurfaceType.DIRT: 0.60,
+		WorldData.SurfaceType.SAND: 0.48,
+		WorldData.SurfaceType.ROCK: 0.88,
+		WorldData.SurfaceType.SNOW: 0.42,
+		WorldData.SurfaceType.WATER: 0.45,
+	}
+	for s_type in frictions.keys():
+		var pm := PhysicsMaterial.new()
+		pm.friction = frictions[s_type]
+		pm.bounce = 0.0
+		_phys_mats[s_type] = pm
+
+	_trunk_mat = StandardMaterial3D.new()
+	_trunk_mat.albedo_color = Color("5f432c")
+	_trunk_mat.roughness = 0.96
+
+	_pine_mat = StandardMaterial3D.new()
+	_pine_mat.albedo_color = Color("2e6132")
+	_pine_mat.roughness = 0.90
+
+	_leaf_mat = StandardMaterial3D.new()
+	_leaf_mat.albedo_color = Color("4a8038")
+	_leaf_mat.roughness = 0.88
+
+	_rock_mat = StandardMaterial3D.new()
+	_rock_mat.albedo_color = Color("7b6c61")
+	_rock_mat.roughness = 0.94
+
+	_cactus_mat = StandardMaterial3D.new()
+	_cactus_mat.albedo_color = Color("4c7840")
+	_cactus_mat.roughness = 0.92
+
+	_ind_wall_mat = StandardMaterial3D.new()
+	_ind_wall_mat.albedo_color = Color(0.68, 0.71, 0.74)
+	_ind_wall_mat.roughness = 0.85
+
+	_ind_roof_mat = StandardMaterial3D.new()
+	_ind_roof_mat.albedo_color = Color(0.32, 0.38, 0.44)
+	_ind_roof_mat.roughness = 0.78
+
+	_ind_steel_mat = StandardMaterial3D.new()
+	_ind_steel_mat.albedo_color = Color(0.86, 0.62, 0.14)
+	_ind_steel_mat.roughness = 0.55
+	_ind_steel_mat.metallic = 0.45
+
+	_ind_concrete_mat = StandardMaterial3D.new()
+	_ind_concrete_mat.albedo_texture = load("res://assets/map/textures/part3/concrete_albedo.png")
+	_ind_concrete_mat.albedo_color = Color(0.82, 0.83, 0.84)
+	_ind_concrete_mat.roughness = 0.90
+	_ind_concrete_mat.uv1_scale = Vector3(0.1, 0.1, 1.0)
+	_ind_concrete_mat.uv1_triplanar = true
+
+	_pine_trunk_mesh = CylinderMesh.new()
+	_pine_trunk_mesh.top_radius = 0.25
+	_pine_trunk_mesh.bottom_radius = 0.42
+	_pine_trunk_mesh.height = 3.4
+	_pine_trunk_mesh.radial_segments = 6
+	_pine_trunk_mesh.material = _trunk_mat
+
+	_pine_crown_mesh = CylinderMesh.new()
+	_pine_crown_mesh.top_radius = 0.12
+	_pine_crown_mesh.bottom_radius = 2.6
+	_pine_crown_mesh.height = 6.2
+	_pine_crown_mesh.radial_segments = 7
+	_pine_crown_mesh.material = _pine_mat
+
+	_broad_trunk_mesh = CylinderMesh.new()
+	_broad_trunk_mesh.top_radius = 0.32
+	_broad_trunk_mesh.bottom_radius = 0.50
+	_broad_trunk_mesh.height = 3.6
+	_broad_trunk_mesh.radial_segments = 6
+	_broad_trunk_mesh.material = _trunk_mat
+
+	_broad_crown_mesh = SphereMesh.new()
+	_broad_crown_mesh.radius = 2.8
+	_broad_crown_mesh.height = 4.6
+	_broad_crown_mesh.radial_segments = 8
+	_broad_crown_mesh.rings = 5
+	_broad_crown_mesh.material = _leaf_mat
+
+	_rock_mesh = BoxMesh.new()
+	_rock_mesh.size = Vector3(2.4, 1.6, 2.0)
+	_rock_mesh.material = _rock_mat
+
+	_cactus_mesh = CylinderMesh.new()
+	_cactus_mesh.top_radius = 0.26
+	_cactus_mesh.bottom_radius = 0.32
+	_cactus_mesh.height = 3.2
+	_cactus_mesh.radial_segments = 6
+	_cactus_mesh.material = _cactus_mat
+
+func _prebuild_hub() -> void:
+	# Center chunk is (7, 7). Prebuild 3x3 hub chunks synchronously for instant spawn.
+	for cx in range(6, 9):
+		for cz in range(6, 9):
+			var key := Vector2i(cx, cz)
+			var data := _compute_visual_chunk_data(key, 0)
+			_apply_visual_chunk_data(data)
+
+func _process(delta: float) -> void:
+	_frame_counter += 1
+	if _clouds_node and _clouds_node.visible:
+		_clouds_node.position.x = fmod(_clouds_node.position.x + delta * 1.8, 300.0)
+
+	# Reap completed worker tasks cleanly
+	_reap_completed_tasks()
+
+	# Priority 1: Apply completed 1.0m Physics tiles first (guarantees solid ground under vehicles!)
+	var phys_done := 0
+	while phys_done < MAX_PHYS_APPLY_PER_FRAME:
+		_mutex.lock()
+		var item: Dictionary = _ready_phys.pop_front() if not _ready_phys.is_empty() else {}
+		if not item.is_empty(): _inflight_phys.erase(item["key"])
+		_mutex.unlock()
+		if item.is_empty():
+			break
+		_apply_physics_tile_data(item)
+		phys_done += 1
+
+	# Priority 2: Apply completed visual chunks
+	var vis_done := 0
+	while vis_done < MAX_VIS_APPLY_PER_FRAME:
+		_mutex.lock()
+		var item: Dictionary = _ready_vis.pop_front() if not _ready_vis.is_empty() else {}
+		if not item.is_empty(): _inflight_vis.erase(item["key"])
+		_mutex.unlock()
+		if item.is_empty():
+			break
+		_apply_visual_chunk_data(item)
+		vis_done += 1
+
+	# Priority 3: Apply completed foliage MultiMesh batches
+	var fol_done := 0
+	while fol_done < MAX_FOL_APPLY_PER_FRAME:
+		_mutex.lock()
+		var item: Dictionary = _ready_fol.pop_front() if not _ready_fol.is_empty() else {}
+		if not item.is_empty(): _inflight_fol.erase(item["key"])
+		_mutex.unlock()
+		if item.is_empty():
+			break
+		_apply_foliage_data(item)
+		fol_done += 1
+
+	# Faster cadence for physics focus tracking (every 0.12s) vs visual streaming (every 0.35s)
+	_phys_timer += delta
+	if _phys_timer >= 0.12:
+		_phys_timer = 0.0
+		_update_physics_streaming()
+
+	_stream_timer += delta
+	if _stream_timer >= 0.35:
+		_stream_timer = 0.0
+		_update_visual_streaming()
+
+func _reap_completed_tasks() -> void:
+	_mutex.lock()
+	var remaining: Array[int] = []
+	for tid in _active_task_ids:
+		if WorkerThreadPool.is_task_completed(tid):
+			WorkerThreadPool.wait_for_task_completion(tid)
+		else:
+			remaining.append(tid)
+	_active_task_ids = remaining
+	_mutex.unlock()
+
+# ------------------------------------------------------------------------------
+# FOCUS TRACKING (FIXED: tracks CharacterBody3D + ALL RigidBody3D vehicles!)
+# ------------------------------------------------------------------------------
+func _collect_physics_focuses() -> Array[Dictionary]:
+	var focuses: Array[Dictionary] = []
+	# Always pin Build Hub center (Wait: central 400x400 flat box collider already exists in Map/Terrain)
+	var scene := get_tree().current_scene
+	if not scene:
+		return focuses
+
+	# 1. ALL Players (local & multiplayer): read PlayerHandle/Character (CharacterBody3D), NOT PlayerHandle!
+	var players_node := scene.get_node_or_null("Players")
+	if players_node:
+		for p in players_node.get_children():
+			var char_body := p.get_node_or_null("Character") as CharacterBody3D
+			if char_body:
+				var lp := to_local(char_body.global_position)
+				var lv := char_body.velocity
+				var ahead := Vector2(lv.x, lv.z) * PHYS_LOOKAHEAD_SEC
+				if ahead.length() > PHYS_LOOKAHEAD_MAX:
+					ahead = ahead.normalized() * PHYS_LOOKAHEAD_MAX
+				focuses.append({"pos": Vector2(lp.x, lp.z), "ahead": ahead})
+
+	# 2. ALL Vehicles / Assemblies under Plots (parked, moving, remote-controlled, multiplayer!)
+	var plots_node := scene.get_node_or_null("Plots")
+	if plots_node:
+		var stack: Array[Node] = [plots_node]
+		while not stack.is_empty():
+			var cur: Node = stack.pop_back()
+			if cur is RigidBody3D:
+				var rb := cur as RigidBody3D
+				var lp := to_local(rb.global_position)
+				var lv := rb.linear_velocity
+				var ahead := Vector2(lv.x, lv.z) * PHYS_LOOKAHEAD_SEC
+				if ahead.length() > PHYS_LOOKAHEAD_MAX:
+					ahead = ahead.normalized() * PHYS_LOOKAHEAD_MAX
+				focuses.append({"pos": Vector2(lp.x, lp.z), "ahead": ahead})
+				continue
+			for ch in cur.get_children():
+				stack.push_back(ch)
+
+	# 3. Free camera safeguard (when camera flies away from character)
+	var cam := get_viewport().get_camera_3d()
+	if cam:
+		var cp := to_local(cam.global_position)
+		focuses.append({"pos": Vector2(cp.x, cp.z), "ahead": Vector2.ZERO})
+
+	return focuses
+
+func _collect_visual_focus() -> Vector2:
+	var cam := get_viewport().get_camera_3d()
+	if cam:
+		var cp := to_local(cam.global_position)
+		return Vector2(cp.x, cp.z)
+	return Vector2.ZERO
+
+# ------------------------------------------------------------------------------
+# PHYSICS TILE STREAMING (50m x 50m HeightMapShape3D at 1.0m resolution)
+# ------------------------------------------------------------------------------
+func _world_to_phys_tile(x: float, z: float) -> Vector2i:
+	var tx := int(floor((x + WorldData.HALF_SIZE) / PHYS_TILE_SIZE))
+	var tz := int(floor((z + WorldData.HALF_SIZE) / PHYS_TILE_SIZE))
+	return Vector2i(clampi(tx, 0, PHYS_TILES_PER_AXIS - 1), clampi(tz, 0, PHYS_TILES_PER_AXIS - 1))
+
+func _phys_tile_center(key: Vector2i) -> Vector2:
+	return Vector2(
+		-WorldData.HALF_SIZE + (float(key.x) + 0.5) * PHYS_TILE_SIZE,
+		-WorldData.HALF_SIZE + (float(key.y) + 0.5) * PHYS_TILE_SIZE
+	)
+
+func _update_physics_streaming() -> void:
+	_tick_counter += 1
+	var focuses := _collect_physics_focuses()
+	var needed: Dictionary = {}
+
+	var tile_rad := int(ceil(PHYS_LOAD_RADIUS / PHYS_TILE_SIZE))
+	for f in focuses:
+		var pos: Vector2 = f["pos"]
+		var ahead: Vector2 = f["ahead"]
+		var pts := [pos]
+		if ahead.length_squared() > 25.0:
+			pts.append(pos + ahead)
+
+		for pt in pts:
+			var center_tile := _world_to_phys_tile(pt.x, pt.y)
+			for dz in range(-tile_rad, tile_rad + 1):
+				for dx in range(-tile_rad, tile_rad + 1):
+					var tk := Vector2i(center_tile.x + dx, center_tile.y + dz)
+					if tk.x < 0 or tk.y < 0 or tk.x >= PHYS_TILES_PER_AXIS or tk.y >= PHYS_TILES_PER_AXIS:
+						continue
+					var tc := _phys_tile_center(tk)
+					if tc.distance_to(pt) > PHYS_LOAD_RADIUS:
+						continue
+					# Skip completely flat inner Build Hub (already covered by Map/Terrain 400x400 BoxShape3D)
+					if WorldData.is_in_build_hub(tc.x, tc.y, -26.0):
+						continue
+					needed[tk] = true
+
+	# Pin active tiles and schedule missing ones on WorkerThreadPool
+	for tk in needed.keys():
+		if _phys_tiles.has(tk):
+			_phys_tiles[tk]["last_pinned"] = _tick_counter
+		else:
+			_queue_phys_tile(tk)
+
+	# Unload only tiles beyond hysteresis radius of EVERY focus point (zero risk to parked/remote vehicles!)
+	var to_unload: Array[Vector2i] = []
+	for tk in _phys_tiles.keys():
+		if int(_phys_tiles[tk]["last_pinned"]) == _tick_counter:
+			continue
+		var tc := _phys_tile_center(tk)
+		var min_d := 99999.0
+		for f in focuses:
+			min_d = minf(min_d, tc.distance_to(f["pos"]))
+			min_d = minf(min_d, tc.distance_to(f["pos"] + f["ahead"]))
+		if min_d > PHYS_UNLOAD_RADIUS:
+			to_unload.append(tk)
+
+	for tk in to_unload:
+		var body := _phys_tiles[tk]["body"] as StaticBody3D
+		if is_instance_valid(body):
+			body.queue_free()
+		_phys_tiles.erase(tk)
+
+func _queue_phys_tile(key: Vector2i) -> void:
+	_mutex.lock()
+	if _shutting_down or _inflight_phys.has(key):
+		_mutex.unlock()
+		return
+	_inflight_phys[key] = true
+	var tid := WorkerThreadPool.add_task(_worker_build_phys_tile.bind(key))
+	_active_task_ids.append(tid)
+	_mutex.unlock()
+
+func _worker_build_phys_tile(key: Vector2i) -> void:
+	var min_x := -WorldData.HALF_SIZE + float(key.x) * PHYS_TILE_SIZE
+	var min_z := -WorldData.HALF_SIZE + float(key.y) * PHYS_TILE_SIZE
+	var heights := PackedFloat32Array()
+	heights.resize(PHYS_SAMPLES * PHYS_SAMPLES)
+
+	for gz in PHYS_SAMPLES:
+		var z := min_z + float(gz) # exact 1.0m step
+		var row_off := gz * PHYS_SAMPLES
+		for gx in PHYS_SAMPLES:
+			var x := min_x + float(gx)
+			heights[row_off + gx] = WorldData.get_height(x, z)
+
+	var center := Vector2(min_x + PHYS_TILE_SIZE * 0.5, min_z + PHYS_TILE_SIZE * 0.5)
+	var surf := WorldData.get_surface_type(center.x, center.y)
+
+	_mutex.lock()
+	if not _shutting_down:
+		_ready_phys.append({"key": key, "heights": heights, "center": center, "surface": surf})
+	_mutex.unlock()
+
+func _apply_physics_tile_data(data: Dictionary) -> void:
+	var key: Vector2i = data["key"]
+	if _phys_tiles.has(key):
+		return
+	var t0 := Time.get_ticks_usec()
+	var shape := HeightMapShape3D.new()
+	shape.map_width = PHYS_SAMPLES
+	shape.map_depth = PHYS_SAMPLES
+	shape.map_data = data["heights"]
+
+	var body := StaticBody3D.new()
+	body.name = "Phys_%d_%d" % [key.x, key.y]
+	var center: Vector2 = data["center"]
+	body.position = Vector3(center.x, 0.0, center.y)
+	body.physics_material_override = _phys_mats.get(data["surface"], _phys_mats[WorldData.SurfaceType.GRASS])
+
+	var col := CollisionShape3D.new()
+	col.shape = shape
+	body.add_child(col)
+	_phys_root.add_child(body)
+
+	_phys_tiles[key] = {"body": body, "last_pinned": _tick_counter, "surface": data["surface"]}
+	_last_build_ms = float(Time.get_ticks_usec() - t0) / 1000.0
+
+# ------------------------------------------------------------------------------
+# VISUAL CHUNK STREAMING (200m x 200m, 3 LODs + vertical skirts + LRU cache)
+# ------------------------------------------------------------------------------
+func _chunk_center(key: Vector2i) -> Vector2:
+	return Vector2(
+		-WorldData.HALF_SIZE + (float(key.x) + 0.5) * WorldData.CHUNK_SIZE,
+		-WorldData.HALF_SIZE + (float(key.y) + 0.5) * WorldData.CHUNK_SIZE
+	)
+
+func _update_visual_streaming() -> void:
+	var cam_pos := _collect_visual_focus()
+
+	for cx in WorldData.CHUNKS_PER_AXIS:
+		for cz in WorldData.CHUNKS_PER_AXIS:
+			var key := Vector2i(cx, cz)
+			var center := _chunk_center(key)
+			var dist := center.distance_to(cam_pos)
+			var is_hub := (cx >= 6 and cx <= 8 and cz >= 6 and cz <= 8)
+
+			if is_hub or dist <= _view_distance:
+				var want_lod := 0 if (is_hub or dist <= _lod0_distance) else (1 if dist <= _lod1_distance else 2)
+				if _vis_chunks.has(key):
+					_vis_chunks[key]["last_used"] = _frame_counter
+					if int(_vis_chunks[key]["lod"]) != want_lod:
+						_queue_visual_chunk(key, want_lod)
+				else:
+					_queue_visual_chunk(key, want_lod)
+
+				if not is_hub and dist <= _foliage_distance:
+					if _foliage_regions.has(key):
+						_foliage_regions[key]["last_used"] = _frame_counter
+					else:
+						_queue_foliage_region(key)
+
+	_evict_distant_visual_chunks(cam_pos)
+	_evict_distant_foliage(cam_pos)
+
+func _evict_distant_visual_chunks(cam_pos: Vector2) -> void:
+	var evict_dist := _view_distance + VISUAL_EVICT_MARGIN
+	var keys := _vis_chunks.keys()
+	for key in keys:
+		var is_hub: bool = (key.x >= 6 and key.x <= 8 and key.y >= 6 and key.y <= 8)
+		if is_hub:
+			continue
+		if _chunk_center(key).distance_to(cam_pos) > evict_dist:
+			var entry: Dictionary = _vis_chunks[key]
+			var root := entry["root"] as Node3D
+			if is_instance_valid(root):
+				root.queue_free()
+			_vis_chunks.erase(key)
+
+	# Hard LRU cap safety so RAM stays strictly bounded even after exploring all 9 km²
+	while _vis_chunks.size() > MAX_VISUAL_CHUNKS:
+		var oldest_key := Vector2i(-1, -1)
+		var oldest_frame := 999999999
+		for key in _vis_chunks.keys():
+			var is_hub: bool = (key.x >= 6 and key.x <= 8 and key.y >= 6 and key.y <= 8)
+			if is_hub:
+				continue
+			var lu := int(_vis_chunks[key]["last_used"])
+			if lu < oldest_frame:
+				oldest_frame = lu
+				oldest_key = key
+		if oldest_key.x < 0:
+			break
+		var root := _vis_chunks[oldest_key]["root"] as Node3D
+		if is_instance_valid(root):
+			root.queue_free()
+		_vis_chunks.erase(oldest_key)
+
+func _evict_distant_foliage(cam_pos: Vector2) -> void:
+	var evict_dist := _foliage_distance + FOLIAGE_EVICT_MARGIN
+	var keys := _foliage_regions.keys()
+	for key in keys:
+		if _chunk_center(key).distance_to(cam_pos) > evict_dist:
+			var node := _foliage_regions[key]["node"] as Node3D
+			if is_instance_valid(node):
+				node.queue_free()
+			_foliage_regions.erase(key)
+
+	while _foliage_regions.size() > MAX_FOLIAGE_REGIONS:
+		var oldest_key := Vector2i(-1, -1)
+		var oldest_frame := 999999999
+		for key in _foliage_regions.keys():
+			var lu := int(_foliage_regions[key]["last_used"])
+			if lu < oldest_frame:
+				oldest_frame = lu
+				oldest_key = key
+		if oldest_key.x < 0:
+			break
+		var node := _foliage_regions[oldest_key]["node"] as Node3D
+		if is_instance_valid(node):
+			node.queue_free()
+		_foliage_regions.erase(oldest_key)
+
+func _queue_visual_chunk(key: Vector2i, lod: int) -> void:
+	_mutex.lock()
+	if _shutting_down or _inflight_vis.has(key):
+		_mutex.unlock()
+		return
+	_inflight_vis[key] = true
+	var tid := WorkerThreadPool.add_task(_worker_build_visual_chunk.bind(key, lod))
+	_active_task_ids.append(tid)
+	_mutex.unlock()
+
+func _worker_build_visual_chunk(key: Vector2i, lod: int) -> void:
+	var data := _compute_visual_chunk_data(key, lod)
+	_mutex.lock()
+	if not _shutting_down:
+		_ready_vis.append(data)
+	_mutex.unlock()
+
+func _compute_visual_chunk_data(key: Vector2i, lod: int) -> Dictionary:
+	var divs := LOD0_DIVS if lod == 0 else (LOD1_DIVS if lod == 1 else LOD2_DIVS)
+	var min_x := -WorldData.HALF_SIZE + float(key.x) * WorldData.CHUNK_SIZE
+	var min_z := -WorldData.HALF_SIZE + float(key.y) * WorldData.CHUNK_SIZE
+	var step := WorldData.CHUNK_SIZE / float(divs)
+	var row := divs + 1
+
+	var grid_v := PackedVector3Array()
+	var grid_c := PackedColorArray()
+	grid_v.resize(row * row)
+	grid_c.resize(row * row)
+
+	for gz in row:
+		var z := min_z + float(gz) * step
+		for gx in row:
+			var x := min_x + float(gx) * step
+			var y := WorldData.get_height(x, z)
+			var w := WorldData.get_biome_weights(x, z)
+			grid_v[gz * row + gx] = Vector3(x, y, z)
+			grid_c[gz * row + gx] = Color(w.x, w.y, w.z, w.w)
+
+	var main_tris := divs * divs * 6
+	var skirt_tris := divs * 4 * 6
+	var verts := PackedVector3Array()
+	var cols := PackedColorArray()
+	var norms := PackedVector3Array()
+	verts.resize(main_tris + skirt_tris)
+	cols.resize(main_tris + skirt_tris)
+	norms.resize(main_tris + skirt_tris)
+
+	var idx := 0
+	for gz in divs:
+		for gx in divs:
+			var i0 := gz * row + gx
+			var i1 := i0 + 1
+			var i2 := i0 + row + 1
+			var i3 := i0 + row
+			var v0 := grid_v[i0]; var v1 := grid_v[i1]; var v2 := grid_v[i2]; var v3 := grid_v[i3]
+			var n1 := (v2 - v0).cross(v1 - v0).normalized()
+			var n2 := (v3 - v0).cross(v2 - v0).normalized()
+
+			verts[idx] = v0; cols[idx] = grid_c[i0]; norms[idx] = n1; idx += 1
+			verts[idx] = v1; cols[idx] = grid_c[i1]; norms[idx] = n1; idx += 1
+			verts[idx] = v2; cols[idx] = grid_c[i2]; norms[idx] = n1; idx += 1
+
+			verts[idx] = v0; cols[idx] = grid_c[i0]; norms[idx] = n2; idx += 1
+			verts[idx] = v2; cols[idx] = grid_c[i2]; norms[idx] = n2; idx += 1
+			verts[idx] = v3; cols[idx] = grid_c[i3]; norms[idx] = n2; idx += 1
+
+	# Vertical edge skirts hide cracks seamlessly across LOD0 <-> LOD1 <-> LOD2 transitions
+	var drop := Vector3(0.0, -SKIRT_DEPTH, 0.0)
+	for i in divs:
+		# North edge
+		var a := grid_v[i]; var b := grid_v[i + 1]; var ca := grid_c[i]; var cb := grid_c[i + 1]
+		idx = _emit_skirt(verts, cols, norms, idx, a, b, ca, cb, drop, Vector3.FORWARD)
+		# South edge
+		var s0 := divs * row + i
+		idx = _emit_skirt(verts, cols, norms, idx, grid_v[s0 + 1], grid_v[s0], grid_c[s0 + 1], grid_c[s0], drop, Vector3.BACK)
+		# West edge
+		var w0 := i * row; var w1 := (i + 1) * row
+		idx = _emit_skirt(verts, cols, norms, idx, grid_v[w1], grid_v[w0], grid_c[w1], grid_c[w0], drop, Vector3.LEFT)
+		# East edge
+		var e0 := i * row + divs; var e1 := (i + 1) * row + divs
+		idx = _emit_skirt(verts, cols, norms, idx, grid_v[e0], grid_v[e1], grid_c[e0], grid_c[e1], drop, Vector3.RIGHT)
+
+	return {"key": key, "lod": lod, "verts": verts, "cols": cols, "norms": norms}
+
+static func _emit_skirt(verts: PackedVector3Array, cols: PackedColorArray, norms: PackedVector3Array, idx: int, a: Vector3, b: Vector3, ca: Color, cb: Color, drop: Vector3, n: Vector3) -> int:
+	var ad := a + drop
+	var bd := b + drop
+	verts[idx] = a; cols[idx] = ca; norms[idx] = n; idx += 1
+	verts[idx] = ad; cols[idx] = ca; norms[idx] = n; idx += 1
+	verts[idx] = bd; cols[idx] = cb; norms[idx] = n; idx += 1
+	verts[idx] = a; cols[idx] = ca; norms[idx] = n; idx += 1
+	verts[idx] = bd; cols[idx] = cb; norms[idx] = n; idx += 1
+	verts[idx] = b; cols[idx] = cb; norms[idx] = n; idx += 1
+	return idx
+
+func _apply_visual_chunk_data(data: Dictionary) -> void:
+	var t0 := Time.get_ticks_usec()
+	var key: Vector2i = data["key"]
+	var lod: int = data["lod"]
+
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = data["verts"]
+	arrays[Mesh.ARRAY_NORMAL] = data["norms"]
+	arrays[Mesh.ARRAY_COLOR] = data["cols"]
+
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+
+	var entry: Dictionary = _vis_chunks.get(key, {})
+	if entry.is_empty():
+		var root := Node3D.new()
+		root.name = "Chunk_%d_%d" % [key.x, key.y]
+		_chunks_root.add_child(root)
+		var mi := MeshInstance3D.new()
+		mi.name = "Mesh"
+		mi.material_override = _terrain_mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mi)
+		entry = {"root": root, "mesh_node": mi, "lod": -1, "last_used": _frame_counter}
+		_vis_chunks[key] = entry
+
+	(entry["mesh_node"] as MeshInstance3D).mesh = mesh
+	entry["lod"] = lod
+	entry["last_used"] = _frame_counter
+	_last_build_ms = float(Time.get_ticks_usec() - t0) / 1000.0
+
+# ------------------------------------------------------------------------------
+# ASYNC FOLIAGE GENERATION (MultiMeshInstance3D, bounded LRU cache)
+# ------------------------------------------------------------------------------
+func _queue_foliage_region(key: Vector2i) -> void:
+	_mutex.lock()
+	if _shutting_down or _inflight_fol.has(key):
+		_mutex.unlock()
+		return
+	_inflight_fol[key] = true
+	var tid := WorkerThreadPool.add_task(_worker_build_foliage.bind(key))
+	_active_task_ids.append(tid)
+	_mutex.unlock()
+
+func _worker_build_foliage(key: Vector2i) -> void:
+	var min_x := -WorldData.HALF_SIZE + float(key.x) * WorldData.CHUNK_SIZE
+	var min_z := -WorldData.HALF_SIZE + float(key.y) * WorldData.CHUNK_SIZE
+	var rng := RandomNumberGenerator.new()
+	rng.seed = WorldData.WORLD_SEED + key.x * 73856093 + key.y * 19349663
+
+	var pines: Array[Transform3D] = []
+	var broads: Array[Transform3D] = []
+	var rocks: Array[Transform3D] = []
+	var cacti: Array[Transform3D] = []
+
+	for _i in 32:
+		var x := rng.randf_range(min_x + 4.0, min_x + WorldData.CHUNK_SIZE - 4.0)
+		var z := rng.randf_range(min_z + 4.0, min_z + WorldData.CHUNK_SIZE - 4.0)
+		if WorldData.is_in_build_hub(x, z, 28.0) or WorldData.is_in_industrial_zone(x, z, 20.0):
+			continue
+		var rinfo := WorldData.get_road_info(x, z)
+		if rinfo.distance < rinfo.width * 0.9 + 5.0:
+			continue
+		var y := WorldData.get_height(x, z)
+		if y < WorldData.WATER_LEVEL + 1.2 or y > 72.0:
+			continue
+
+		var w := WorldData.get_biome_weights(x, z)
+		var s := rng.randf_range(0.8, 1.55)
+		var rot := rng.randf() * TAU
+		var base_t := Transform3D(Basis(Vector3.UP, rot).scaled(Vector3(s, s * rng.randf_range(0.9, 1.25), s)), Vector3(x, y, z))
+
+		if w.y > 0.48:
+			if rng.randf() < 0.42:
+				cacti.append(base_t.translated_local(Vector3(0.0, 1.5, 0.0)))
+			elif rng.randf() < 0.45:
+				rocks.append(base_t.scaled_local(Vector3(rng.randf_range(1.1, 2.2), rng.randf_range(0.7, 1.6), rng.randf_range(1.0, 2.0))))
+		elif w.z > 0.45:
+			if rng.randf() < 0.55:
+				rocks.append(base_t.scaled_local(Vector3(rng.randf_range(1.0, 2.4), rng.randf_range(0.8, 1.8), rng.randf_range(1.0, 2.1))))
+		else:
+			var is_forest := (x > 260.0 and z < 320.0)
+			if is_forest or rng.randf() < 0.35:
+				if rng.randf() < 0.62:
+					pines.append(base_t)
+				else:
+					broads.append(base_t)
+			elif rng.randf() < 0.18:
+				rocks.append(base_t)
+
+	_mutex.lock()
+	if not _shutting_down:
+		_ready_fol.append({"key": key, "pines": pines, "broads": broads, "rocks": rocks, "cacti": cacti})
+	_mutex.unlock()
+
+func _apply_foliage_data(data: Dictionary) -> void:
+	var key: Vector2i = data["key"]
+	if _foliage_regions.has(key):
+		return
+	var pines: Array = data["pines"]
+	var broads: Array = data["broads"]
+	var rocks: Array = data["rocks"]
+	var cacti: Array = data["cacti"]
+	if pines.is_empty() and broads.is_empty() and rocks.is_empty() and cacti.is_empty():
+		return
+
+	var region_node := Node3D.new()
+	region_node.name = "Fol_%d_%d" % [key.x, key.y]
+	_foliage_root.add_child(region_node)
+
+	if not pines.is_empty():
+		_add_mm(region_node, _pine_trunk_mesh, pines, Vector3(0, 1.65, 0))
+		_add_mm(region_node, _pine_crown_mesh, pines, Vector3(0, 5.2, 0))
+	if not broads.is_empty():
+		_add_mm(region_node, _broad_trunk_mesh, broads, Vector3(0, 1.75, 0))
+		_add_mm(region_node, _broad_crown_mesh, broads, Vector3(0, 4.8, 0))
+	if not rocks.is_empty():
+		_add_mm(region_node, _rock_mesh, rocks, Vector3(0, 0.55, 0))
+	if not cacti.is_empty():
+		_add_mm(region_node, _cactus_mesh, cacti, Vector3.ZERO)
+
+	_foliage_regions[key] = {"node": region_node, "last_used": _frame_counter}
+
+func _add_mm(parent: Node3D, mesh: Mesh, transforms: Array, local_offset: Vector3) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = transforms.size()
+	for i in transforms.size():
+		mm.set_instance_transform(i, (transforms[i] as Transform3D).translated_local(local_offset))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.visibility_range_end = _foliage_distance
+	parent.add_child(mmi)
+
+# ------------------------------------------------------------------------------
+# WATER, INDUSTRIAL ZONE, AND CLOUDS (Preserved & shared materials)
+# ------------------------------------------------------------------------------
+func _build_water_surface() -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	const STEP := 24.0
+	var gx := 120.0
+	while gx < 760.0:
+		var gz := -1080.0
+		while gz < 1360.0:
+			var h00 := WorldData.get_height(gx, gz)
+			var h10 := WorldData.get_height(gx + STEP, gz)
+			var h11 := WorldData.get_height(gx + STEP, gz + STEP)
+			var h01 := WorldData.get_height(gx, gz + STEP)
+			if minf(minf(h00, h10), minf(h11, h01)) < WorldData.WATER_LEVEL + 0.8:
+				var s00 := clampf(1.0 - (WorldData.WATER_LEVEL - h00) / 5.5, 0.0, 1.0)
+				var s10 := clampf(1.0 - (WorldData.WATER_LEVEL - h10) / 5.5, 0.0, 1.0)
+				var s11 := clampf(1.0 - (WorldData.WATER_LEVEL - h11) / 5.5, 0.0, 1.0)
+				var s01 := clampf(1.0 - (WorldData.WATER_LEVEL - h01) / 5.5, 0.0, 1.0)
+				var wy := WorldData.WATER_LEVEL
+				st.set_color(Color(s00, 0, 0)); st.add_vertex(Vector3(gx, wy, gz))
+				st.set_color(Color(s10, 0, 0)); st.add_vertex(Vector3(gx + STEP, wy, gz))
+				st.set_color(Color(s11, 0, 0)); st.add_vertex(Vector3(gx + STEP, wy, gz + STEP))
+
+				st.set_color(Color(s00, 0, 0)); st.add_vertex(Vector3(gx, wy, gz))
+				st.set_color(Color(s11, 0, 0)); st.add_vertex(Vector3(gx + STEP, wy, gz + STEP))
+				st.set_color(Color(s01, 0, 0)); st.add_vertex(Vector3(gx, wy, gz + STEP))
+			gz += STEP
+		gx += STEP
+
+	st.generate_normals()
+	var water_mi := MeshInstance3D.new()
+	water_mi.name = "WaterSurface"
+	water_mi.mesh = st.commit()
+	water_mi.material_override = _water_mat
+	water_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(water_mi)
+
+func _add_static_box(parent: Node3D, node_name: String, pos: Vector3, size: Vector3, mat: Material, with_col: bool = true) -> void:
+	var bm := BoxMesh.new()
+	bm.size = size
+	var mi := MeshInstance3D.new()
+	mi.name = node_name
+	mi.mesh = bm
+	mi.material_override = mat
+	mi.position = pos
+	parent.add_child(mi)
+	if with_col:
+		var col := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = size
+		col.shape = bs
+		col.position = pos
+		parent.add_child(col)
+
+func _build_industrial_zone() -> void:
+	var ind := StaticBody3D.new()
+	ind.name = "IndustrialZone"
+	ind.position = Vector3(WorldData.INDUSTRIAL_CENTER.x, WorldData.INDUSTRIAL_HEIGHT, WorldData.INDUSTRIAL_CENTER.y)
+	ind.physics_material_override = _phys_mats[WorldData.SurfaceType.CONCRETE]
+	add_child(ind)
+
+	_add_static_box(ind, "WarehouseA", Vector3(-62, 6, -52), Vector3(44, 12, 26), _ind_wall_mat)
+	_add_static_box(ind, "WarehouseARoof", Vector3(-62, 12.6, -52), Vector3(46, 1.2, 28), _ind_roof_mat, false)
+
+	_add_static_box(ind, "HangarLeftWall", Vector3(42, 6.5, -66), Vector3(2.0, 13.0, 32.0), _ind_wall_mat)
+	_add_static_box(ind, "HangarRightWall", Vector3(82, 6.5, -66), Vector3(2.0, 13.0, 32.0), _ind_wall_mat)
+	_add_static_box(ind, "HangarRoof", Vector3(62, 13.5, -66), Vector3(44.0, 1.4, 34.0), _ind_roof_mat, false)
+
+	_add_static_box(ind, "LoadingDock", Vector3(-55, 1.0, 28), Vector3(46, 2.0, 16), _ind_concrete_mat)
+
+	for lx in [-18.0, 18.0]:
+		for lz in [-10.0, 10.0]:
+			_add_static_box(ind, "CraneLeg", Vector3(lx, 10.0, 48.0 + lz), Vector3(1.6, 20.0, 1.6), _ind_steel_mat)
+	_add_static_box(ind, "CraneBeamFront", Vector3(0, 20.5, 38.0), Vector3(40.0, 2.0, 1.8), _ind_steel_mat, false)
+	_add_static_box(ind, "CraneBeamBack", Vector3(0, 20.5, 58.0), Vector3(40.0, 2.0, 1.8), _ind_steel_mat, false)
+
+	_add_static_box(ind, "MachineryPad", Vector3(0, -0.05, 0), Vector3(240, 0.2, 210), _ind_concrete_mat, false)
+
+func _build_clouds() -> void:
+	var cloud_mesh := SphereMesh.new()
+	cloud_mesh.radius = 22.0
+	cloud_mesh.height = 10.0
+	cloud_mesh.radial_segments = 8
+	cloud_mesh.rings = 4
+	var cloud_mat := StandardMaterial3D.new()
+	cloud_mat.albedo_color = Color(0.97, 0.98, 1.0, 0.72)
+	cloud_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	cloud_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	cloud_mesh.material = cloud_mat
+
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = cloud_mesh
+	mm.instance_count = 36
+	var rng := RandomNumberGenerator.new()
+	rng.seed = WorldData.WORLD_SEED + 77
+	for i in 36:
+		var pos := Vector3(rng.randf_range(-1300.0, 1300.0), rng.randf_range(210.0, 275.0), rng.randf_range(-1300.0, 1300.0))
+		var sc := Vector3(rng.randf_range(1.6, 3.8), rng.randf_range(0.65, 1.1), rng.randf_range(1.4, 3.0))
+		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(sc), pos))
+
+	_clouds_node = MultiMeshInstance3D.new()
+	_clouds_node.name = "HighAltitudeClouds"
+	_clouds_node.multimesh = mm
+	_clouds_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_clouds_node)
