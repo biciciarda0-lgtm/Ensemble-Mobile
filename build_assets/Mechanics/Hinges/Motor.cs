@@ -264,15 +264,16 @@ public partial class Motor : DrivenHinge, ITelemetrySource, IDriveConstraint
 	private Vector3 _driveAxis;
 	private float _driveTarget, _applied, _step, _gain;
 
-	void IDriveConstraint.PrepareDrive(float dt)
+	bool IDriveConstraint.PrepareDrive(float dt)
 	{
 		_gain = _applied = 0;
-		if (!_external || TorqueLimitNm <= 0 || Head.Assembly is not { } head || Base.Assembly is not { } body) return;
+		if (!_external || TorqueLimitNm <= 0 || Head.Assembly is not { } head || Base.Assembly is not { } body) return false;
 		_step = dt;
 		head.PrepareRotor();
 		body.PrepareRotor();
 		var response = _driveAxis.Dot(head.Response(_driveAxis) + body.Response(_driveAxis));
 		if (response > 1e-7f) _gain = 1f / (dt * response);
+		return _gain > 0;
 	}
 
 	void IDriveConstraint.SolveDrive()

@@ -4,7 +4,7 @@ namespace EnsembleRoot.Scripts.Creations;
 
 public interface IDriveConstraint
 {
-	void PrepareDrive(float dt);
+	bool PrepareDrive(float dt);
 	void SolveDrive();
 }
 
@@ -26,11 +26,8 @@ public partial class LiveCreation
 	{
 		if (!(dt > 0)) return;
 		foreach (var (handle, ticked) in _ticked)
-			if (handle.IsIntact && ticked is IDriveConstraint row)
-			{
-				row.PrepareDrive(dt);
+			if (ticked is IDriveConstraint row && handle.IsIntact && row.PrepareDrive(dt))
 				_driveRows.Add(row);
-			}
 
 		// Symmetric sweeps propagate load both ways, independent of construction order.
 		// Each row clamps its accumulated torque, not each individual correction.

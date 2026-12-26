@@ -117,10 +117,10 @@ public partial class Transmission : AssetHandle, ISimulationTicked, IReplicatedS
 	private Vector3 _axisA, _axisB;
 	private float _currentRatio, _dt, _bias, _splitGain, _capacity, _gain, _forwardGain, _reverseGain;
 
-	void IDriveConstraint.PrepareDrive(float dt)
+	bool IDriveConstraint.PrepareDrive(float dt)
 	{
 		_gain = _bias = _splitGain = 0;
-		if (!_valid || AssetId == 206 || _currentRatio == 0 || _engagement <= 0) return;
+		if (!_valid || AssetId == 206 || _currentRatio == 0 || _engagement <= 0) return false;
 		_dt = dt;
 		_capacity = _limit * _engagement;
 		_input.PrepareRotor();
@@ -148,6 +148,7 @@ public partial class Transmission : AssetHandle, ISimulationTicked, IReplicatedS
 		}
 		_gain = _forwardGain = Gain(r * _efficiency);
 		_reverseGain = Gain(r / _efficiency);
+		return _gain > 0;
 	}
 
 	void IDriveConstraint.SolveDrive()

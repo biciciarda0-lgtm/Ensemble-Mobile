@@ -85,17 +85,18 @@ jobs:
       - name: Four mirrored Jolt steering bearings
         run: |
           mkdir -p "$RUNNER_TEMP/rig"
-          cp .github/scripts/hydraulics.gd .github/scripts/steering.gd "$RUNNER_TEMP/rig/"
+          cp .github/scripts/drivetrain.gd .github/scripts/hydraulics.gd .github/scripts/steering.gd "$RUNNER_TEMP/rig/"
           cd "$RUNNER_TEMP/rig"
           printf '[physics]\n3d/physics_engine="Jolt Physics"\ncommon/physics_ticks_per_second=120\n3d/run_on_separate_thread=true\n' > project.godot
           timeout 30 "$GODOT" --headless --fixed-fps 120 -s steering.gd
           timeout 30 "$GODOT" --headless --fixed-fps 120 -s hydraulics.gd
+          timeout 30 "$GODOT" --headless --fixed-fps 120 -s drivetrain.gd
 
       - name: Smoke test
         run: .github/scripts/session-smoke.sh "${GODOT}" "${GODOT}"
 
       - name: Mobile controls in a headless session
-        if: startsWith(github.ref, 'refs/heads/alpha-0.4.') || github.ref == 'refs/heads/alpha-0.5.0-dev'
+        if: startsWith(github.ref, 'refs/heads/alpha-0.4.') || github.ref == 'refs/heads/alpha-0.5.0-dev' || github.ref == 'refs/heads/alpha-0.5.2-dev'
         run: |
           set -euo pipefail
           hud=Ui/Impl/Mobile/MobileHud
