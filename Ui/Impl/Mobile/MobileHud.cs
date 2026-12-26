@@ -86,7 +86,8 @@ public partial class MobileHud : Node, IAutoload
 	private bool _assetsLoaded;
 	private bool _isDestructMode;
 	private bool _isEnabledOnPlatform;
-	private bool _placeHeld;
+	private bool _placeHeld, _deleteHeld;
+	private double _deleteDelay;
 	private double _placeRepeatTimer;
 
 	private readonly Dictionary<RenderResolution, Button> _resButtons = [];
@@ -176,7 +177,7 @@ public partial class MobileHud : Node, IAutoload
 		MobileGraphicsSettings.SettingsChanged -= RefreshSettingsButtons;
 		WorldMenuHooks.HooksChanged -= RefreshWorldMenuState;
 
-		if (_root is not null) GetViewport().SizeChanged -= FitDisplay;
+		if (_root is not null && GetViewport().IsConnected(Viewport.SignalName.SizeChanged, Callable.From(FitDisplay))) GetViewport().SizeChanged -= FitDisplay;
 		DisposeInventorySystem();
 		ClearWorkshopLines();
 		TouchInput.RemoteActive = TouchInput.Flying = false;
@@ -207,6 +208,11 @@ public partial class MobileHud : Node, IAutoload
 			}
 		}
 
+		if (_deleteHeld && _driving != true && _playLayer is { Visible: true } && (_deleteDelay -= delta) <= 0)
+		{
+			_deleteDelay = .32;
+			OnDeletePressed();
+		}
 		WorkshopTick(delta);
 		UpdateDriveMode();
 		_statsTimer += delta;
@@ -634,7 +640,8 @@ public partial class MobileHud : Node, IAutoload
 		_actionGrid.AddChild(_rotateButton);
 
 		_deleteButton = MakeButton("DEL", 106, 64, DangerBg);
-		_deleteButton.Pressed += OnDeletePressed;
+		_deleteButton.ButtonDown += () => { _deleteHeld = true; _deleteDelay = .58; OnDeletePressed(); };
+		_deleteButton.ButtonUp += () => _deleteHeld = false;
 		_actionGrid.AddChild(_deleteButton);
 
 		_placeButton = MakeButton("PLACE", 106, 64, ActiveBg);
@@ -650,7 +657,7 @@ public partial class MobileHud : Node, IAutoload
 		var useBtn = MakeButton("EXIT SEAT", 118, 56, ButtonBg);
 		useBtn.Pressed += OnUsePressed;
 		_exitKey = useBtn;
-		Pin(parent, useBtn, 16, 76);
+		Pin(parent, useBtn, 16, 96);
 
 		var jumpBtn = MakeButton("JUMP", 106, 64, ButtonBg);
 		_jump = jumpBtn;
@@ -854,6 +861,24 @@ public partial class MobileHud : Node, IAutoload
 		};
 		vbox.AddChild(_languageButton);
 
+		var profiles = new HFlowContainer();
+		vbox.AddChild(profiles);
+		foreach (var (title, resolution, shadows, glow) in new[] {
+			(L("Düşük","Low"),RenderResolution.P540,false,false),
+			(L("Orta","Medium"),RenderResolution.P720,false,false),
+			(L("Yüksek","High"),RenderResolution.P900,true,false),
+			("Ultra",RenderResolution.P1080,true,true)})
+		{
+			var choice = MakeButton(title,126,58,ButtonBg);
+			choice.Pressed += () =>
+			{
+				MobileGraphicsSettings.Resolution = resolution;
+				MobileGraphicsSettings.ShadowsEnabled = shadows;
+				MobileGraphicsSettings.GlowEnabled = glow;
+				RefreshSettingsButtons();
+			};
+			profiles.AddChild(choice);
+		}
 		var resLabel = new Label { Text = MobileLanguage.T("3D Render Resolution (UI stays sharp):") };
 		resLabel.SetMeta("mobile_text", "3D Render Resolution (UI stays sharp):");
 		resLabel.AddThemeFontSizeOverride("font_size", 18);
@@ -1132,7 +1157,7 @@ public partial class MobileHud : Node, IAutoload
 	{
 		_selectWorkshopRequested = false;
 		_garageRequested = false;
-		_placeHeld = false;
+		_deleteHeld = _placeHeld = false;
 		ClearPedals();
 		_lookFinger = _joystickFinger = -1;
 		ResetJoystickKnob();

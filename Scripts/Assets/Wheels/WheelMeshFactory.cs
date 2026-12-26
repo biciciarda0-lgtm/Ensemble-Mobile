@@ -115,6 +115,7 @@ public static class WheelMeshFactory
 		}
 
 		st.GenerateNormals();
+		st.Index();
 		var mesh = st.Commit();
 		if (mesh.GetSurfaceCount() > 0)
 			mesh.SurfaceSetMaterial(0, GetTireMaterial());
@@ -127,7 +128,7 @@ public static class WheelMeshFactory
 	/// </summary>
 	private static void AppendSingleTireCarcass(SurfaceTool st, WheelSpec spec, float yCenter, float width)
 	{
-		var outerR = MathF.Max(0.05f, spec.Radius - spec.LugHeight * 0.65f);
+		var outerR = MathF.Max(0.05f, spec.Radius - spec.LugHeight);
 		var innerR = outerR * spec.RimRadiusRatio;
 		var halfW = width * 0.5f;
 		var bulge = spec.SidewallBulge * outerR * 2.0f;
@@ -174,15 +175,15 @@ public static class WheelMeshFactory
 				var p11 = new Vector3(c1 * r1, y1, s1 * r1);
 				var p01 = new Vector3(c0 * r1, y1, s0 * r1);
 
-				AddQuad(st, p00, p01, p11, p10,
-					new Vector2(u0, v0), new Vector2(u0, v1), new Vector2(u1, v1), new Vector2(u1, v0));
+				AddQuad(st, p00, p10, p11, p01,
+					new Vector2(u0, v0), new Vector2(u1, v0), new Vector2(u1, v1), new Vector2(u0, v1));
 			}
 		}
 	}
 
 	private static void AppendTreadLugs(SurfaceTool st, WheelSpec spec, float yCenter, float width)
 	{
-		var baseR = MathF.Max(0.05f, spec.Radius - spec.LugHeight * 0.65f);
+		var baseR = MathF.Max(0.05f, spec.Radius - spec.LugHeight);
 		var lugH = spec.LugHeight;
 		var halfW = width * 0.5f;
 		var count = spec.LugCount;
@@ -257,7 +258,7 @@ public static class WheelMeshFactory
 		var st = new SurfaceTool();
 		st.Begin(Mesh.PrimitiveType.Triangles);
 
-		var tireBaseR = MathF.Max(0.05f, spec.Radius - spec.LugHeight * 0.65f);
+		var tireBaseR = MathF.Max(0.05f, spec.Radius - spec.LugHeight);
 		var rimR = tireBaseR * spec.RimRadiusRatio;
 		var hubR = rimR * Math.Clamp(spec.HubRadiusRatio * 1.85f, 0.22f, 0.42f);
 
@@ -286,6 +287,7 @@ public static class WheelMeshFactory
 		}
 
 		st.GenerateNormals();
+		st.Index();
 		var mesh = st.Commit();
 		if (mesh.GetSurfaceCount() > 0)
 			mesh.SurfaceSetMaterial(0, GetRimMaterial(spec.Archetype));
@@ -354,6 +356,7 @@ public static class WheelMeshFactory
 
 	private static void AddRimBarrel(SurfaceTool st, float radius, float yMin, float yMax, int segs)
 	{
+		if (yMin > yMax) (yMin, yMax) = (yMax, yMin);
 		for (var i = 0; i < segs; i++)
 		{
 			var a0 = MathF.Tau * i / segs;
@@ -368,14 +371,17 @@ public static class WheelMeshFactory
 			var p11 = new Vector3(c1 * radius, yMax, s1 * radius);
 			var p01 = new Vector3(c0 * radius, yMax, s0 * radius);
 
-			AddQuad(st, p00, p10, p11, p01, Vector2.Zero, Vector2.Right, Vector2.One, Vector2.Down);
-			// Inner lip wall so recessed dish never looks hollow/backface-culled
-			AddQuad(st, p00, p01, p11, p10, Vector2.Zero, Vector2.Down, Vector2.One, Vector2.Right);
+			// Inner drum and two annular lips. The tyre already covers the outer wall.
+			Vector3 Inset(Vector3 point) => new(point.X * .91f, point.Y, point.Z * .91f);
+			AddQuad(st, Inset(p00), Inset(p01), Inset(p11), Inset(p10), Vector2.Zero, Vector2.Down, Vector2.One, Vector2.Right);
+			AddQuad(st, p00, Inset(p00), Inset(p10), p10, Vector2.Zero, Vector2.Down, Vector2.One, Vector2.Right);
+			AddQuad(st, p01, p11, Inset(p11), Inset(p01), Vector2.Zero, Vector2.Down, Vector2.One, Vector2.Right);
 		}
 	}
 
 	private static void AddCylinder(SurfaceTool st, float radius, float yMin, float yMax, int segs)
 	{
+		if (yMin > yMax) (yMin, yMax) = (yMax, yMin);
 		var topCenter = new Vector3(0f, yMax, 0f);
 		var botCenter = new Vector3(0f, yMin, 0f);
 
@@ -393,9 +399,9 @@ public static class WheelMeshFactory
 			var t0 = new Vector3(c0 * radius, yMax, s0 * radius);
 			var t1 = new Vector3(c1 * radius, yMax, s1 * radius);
 
-			AddQuad(st, b0, t0, t1, b1, Vector2.Zero, Vector2.Down, Vector2.One, Vector2.Right);
-			AddTri(st, topCenter, t1, t0, Vector2.Zero, Vector2.Right, Vector2.Down);
-			AddTri(st, botCenter, b0, b1, Vector2.Zero, Vector2.Right, Vector2.Down);
+			AddQuad(st, b0, b1, t1, t0, Vector2.Zero, Vector2.Down, Vector2.One, Vector2.Right);
+			AddTri(st, topCenter, t0, t1, Vector2.Zero, Vector2.Right, Vector2.Down);
+			AddTri(st, botCenter, b1, b0, Vector2.Zero, Vector2.Right, Vector2.Down);
 		}
 	}
 
@@ -418,12 +424,12 @@ public static class WheelMeshFactory
 		var g = c + hy * 2f;
 		var h = d + hy * 2f;
 
-		AddQuad(st, e, h, g, f, Vector2.Zero, Vector2.Down, Vector2.One, Vector2.Right);
-		AddQuad(st, a, b, c, d, Vector2.Zero, Vector2.Right, Vector2.One, Vector2.Down);
-		AddQuad(st, a, e, f, b, Vector2.Zero, Vector2.Down, Vector2.One, Vector2.Right);
-		AddQuad(st, b, f, g, c, Vector2.Zero, Vector2.Down, Vector2.One, Vector2.Right);
-		AddQuad(st, c, g, h, d, Vector2.Zero, Vector2.Down, Vector2.One, Vector2.Right);
-		AddQuad(st, d, h, e, a, Vector2.Zero, Vector2.Down, Vector2.One, Vector2.Right);
+		Face(st, (a + g) * .5f, e, h, g, f, Vector2.Zero, Vector2.Down, Vector2.One, Vector2.Right);
+		Face(st, (a + g) * .5f, a, b, c, d, Vector2.Zero, Vector2.Right, Vector2.One, Vector2.Down);
+		Face(st, (a + g) * .5f, a, e, f, b, Vector2.Zero, Vector2.Down, Vector2.One, Vector2.Right);
+		Face(st, (a + g) * .5f, b, f, g, c, Vector2.Zero, Vector2.Down, Vector2.One, Vector2.Right);
+		Face(st, (a + g) * .5f, c, g, h, d, Vector2.Zero, Vector2.Down, Vector2.One, Vector2.Right);
+		Face(st, (a + g) * .5f, d, h, e, a, Vector2.Zero, Vector2.Down, Vector2.One, Vector2.Right);
 	}
 
 	private static void AddBox(SurfaceTool st, Vector3 center, Vector3 half)
@@ -437,12 +443,12 @@ public static class WheelMeshFactory
 		var v111 = center + new Vector3(half.X, half.Y, half.Z);
 		var v011 = center + new Vector3(-half.X, half.Y, half.Z);
 
-		AddQuad(st, v010, v011, v111, v110, Vector2.Zero, Vector2.Down, Vector2.One, Vector2.Right);
-		AddQuad(st, v000, v100, v101, v001, Vector2.Zero, Vector2.Right, Vector2.One, Vector2.Down);
-		AddQuad(st, v001, v101, v111, v011, Vector2.Zero, Vector2.Right, Vector2.One, Vector2.Down);
-		AddQuad(st, v100, v000, v010, v110, Vector2.Zero, Vector2.Right, Vector2.One, Vector2.Down);
-		AddQuad(st, v101, v100, v110, v111, Vector2.Zero, Vector2.Right, Vector2.One, Vector2.Down);
-		AddQuad(st, v000, v001, v011, v010, Vector2.Zero, Vector2.Right, Vector2.One, Vector2.Down);
+		Face(st, center, v010, v011, v111, v110, Vector2.Zero, Vector2.Down, Vector2.One, Vector2.Right);
+		Face(st, center, v000, v100, v101, v001, Vector2.Zero, Vector2.Right, Vector2.One, Vector2.Down);
+		Face(st, center, v001, v101, v111, v011, Vector2.Zero, Vector2.Right, Vector2.One, Vector2.Down);
+		Face(st, center, v100, v000, v010, v110, Vector2.Zero, Vector2.Right, Vector2.One, Vector2.Down);
+		Face(st, center, v101, v100, v110, v111, Vector2.Zero, Vector2.Right, Vector2.One, Vector2.Down);
+		Face(st, center, v000, v001, v011, v010, Vector2.Zero, Vector2.Right, Vector2.One, Vector2.Down);
 	}
 
 	private static void AddLugBlock(SurfaceTool st, float baseR, float height, float angle, float arc, float y0, float y1) =>
@@ -450,7 +456,7 @@ public static class WheelMeshFactory
 
 	private static void AddSkewedLug(SurfaceTool st, float baseR, float height, float angle0, float y0, float y1, float angleDelta, float arc)
 	{
-		var rIn = baseR;
+		var rIn = baseR - height * .16f;
 		var rOut = baseR + height;
 		var hArc = arc * 0.5f;
 
@@ -470,17 +476,25 @@ public static class WheelMeshFactory
 		var t1R = Cyl(rOut, a1R, y1);
 
 		// Outer tread cap
-		AddQuad(st, t0L, t1L, t1R, t0R, Vector2.Zero, Vector2.Down, Vector2.One, Vector2.Right);
+		Face(st, (b0L+b1L+b0R+b1R+t0L+t1L+t0R+t1R) * .125f, t0L, t1L, t1R, t0R, Vector2.Zero, Vector2.Down, Vector2.One, Vector2.Right);
 		// Side faces
-		AddQuad(st, b0L, t0L, t1L, b1L, Vector2.Zero, Vector2.Down, Vector2.One, Vector2.Right);
-		AddQuad(st, b1R, t1R, t0R, b0R, Vector2.Zero, Vector2.Down, Vector2.One, Vector2.Right);
+		Face(st, (b0L+b1L+b0R+b1R+t0L+t1L+t0R+t1R) * .125f, b0L, t0L, t1L, b1L, Vector2.Zero, Vector2.Down, Vector2.One, Vector2.Right);
+		Face(st, (b0L+b1L+b0R+b1R+t0L+t1L+t0R+t1R) * .125f, b1R, t1R, t0R, b0R, Vector2.Zero, Vector2.Down, Vector2.One, Vector2.Right);
 		// Leading & trailing end caps
-		AddQuad(st, b0R, t0R, t0L, b0L, Vector2.Zero, Vector2.Down, Vector2.One, Vector2.Right);
-		AddQuad(st, b1L, t1L, t1R, b1R, Vector2.Zero, Vector2.Down, Vector2.One, Vector2.Right);
+		Face(st, (b0L+b1L+b0R+b1R+t0L+t1L+t0R+t1R) * .125f, b0R, t0R, t0L, b0L, Vector2.Zero, Vector2.Down, Vector2.One, Vector2.Right);
+		Face(st, (b0L+b1L+b0R+b1R+t0L+t1L+t0R+t1R) * .125f, b1L, t1L, t1R, b1R, Vector2.Zero, Vector2.Down, Vector2.One, Vector2.Right);
 	}
 
 	private static Vector3 Cyl(float radius, float angle, float y) =>
 		new(MathF.Cos(angle) * radius, y, MathF.Sin(angle) * radius);
+
+	// Godot front faces are clockwise. Mirrored chevrons have opposite axial spans.
+	private static void Face(SurfaceTool st, Vector3 inside, Vector3 a, Vector3 b, Vector3 c, Vector3 d,
+		Vector2 u, Vector2 v, Vector2 w, Vector2 x)
+	{
+		if ((b-a).Cross(c-a).Dot(a-inside) > 0) AddQuad(st,a,d,c,b,u,x,w,v);
+		else AddQuad(st,a,b,c,d,u,v,w,x);
+	}
 
 	private static void AddQuad(
 		SurfaceTool st,

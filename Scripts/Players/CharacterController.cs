@@ -61,7 +61,9 @@ public partial class CharacterController : CharacterBody3D
 	public float CrouchBlend { get; private set; }
 
 	/// <summary>Current eye offset Y relative to body origin, driven by <see cref="CrouchBlend" />.</summary>
-	public float CurrentEyeOffsetY => CrouchMath.GetEyeOffsetY(CrouchBlend);
+	public float CurrentEyeOffsetY => CrouchMath.GetEyeOffsetY(CrouchBlend) - _stepLag;
+	private float _stepLag;
+	private readonly KinematicCollision3D _probe = new();
 
 	[Export] public Camera3D Camera { get; set; } = null!;
 	[Export] public Node3D Terrain { get; set; } = null!; // Terrain3D, whose C# bindings the game leaves out
@@ -105,13 +107,16 @@ public partial class CharacterController : CharacterBody3D
 		var isFirstPerson = Camera.GlobalPosition.DistanceTo(GlobalPosition) <= FirstPersonInvisibleProximityThreshold;
 		Visible = !isFirstPerson;
 
+		_stepLag = Mathf.MoveToward(_stepLag, 0, (float)delta * 3.8f);
 		if (IsSeated)
 		{
+			TouchInput.Flying = false;
+			_stepLag = 0;
 			UpdateCrouchState(false, delta);
 			return;
 		}
 
-		var wantsCrouch = ReadCrouchIntent();
+		var wantsCrouch = !TouchInput.Flying && ReadCrouchIntent();
 		UpdateCrouchState(wantsCrouch, delta);
 
 		var velocity = Velocity;
@@ -165,10 +170,50 @@ public partial class CharacterController : CharacterBody3D
 		if (isFirstPerson && !IsMovementPausedForFreeCam)
 			Rotation = Rotation with { Y = Mathf.Wrap(cameraYaw + float.Pi, -float.Pi, float.Pi) };
 
+		if (TouchInput.Flying)
+		{
+			var vertical = InputSink.IsSunk || IsMovementPausedForFreeCam ? 0 :
+				(TouchInput.JumpPressed ? 1 : 0) - (TouchInput.Descend ? 1 : 0);
+			velocity.Y = vertical * 5;
+			velocity = Velocity.MoveToward(velocity.LimitLength(8), 28f * (float)delta);
+		}
+		else if (IsOnFloor() && velocity.Y <= 0 && inputDirection != Vector2.Zero)
+			TryStep(new Vector3(velocity.X, 0, velocity.Z) * (float)delta);
+
 		Velocity = velocity;
 		MoveAndSlide();
 
-		PressOnFloor();
+		if (!TouchInput.Flying) PressOnFloor();
+	}
+
+	private void TryStep(Vector3 motion)
+	{
+		if (motion.IsZeroApprox() || _stepLag > GridToWorldScale * .8f) return;
+		var start = GlobalTransform;
+		var direction = motion.Normalized();
+		if (!TestMove(start, motion + direction * .025f, _probe) || IsFloorNormal(_probe.GetNormal()) ||
+		    _probe.GetNormal().Dot(direction) > -.35f || _probe.GetCollider() is not StaticBody3D) return;
+
+		// Probe the whole capsule, keeping the smallest path that clears the edge under a low ceiling.
+		var across = direction * (CrouchMath.CapsuleRadius + .045f);
+		for (var n = 1; n <= 3; n++)
+		{
+			var lift = Vector3.Up * (GridToWorldScale * n * .5f + .012f);
+			if (TestMove(start, lift, _probe))
+				lift = _probe.GetTravel() - Vector3.Up * .002f;
+			if (lift.Y <= .01f || TestMove(start.Translated(lift), across)) continue;
+			if (!TestMove(start.Translated(lift + across), -lift, _probe) ||
+			    !IsFloorNormal(_probe.GetNormal()) || _probe.GetCollider() is not StaticBody3D) continue;
+			var rise = lift.Y + _probe.GetTravel().Y;
+			if (rise < .01f || rise > 1.5f * GridToWorldScale + .003f) continue;
+			var up = Vector3.Up * (rise + .003f);
+			if (TestMove(start, up) || TestMove(start.Translated(up), across)) continue;
+			MoveAndCollide(up);
+			MoveAndCollide(across);
+			_stepLag = Mathf.Min(_stepLag + rise, CrouchMath.StandingHeight * .5f);
+			ApplyFloorSnap();
+			return;
+		}
 	}
 
 	private bool ReadCrouchIntent()

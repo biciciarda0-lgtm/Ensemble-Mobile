@@ -1,3 +1,4 @@
+using EnsembleRoot.Scripts.Assets.Wheels;
 using EnsembleRoot.Common.Input;
 using EnsembleRoot.Replication.Actions;
 using EnsembleRoot.Sessions.Actions;
@@ -15,6 +16,18 @@ public partial class MobileHud
 		try
 		{
 			var tree = GetTree();
+			foreach (var kind in Enum.GetValues<WheelArchetype>())
+			{
+				var (rubber, metal) = WheelMeshFactory.GetOrCreateMeshes(kind);
+				foreach (var mesh in new[] { rubber, metal })
+				{
+					var faces = mesh.GetFaces();
+					if (faces.Length == 0 || faces.Any(v => !v.IsFinite())) throw new InvalidOperationException($"Invalid {kind}");
+					for (var i = 0; i < faces.Length; i += 3)
+						if ((faces[i+1]-faces[i]).Cross(faces[i+2]-faces[i]).LengthSquared() < 1e-16f)
+							throw new InvalidOperationException($"Degenerate triangle {kind}");
+				}
+			}
 			for (int frame = 0; frame < 300 && _layer?.Visible != true; frame++)
 				await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
 			if (_playLayer?.IsVisibleInTree() != true || _hotbarButtons.Length != 8 ||
@@ -83,6 +96,21 @@ public partial class MobileHud
 				throw new InvalidOperationException("Vehicle control leaked on switch");
 			TouchInput.RemoteActive = false;
 			ResetControls();
+			var driver = GPlayerManager.LocalHandle!;
+			foreach (var seat in creation.Seats)
+			{
+				driver.Sit(seat);
+				for (int i = 0; i < 4; i++) await ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
+				TouchInput.HeldKeys.UnionWith([Key.W,Key.A]);
+				for (int i = 0; i < 6; i++) await ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
+				var active = creation.Drives[seat.Handle.Assembly!.ControlGroup].Current;
+				if (!active.IsPressed(Key.W) || !active.IsPressed(Key.A) || creation.Drives.Values.Count(d => d.Current.Mask != 0) != 1)
+					throw new InvalidOperationException("Seated vehicle isolation failed");
+				driver.Vacate();
+				ResetControls();
+				for (int i = 0; i < 5; i++) await ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
+				if (creation.Drives.Values.Any(d => d.Current.Mask != 0)) throw new InvalidOperationException("Sticky pedal");
+			}
 			new SetPlotSpawnedAction(false).Submit();
 			GD.Print("MOBILE_HUD_SMOKE_OK");
 			tree.Quit();
