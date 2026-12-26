@@ -31,7 +31,7 @@ public partial class SessionManager
 		EnqueueRpc(
 			LocalPeerId, NetworkActionRegistry.GetTokenCost(TAction.Id, payload, source),
 			() => RpcId(MultiplayerPeer.TargetPeerServer, MethodName.RpcRequestAction, TAction.Id, payload),
-			() => RejectAction(TAction.Id, RateLimitedReason, LocalPeerId));
+			() => RejectAction(TAction.Id, NetworkActionRegistry.CorrelateRejection(TAction.Id, payload, RateLimitedReason), LocalPeerId));
 	}
 
 	[Rpc(MultiplayerApi.RpcMode.AnyPeer)]
@@ -51,7 +51,7 @@ public partial class SessionManager
 
 		EnqueueRpc(
 			senderId, tokenCost, () => HandleAction(actionId, payload, senderId),
-			() => RejectAction(actionId, RateLimitedReason, senderId));
+			() => RejectAction(actionId, NetworkActionRegistry.CorrelateRejection(actionId, payload, RateLimitedReason), senderId));
 	}
 
 	[Rpc]
@@ -85,7 +85,7 @@ public partial class SessionManager
 		var reason = result.Reason ?? string.Empty;
 		Log.Debug("Rejected action {ActionId} from peer {PeerId}: {Reason}", actionId, sourcePeerId, reason);
 
-		RejectAction(actionId, reason, sourcePeerId);
+		RejectAction(actionId, NetworkActionRegistry.CorrelateRejection(actionId, payload, reason), sourcePeerId);
 	}
 
 	private void RejectAction(string actionId, string reason, int sourcePeerId)
@@ -106,3 +106,4 @@ public partial class SessionManager
 		return NetworkActionRegistry.Execute(actionId, ref payload, source, IsServer);
 	}
 }
+

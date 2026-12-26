@@ -13,6 +13,10 @@ public readonly record struct SetPropertiesAction(IReadOnlyList<PropertyEdit> Ed
 	: INetworkAction<SetPropertiesAction>
 {
 	public const int MaxCount = 256;
+	public static bool HasTrailingRequestId => true;
+
+	internal static void NotifyRejected(int plotId, string playerId, string requestId, string reason) =>
+		PropertiesRejected?.Invoke(plotId, playerId, requestId, reason);
 
 	/// <summary>Raised on validation failure with exact correlation RequestId so edits roll back cleanly.</summary>
 	public static event Action<int, string, string, string>? PropertiesRejected;

@@ -11,6 +11,10 @@ public readonly record struct RemoveInstancesAction(IReadOnlyList<InstanceRefere
 	: INetworkAction<RemoveInstancesAction>
 {
 	public const int MaxCount = 256;
+	public static bool HasTrailingRequestId => true;
+
+	internal static void NotifyRejected(int plotId, string playerId, string requestId, string reason) =>
+		RemoveRejected?.Invoke(plotId, playerId, requestId, reason);
 
 	/// <summary>Raised after Apply commits removals with correlation RequestId and the exact removed instance IDs.</summary>
 	public static event Action<int, string, string, IReadOnlyList<int>>? BatchRemoved;

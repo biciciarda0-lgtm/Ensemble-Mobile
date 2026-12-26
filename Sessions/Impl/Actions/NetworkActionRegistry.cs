@@ -16,7 +16,7 @@ public static class NetworkActionRegistry
 
 	public static void Register<TAction>() where TAction : INetworkAction<TAction>
 	{
-		if (!EntriesByActionId.TryAdd(TAction.Id, new Entry(TAction.GetTokenCost, Execute<TAction>)))
+		if (!EntriesByActionId.TryAdd(TAction.Id, new Entry(TAction.GetTokenCost, Execute<TAction>, TAction.HasTrailingRequestId)))
 			throw new InvalidOperationException($"Action with ID {TAction.Id} is already registered.");
 	}
 
@@ -90,5 +90,15 @@ public static class NetworkActionRegistry
 
 	private delegate ActionValidation ExecuteHandler(ref Array<Variant> payload, ActionSource source, bool isServer);
 
-	private readonly record struct Entry(Func<Array<Variant>, ActionSource, int> GetCost, ExecuteHandler Run);
+	private readonly record struct Entry(Func<Array<Variant>, ActionSource, int> GetCost, ExecuteHandler Run, bool HasTrailingRequestId);
+
+	internal static string CorrelateRejection(string actionId, Array<Variant> payload, string reason)
+	{
+		if (!EntriesByActionId.TryGetValue(actionId, out var entry) || !entry.HasTrailingRequestId ||
+		    payload.Count == 0 || payload[^1].VariantType != Variant.Type.String) return reason;
+		var id = payload[^1].AsString();
+		return id.Length is > 0 and <= 64 && id.All(c => char.IsAsciiLetterOrDigit(c) || c == '_')
+			? $"[request:{id}] {reason}" : reason;
+	}
 }
+

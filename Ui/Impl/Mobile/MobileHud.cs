@@ -155,6 +155,7 @@ public partial class MobileHud : Node, IAutoload
 		}
 
 		GSessionManager.SessionFailed += LaunchError;
+		GSessionManager.ActionRejected += OnCorrelatedActionRejected;
 		GSessionManager.SessionStarted += OnSessionStarted;
 		GSessionManager.SessionStopped += OnSessionStopped;
 		GSessionManager.SnapshotsFinished += OnSnapshotsFinished;
@@ -172,6 +173,7 @@ public partial class MobileHud : Node, IAutoload
 		CleanupChat();
 		CleanupTemplateHooks();
 		GSessionManager.SessionFailed -= LaunchError;
+		GSessionManager.ActionRejected -= OnCorrelatedActionRejected;
 		GSessionManager.SessionStarted -= OnSessionStarted;
 		GSessionManager.SessionStopped -= OnSessionStopped;
 		GSessionManager.SnapshotsFinished -= OnSnapshotsFinished;
@@ -247,6 +249,9 @@ public partial class MobileHud : Node, IAutoload
 
 	private void OnSessionStopped()
 	{
+		CleanupChat();
+		_liveLift.Clear();
+		ClearPendingVehicleRequests();
 		_driveSound?.Stop(); _jetSound?.Stop();
 		if (_guide != null) _guide.Visible=false;
 		CloseGarage();

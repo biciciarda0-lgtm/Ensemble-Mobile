@@ -110,7 +110,7 @@ public partial class MobileHud
 			Button("X→", () => MoveLift(Vector3.Right, 0));
 			Button("↶90°", () => MoveLift(Vector3.Zero, 1));
 			Button("↷90°", () => MoveLift(Vector3.Zero, -1));
-			Button(L("Kopya", "Copy"), () => WorkshopMessage(PasteVehicle(SelectedParts(), out var copyErr) ? L("Kopyalandı", "Copied") : (copyErr ?? L("Alan yok", "No space"))));
+			Button(L("Kopya", "Copy"), () => WorkshopMessage(PasteVehicle(SelectedParts(), _liftIds, null, out var copyErr) ? L("Kopyalandı", "Copied") : (copyErr ?? L("Alan yok", "No space"))));
 			Button(L("Sabitle", "Pin"), ToggleLivePin);
 			Button(L("Düzelt", "Right"), RightSelectedVehicle);
 			Button(L("Dünya", "World"), () => _ = SaveOpenWorldAsync());
@@ -492,7 +492,7 @@ public partial class MobileHud
 				break;
 			case BatchRegionAction.Copy:
 				var specs = instances.Select(InstanceEdits.Capture).ToArray();
-				WorkshopMessage(PasteVehicle(specs, out var rErr) ? L($"Kopyalandı: {specs.Length}", $"Copied: {specs.Length}") : (rErr ?? L("Alan yok", "No space")));
+				WorkshopMessage(PasteVehicle(specs, instances.Select(i => i.Id).ToArray(), null, out var rErr) ? L($"Kopyalandı: {specs.Length}", $"Copied: {specs.Length}") : (rErr ?? L("Alan yok", "No space")));
 				break;
 		}
 		_regionCornerA = _regionCornerB = null;

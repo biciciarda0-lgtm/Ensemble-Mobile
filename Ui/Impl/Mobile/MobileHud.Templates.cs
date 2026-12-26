@@ -72,6 +72,7 @@ public partial class MobileHud
 			}
 		}
 
+		parts = parts.Select(part => part with { Properties = part.Properties.Duplicate(true) }).ToArray();
 		var remap = new Dictionary<long, long>();
 		var occupied = plot.Instances.GetAll().Select(Bus).ToHashSet();
 		foreach (var part in parts)
@@ -101,11 +102,13 @@ public partial class MobileHud
 				return false;
 			}
 
-			if (!part.Properties.TryGetValue("controlBus", out var value) || value.AsInt64() <= 0) continue;
-			if (!remap.TryGetValue(value.AsInt64(), out var next))
+			if (!asset.Source.Properties.ContainsKey("controlBus")) continue;
+			var oldBus = part.Properties.TryGetValue("controlBus", out var value) ? value.AsInt64() : 0L;
+			if (oldBus < 0) continue;
+			if (!remap.TryGetValue(oldBus, out var next))
 			{
 				do next = Random.Shared.Next(1, int.MaxValue); while (!occupied.Add(next));
-				remap[value.AsInt64()] = next;
+				remap[oldBus] = next;
 			}
 			part.Properties["controlBus"] = next;
 		}
@@ -393,6 +396,36 @@ public partial class MobileHud
 	private readonly Queue<string> _finishedRequestOrder = new();
 	private bool _batchAppliedHooked;
 
+	private void OnCorrelatedActionRejected(string actionId, string reason)
+	{
+		if (!reason.StartsWith("[request:", StringComparison.Ordinal) || LocalPlot is not { } plot) return;
+		var end = reason.IndexOf(']');
+		if (end < 10) return;
+		var requestId = reason[9..end];
+		var message = reason[(end + 1)..].TrimStart();
+		var player = GPlayers.Local?.Id ?? string.Empty;
+		switch (actionId)
+		{
+			case nameof(AddInstancesAction): AddInstancesAction.NotifyRejected(plot.Id, player, requestId, message); break;
+			case nameof(RemoveInstancesAction): RemoveInstancesAction.NotifyRejected(plot.Id, player, requestId, message); break;
+			case nameof(SetPropertiesAction): SetPropertiesAction.NotifyRejected(plot.Id, player, requestId, message); break;
+		}
+	}
+
+	private void ClearPendingVehicleRequests()
+	{
+		lock (PendingPlacementsLock)
+		{
+			_pendingPlacements.Clear();
+			_finishedRequestIds.Clear();
+			_finishedRequestOrder.Clear();
+		}
+		if (_lateWorldLoadHooked) AddInstancesAction.BatchApplied -= OnLateWorldLoadBatchApplied;
+		_lateWorldLoadHooked = false;
+		_timedOutWorldLoadIds.Clear();
+		_timedOutWorldLoadOrder.Clear();
+	}
+
 	private void EnsureBatchAppliedHook()
 	{
 		if (_batchAppliedHooked) return;
@@ -447,7 +480,7 @@ public partial class MobileHud
 		PendingVehiclePlacement? matched = null;
 		lock (PendingPlacementsLock)
 		{
-			var idx = _pendingPlacements.FindIndex(p => string.Equals(p.RequestId, requestId, StringComparison.Ordinal));
+			var idx = _pendingPlacements.FindIndex(p => p.PlotId == plotId && p.PlayerId == playerId && string.Equals(p.RequestId, requestId, StringComparison.Ordinal));
 			if (idx >= 0)
 			{
 				matched = _pendingPlacements[idx];
@@ -468,7 +501,7 @@ public partial class MobileHud
 				// Late server arrival after timeout: never duplicate profile or re-fire UI callback.
 				return;
 			}
-			var idx = _pendingPlacements.FindIndex(p => string.Equals(p.RequestId, requestId, StringComparison.Ordinal));
+			var idx = _pendingPlacements.FindIndex(p => p.PlotId == plotId && p.PlayerId == playerId && string.Equals(p.RequestId, requestId, StringComparison.Ordinal));
 			if (idx >= 0)
 			{
 				matched = _pendingPlacements[idx];
@@ -477,6 +510,13 @@ public partial class MobileHud
 			}
 		}
 		if (matched is null) return;
+		if (created.Count != matched.SourceInstanceIds.Length)
+		{
+			if (LocalPlot is { } partialPlot && partialPlot.Id == plotId)
+				_ = RollbackCreatedInstancesAsync(partialPlot, created.Select(c => c.CreatedId).ToArray());
+			matched.OnConfirmed?.Invoke(false, L("Araç eksik yerleştirildi; geri alınıyor.", "Incomplete vehicle placement; rolling back."));
+			return;
+		}
 
 		// Build EXACT oldSourceInstanceId -> newCreatedInstanceId map using server-ordered SourceIndex.
 		var exactIdMap = new Dictionary<int, int>(created.Count);
@@ -491,8 +531,11 @@ public partial class MobileHud
 
 		foreach (var (oldBus, newBus) in matched.BusRemap)
 		{
-			_controlGroups.CloneProfile(oldBus, newBus, exactIdMap);
-			SyncSeatControlGroups(newBus);
+			if (_controlGroups.TryGetProfile(oldBus, out var profile) && profile is not null)
+			{
+				_controlGroups.CloneProfile(oldBus, newBus, exactIdMap);
+				SyncSeatControlGroups(newBus);
+			}
 		}
 		if (LocalPlot is { } plot) HydrateControlGroupsFromPlot(plot);
 		matched.OnConfirmed?.Invoke(created.Count > 0, created.Count > 0 ? null : L("Parça yerleştirilemedi.", "No parts could be placed."));

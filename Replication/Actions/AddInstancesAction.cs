@@ -23,6 +23,10 @@ public readonly record struct AddInstancesAction(IReadOnlyList<InstanceSpec> Ins
 {
 	// Callers split larger builds into batches of this size
 	public const int MaxCount = 256;
+	public static bool HasTrailingRequestId => true;
+
+	internal static void NotifyRejected(int plotId, string playerId, string requestId, string reason) =>
+		BatchRejected?.Invoke(plotId, playerId, requestId, reason);
 
 	/// <summary>Raised after Apply commits a batch on a plot with correlation RequestId and exact assigned instance IDs.</summary>
 	public static event Action<int, string, string, IReadOnlyList<(int SourceIndex, InstanceSpec Spec, int CreatedId)>>? BatchApplied;

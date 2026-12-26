@@ -19,7 +19,7 @@ public readonly record struct PostChatMessageAction(string Text) : INetworkActio
 	private const int MaxMessagesPerWindow = 3;
 	private const long RateWindowMs = 3000;
 	private static readonly object ServerChatLock = new();
-	private static readonly Dictionary<string, Queue<long>> ServerRateWindows = new(StringComparer.Ordinal);
+	private static readonly System.Collections.Generic.Dictionary<string, Queue<long>> ServerRateWindows = new(StringComparer.Ordinal);
 	private static readonly HashSet<string> ServerMutedPlayers = new(StringComparer.Ordinal);
 
 	/// <summary>Host-only server mute control. Returns false if caller is not the session host.</summary>

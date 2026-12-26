@@ -6,6 +6,7 @@ namespace EnsembleRoot.Sessions.Actions;
 public interface INetworkAction<out TSelf> where TSelf : INetworkAction<TSelf>
 {
 	static virtual string Id => typeof(TSelf).Name;
+	static virtual bool HasTrailingRequestId => false;
 	static virtual int TokenCost => NetworkActionRegistry.DefaultTokenCost;
 
 	/// <summary>
@@ -28,3 +29,4 @@ public interface INetworkAction<out TSelf> where TSelf : INetworkAction<TSelf>
 
 	void Apply(ActionSource source);
 }
+
