@@ -118,6 +118,7 @@ public static class WorldSurfaceQuery
 		WorldSurfaceKind.Dirt => 0.60f,
 		WorldSurfaceKind.Sand => 0.48f,
 		WorldSurfaceKind.Snow => 0.42f,
+		WorldSurfaceKind.Water => 0.45f,
 		_ => 0.78f
 	};
 
