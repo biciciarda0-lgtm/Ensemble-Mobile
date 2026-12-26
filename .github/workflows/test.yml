@@ -85,7 +85,7 @@ jobs:
         run: .github/scripts/session-smoke.sh "${GODOT}" "${GODOT}"
 
       - name: Mobile controls in a headless session
-        if: startsWith(github.ref, 'refs/heads/alpha-0.4.')
+        if: startsWith(github.ref, 'refs/heads/alpha-0.4.') || github.ref == 'refs/heads/alpha-0.5.0-dev'
         run: |
           set -euo pipefail
           hud=Ui/Impl/Mobile/MobileHud
