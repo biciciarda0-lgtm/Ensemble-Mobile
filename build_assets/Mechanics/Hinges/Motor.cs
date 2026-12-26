@@ -1,5 +1,6 @@
 using EnsembleRoot.Scripts.Creations;
 using Godot;
+using EnsembleRoot.Scripts.World;
 
 namespace EnsembleRoot.BuildAssets.Mechanics.Hinges;
 
@@ -89,6 +90,8 @@ public partial class Motor : DrivenHinge
 		UpdateSlipTelemetry(axis, spin);
 
 		var targetSpeed = Direction * Speed;
+		TargetRpm = targetSpeed * 60 / MathF.Tau;
+		MeasuredRpm = spin * 60 / MathF.Tau;
 		var brakeFirst = _brakeBeforeReverse && ShouldBrakeBeforeReverse(spin, targetSpeed, ReverseBrakeThresholdRadPerSec);
 
 		if (isDirectionChanged || brakeFirst != _isBrakingBeforeReverse)
@@ -101,12 +104,12 @@ public partial class Motor : DrivenHinge
 		if (Direction is 0)
 		{
 			_tcsFactor = 1f;
-			SetTorque(_brakesWhenIdle ? Torque : 0f, tick.Delta);
+			SetTorque(TorqueLimitNm = _brakesWhenIdle ? Torque : 0f, tick.Delta);
 			return;
 		}
 
 		var rawTorque = GetTorque(spin, brakeFirst);
-		if (_tractionControlEnabled && Head.Assembly is { TireRadius: > 0f } && !brakeFirst)
+		if (_tractionControlEnabled && ContactSurface.HasValue && Head.Assembly is { TireRadius: > 0f } && !brakeFirst)
 		{
 			var targetFactor = TractionControl.ComputeTcsTorqueFactor(
 				CurrentLongitudinalSlip,
@@ -123,13 +126,18 @@ public partial class Motor : DrivenHinge
 			_tcsFactor = 1f;
 		}
 
-		SetTorque(rawTorque, tick.Delta);
+		SetTorque(TorqueLimitNm = rawTorque, tick.Delta);
 	}
 
 	private float DetectWheelRadius() =>
 		Head.Assembly is { TireRadius: > 0f } wheel
 			? wheel.TireRadius
 			: TractionControl.DefaultWheelRadiusMeters;
+
+	public WorldSurfaceKind? ContactSurface { get; private set; }
+	public float TargetRpm { get; private set; }
+	public float MeasuredRpm { get; private set; }
+	public float TorqueLimitNm { get; private set; }
 
 	private void UpdateSlipTelemetry(Vector3 axis, float spinRadPerSec)
 	{
@@ -147,26 +155,28 @@ public partial class Motor : DrivenHinge
 		// Tangential rim velocity v = omega * r
 		CurrentWheelSpeedMps = TractionControl.ComputeTangentialSpeed(spinRadPerSec, _wheelRadius);
 
-		// Wheel-center linear velocity, compared with tangential rolling speed.
-		var chassisVelAtContact = head.State.LinearVelocity;
-
-		var forward = axis.Cross(Vector3.Up);
-		if (forward.LengthSquared() < 1e-6f)
+		ContactSurface = null;
+		CurrentGroundSpeedMps = CurrentLateralSlip = CurrentLongitudinalSlip = 0;
+		if (head.TireRadius <= 0) return;
+		var state = PhysicsServer3D.BodyGetDirectState(head.GetRid());
+		if (state == null) return;
+		var best = 0f;
+		for (var i = 0; i < state.GetContactCount(); i++)
 		{
-			CurrentGroundSpeedMps = 0f;
-			CurrentLongitudinalSlip = 0f;
-			CurrentLateralSlip = 0f;
-			return;
+			var normal = state.GetContactLocalNormal(i).Normalized();
+			var forward = axis.Cross(normal);
+			if (forward.LengthSquared() < .25f || normal.Y <= best) continue;
+			best = normal.Y;
+			forward = forward.Normalized();
+			var point = state.GetContactColliderPosition(i);
+			var relative = head.State.LinearVelocity + head.State.AngularVelocity.Cross(point - head.State.Transform.Origin)
+				- state.GetContactColliderVelocityAtPosition(i);
+			CurrentGroundSpeedMps = relative.Dot(forward) + CurrentWheelSpeedMps;
+			CurrentLongitudinalSlip = TractionControl.ComputeLongitudinalSlip(CurrentWheelSpeedMps, CurrentGroundSpeedMps);
+			CurrentLateralSlip = TractionControl.ComputeLateralSlip(relative.Dot(normal.Cross(forward)), CurrentGroundSpeedMps);
+			// Jolt applies the actual collider material once. Biome is telemetry only.
+			ContactSurface = WorldSurfaceQuery.GetSurface(point);
 		}
-		forward = forward.Normalized();
-
-		CurrentGroundSpeedMps = chassisVelAtContact.Dot(forward);
-		var lateralSpeed = chassisVelAtContact.Dot(axis);
-
-		CurrentLongitudinalSlip = TractionControl.ComputeLongitudinalSlip(
-			CurrentWheelSpeedMps, CurrentGroundSpeedMps);
-		CurrentLateralSlip = TractionControl.ComputeLateralSlip(
-			lateralSpeed, CurrentGroundSpeedMps);
 	}
 
 	/// <summary>

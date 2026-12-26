@@ -370,7 +370,7 @@ func _reap_completed_tasks() -> void:
 func _collect_physics_focuses() -> Array[Dictionary]:
 	var focuses: Array[Dictionary] = []
 	# Always pin Build Hub center (Wait: central 400x400 flat box collider already exists in Map/Terrain)
-	var scene := get_tree().current_scene
+	var scene := get_node_or_null("../..")
 	if not scene:
 		return focuses
 

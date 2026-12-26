@@ -119,6 +119,7 @@ public partial class Assembly : RigidBody3D
 		var baseFriction = material?.Friction ?? AssetMaterial.DefaultFriction;
 		if (EnsembleRoot.Scripts.Assets.Wheels.WheelCatalog.GetByAssetId(assetId) is { } tire)
 		{
+			MaxContactsReported = 6;
 			TireRadius = MathF.Max(TireRadius, tire.Radius);
 			baseFriction = EnsembleRoot.Scripts.Assets.Wheels.WheelCatalog.GetFrictionForAsset(assetId, wheelGrip);
 			_tireFriction = MathF.Max(_tireFriction, baseFriction);
