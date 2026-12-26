@@ -23,6 +23,8 @@ public partial class Assembly : RigidBody3D
 	private Vector3 _massMoment;
 
 	/// <summary>The group's index in weld order, which every peer derives alike.</summary>
+	internal int ControlGroup { get; set; }
+
 	public int Id { get; init; }
 
 	public LiveCreation Creation { get; init; } = null!;

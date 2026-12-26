@@ -64,16 +64,23 @@ public partial class MobileHud
 			new MoveStructureAction(refs, Vector3.Up, 0).Submit();
 			for (int i = 0; i < 5; i++) await ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
 			if (plot.Instances.GetInstance(before.Id)?.Position != before.Position + Vector3.Up) throw new InvalidOperationException("Lift edit failed");
+			SpawnTestVehicle();
+			for (int i = 0; i < 6; i++) await ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
 			new SetPlotSpawnedAction(true).Submit();
 			for (int i = 0; i < 10; i++) await ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
 			var handle = ToolCommon.LocalHandle ?? throw new InvalidOperationException("Missing plot handle");
-			if (handle.Creation is not { } creation || creation.Assemblies.Count != 11)
+			if (handle.Creation is not { } creation || creation.Assemblies.Count != 22 || creation.Drives.Count != 2)
 				throw new InvalidOperationException($"Vehicle weld/joint groups incorrect: {handle.Creation?.Assemblies.Count}");
+			creation.RemoteGroup = creation.Drives.Keys.First();
 			TouchInput.RemoteActive = true;
 			UpdateDriveMode();
 			TouchInput.HeldKeys.Add(Key.W);
 			for (int i = 0; i < 15; i++) await ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
-			if (!creation.Input.IsPressed(Key.W)) throw new InvalidOperationException("Remote control input failed");
+			if (!creation.Drives[creation.RemoteGroup].Current.IsPressed(Key.W) || creation.Drives.Values.Count(d => d.Current.IsPressed(Key.W)) != 1) throw new InvalidOperationException("Remote control input failed");
+			creation.RemoteGroup = creation.Drives.Keys.Last();
+			for (int i = 0; i < 5; i++) await ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
+			if (!creation.Drives[creation.RemoteGroup].Current.IsPressed(Key.W) || creation.Drives.Values.Count(d => d.Current.IsPressed(Key.W)) != 1)
+				throw new InvalidOperationException("Vehicle control leaked on switch");
 			TouchInput.RemoteActive = false;
 			ResetControls();
 			new SetPlotSpawnedAction(false).Submit();

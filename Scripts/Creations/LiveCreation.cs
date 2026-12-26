@@ -23,9 +23,7 @@ public partial class LiveCreation : Node3D
 	private readonly List<(AssetHandle Handle, ISimulationTicked Ticked)> _ticked = [];
 	private readonly List<Assembly> _unreadInertias = [];
 
-	private bool _isAwaitingInput;
 	private bool _isResuming;
-	private InputState _previousInput;
 
 	public PlotHandle Plot { get; init; } = null!;
 
@@ -35,19 +33,25 @@ public partial class LiveCreation : Node3D
 	/// <summary>The assemblies, each at the index that is its ID.</summary>
 	public IReadOnlyList<Assembly> Assemblies => _assemblies;
 
-	internal InputState Input
+	internal sealed class Drive
 	{
-		get;
-		set
+		internal InputState Current, Previous, Sent;
+		internal double Heard, Elapsed;
+		internal Players.PlayerHandle? Driver;
+		internal long Source;
+		internal bool Resuming;
+		internal void Clear()
 		{
-			// Keys already held when a simulator takes over aren't new presses
-			if (_isAwaitingInput)
-				_previousInput = value;
-
-			_isAwaitingInput = false;
-			field = value;
+			Current = Previous = Sent = default;
+			Heard = 0;
+			Elapsed = 1;
+			Driver = null;
+			Source = 0;
 		}
 	}
+	internal readonly Dictionary<int, Drive> Drives = [];
+	internal readonly Dictionary<AssetHandle, long> Buses = [];
+	internal int RemoteGroup = -1;
 
 	public override void _PhysicsProcess(double delta)
 	{
@@ -72,8 +76,7 @@ public partial class LiveCreation : Node3D
 			mechanism.Reset();
 
 		// The controller's next update reaches whoever simulates now
-		Input = default;
-		_isAwaitingInput = true;
+		foreach (var drive in Drives.Values) { drive.Clear(); drive.Resuming = true; }
 		_isResuming = true;
 
 		ForgetSentAssetStates();
@@ -85,12 +88,17 @@ public partial class LiveCreation : Node3D
 		if (!Plot.IsSimulatedLocally)
 			return;
 
-		var tick = new SimulationTick(Input, _previousInput, delta, _isResuming);
 
 		// An asset jointed to a killed piece would read and drive what's gone
 		foreach (var (handle, ticked) in _ticked)
 			if (handle.IsIntact)
-				ticked.Tick(tick);
+			{
+				var drive = Drives.GetValueOrDefault(handle.Assembly!.ControlGroup);
+				var bus = Buses.GetValueOrDefault(handle);
+				var enabled = drive != null && (bus == 0 || bus == drive.Source);
+				ticked.Tick(new SimulationTick(enabled ? drive!.Current : default,
+					enabled ? drive!.Previous : default, delta, _isResuming));
+			}
 
 		foreach (var mechanism in _mechanisms)
 			mechanism.EndTick((float)delta);
@@ -99,7 +107,7 @@ public partial class LiveCreation : Node3D
 			if (!assembly.IsKilled)
 				assembly.EndTick();
 
-		_previousInput = Input;
+		foreach (var drive in Drives.Values) drive.Previous = drive.Current;
 		_isResuming = false;
 	}
 

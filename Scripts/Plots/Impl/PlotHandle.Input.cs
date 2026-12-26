@@ -21,122 +21,94 @@ public partial class PlotHandle
 
 	private readonly TokenGate _inputRelayGate = new(InputRelaysPerSecond, GTimeProvider);
 
-	private InputState _sentInput;
-	private PlayerHandle? _lastInputController;
-	private double _sinceInputHeard;
-	private double _sinceInputSent;
-
-	/// <summary>
-	///     The plot's occupant whose keys drive its creation: whichever has sat longest in one of its seats with
-	///     controls. Every peer derives it alike from who occupies the plot and who sits where.
-	/// </summary>
-	/// <remarks>Runs every frame, so it reads Core's occupants rather than GdCore's wrappers, which allocate.</remarks>
-	internal PlayerHandle? GetController()
+	internal PlayerHandle? GetController(int group)
 	{
-		if (Creation is not { } creation)
-			return null;
-
-		Seat? controls = null;
-
+		if (Creation is not { } creation) return null;
+		Seat? first = null;
 		foreach (var seat in creation.Seats)
-			if (
-				seat is { HasControls: true, Occupant: { } rider } && rider.Occupancy.Plot == _plot.Source &&
-				(controls is null || seat.SitOrder < controls.SitOrder))
-				controls = seat;
+			if (seat is { HasControls: true, Occupant: { } rider } && seat.Handle.IsIntact &&
+			    seat.Handle.Assembly?.ControlGroup == group && rider.Occupancy.Plot == _plot.Source &&
+			    (first == null || seat.SitOrder < first.SitOrder))
+				first = seat;
+		if (first != null) return first.Occupant;
+		return _plot.Occupants.Owner is { } owner &&
+		       GPlayerManager.GetHandleOrNull(owner.Player.Id) is { Seat: null } remote ? remote : null;
+	}
 
-		// Seated drivers take priority. Otherwise the plot owner can use a remote.
-		return controls?.Occupant ?? (_plot.Occupants.Owner is { } owner
-			? GPlayerManager.GetHandleOrNull(owner.Player.Id) : null);
+	private PlayerHandle? RefreshDriver(LiveCreation creation, int group, LiveCreation.Drive drive)
+	{
+		var controller = GetController(group);
+		var source = controller?.Seat is { } seat ? creation.Buses.GetValueOrDefault(seat.Handle) : -1;
+		if (drive.Driver != controller || drive.Source != source)
+		{
+			drive.Clear();
+			drive.Driver = controller;
+			drive.Source = source;
+		}
+		return controller;
 	}
 
 	private void UpdateInput(double delta)
 	{
-		if (Creation is not { } creation)
-			return;
-
-		var controller = GetController();
-		if (!ReferenceEquals(controller, _lastInputController))
+		if (Creation is not { } creation) return;
+		foreach (var (group, drive) in creation.Drives)
 		{
-			_lastInputController = controller;
-			creation.Input = default;
-			_sentInput = default;
-			_sinceInputSent = InputResendInterval;
+			var driver = RefreshDriver(creation, group, drive);
+			if (driver == null) continue;
+			if (driver != GPlayerManager.LocalHandle)
+			{
+				drive.Heard += delta;
+				if (drive.Heard >= InputTimeout) drive.Current = default;
+				continue;
+			}
+			drive.Elapsed += delta;
+			var input = driver.Seat != null ? InputState.Sample(creation.BoundKeys)
+				: group == creation.RemoteGroup ? InputState.SampleRemote(creation.BoundKeys) : default;
+			if (input == drive.Sent && (drive.Elapsed < InputResendInterval ||
+			    (driver.Seat == null && group != creation.RemoteGroup && input.Mask == 0))) continue;
+			drive.Sent = input;
+			drive.Elapsed = 0;
+			RouteInput(group, drive, input);
 		}
-
-		if (controller is null)
-		{
-			creation.Input = default;
-			return;
-		}
-
-		if (controller != GPlayerManager.LocalHandle)
-		{
-			_sinceInputHeard += delta;
-
-			if (_sinceInputHeard >= InputTimeout)
-				creation.Input = default;
-
-			return;
-		}
-
-		_sinceInputSent += delta;
-
-		var input = controller.Seat is { HasControls: true }
-			? InputState.Sample(creation.BoundKeys) : InputState.SampleRemote(creation.BoundKeys);
-
-		if (input == _sentInput && _sinceInputSent < InputResendInterval)
-			return;
-
-		_sentInput = input;
-		_sinceInputSent = 0d;
-
-		RouteInput(creation, input);
 	}
 
-	// Toward the simulator, always through the host, which alone knows whom to trust
-	private void RouteInput(LiveCreation creation, InputState input)
+	private void RouteInput(int group, LiveCreation.Drive drive, InputState input)
 	{
 		if (IsSimulatedLocally)
 		{
-			creation.Input = input;
-			_sinceInputHeard = 0d;
+			drive.Current = input;
+			if (drive.Resuming) drive.Previous = input;
+			drive.Resuming = false;
+			drive.Heard = 0;
 		}
-		else if (GSessionManager.IsServer)
-			RpcId(SimulatorPeerId, MethodName.RpcReceiveInput, (long)input.Mask);
-		else
-			RpcId(MultiplayerPeer.TargetPeerServer, MethodName.RpcReceiveInput, (long)input.Mask);
+		else RpcId(GSessionManager.IsServer ? SimulatorPeerId : MultiplayerPeer.TargetPeerServer,
+			MethodName.RpcReceiveInput, (long)input.Mask, group, (int)SimulationEpoch, drive.Source);
 	}
 
-	[Rpc(
-		MultiplayerApi.RpcMode.AnyPeer,
-		TransferMode = MultiplayerPeer.TransferModeEnum.UnreliableOrdered,
+	[Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.UnreliableOrdered,
 		TransferChannel = NetworkChannels.Input)]
-	private void RpcReceiveInput(long mask)
+	private void RpcReceiveInput(long mask, int group, int epoch, long source)
 	{
-		var senderId = Multiplayer.GetRemoteSenderId();
-		NetworkConditions.Receive(this, () => ReceiveInput(senderId, new InputState((ulong)mask)));
-	}
-
-	// The host takes only the controller's input; a simulator takes only the host's relays
-	private void ReceiveInput(int senderId, InputState input)
-	{
-		if (Creation is not { } creation)
-			return;
-
-		if (!GSessionManager.IsServer)
+		var sender = Multiplayer.GetRemoteSenderId();
+		NetworkConditions.Receive(this, () =>
 		{
-			if (senderId == HostPeerId && IsSimulatedLocally)
-				RouteInput(creation, input);
-
-			return;
-		}
-
-		if (
-			GetController() is not { } controller ||
-			GSessionManager.GetPeerByPlayerId(controller.Id)?.Id != senderId ||
-			!GSessionManager.IsPeerSynced(senderId) || !_inputRelayGate.TryTake())
-			return;
-
-		RouteInput(creation, input);
+			if (epoch != SimulationEpoch || Creation is not { } creation ||
+			    !creation.Drives.TryGetValue(group, out var drive)) return;
+			if (GSessionManager.IsServer)
+			{
+				if (!GSessionManager.IsPeerSynced(sender) || !_inputRelayGate.TryTake() ||
+				    RefreshDriver(creation, group, drive) is not { } driver ||
+				    GSessionManager.GetPeerByPlayerId(driver.Id)?.Id != sender) return;
+			}
+			else if (sender != HostPeerId || !IsSimulatedLocally || RefreshDriver(creation, group, drive) == null) return;
+			if (source != drive.Source) return;
+			if (source == -1 && mask != 0)
+			{
+				if (creation.RemoteGroup != group && creation.Drives.TryGetValue(creation.RemoteGroup, out var old) &&
+				    old.Source == -1) RouteInput(creation.RemoteGroup, old, default);
+				creation.RemoteGroup = group;
+			}
+			RouteInput(group, drive, new InputState((ulong)mask));
+		});
 	}
 }

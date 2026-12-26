@@ -36,7 +36,7 @@ public partial class PlayerHandle
 	public bool IsActionTaken(StringName action)
 	{
 		if (
-			Seat is not { Handle.Plot: var plot } || plot.GetController() != this ||
+			Seat is not { Handle.Plot: var plot } || plot.GetController(Seat.Handle.Assembly!.ControlGroup) != this ||
 			plot.Creation is not { BoundKeys: var boundKeys })
 			return false;
 

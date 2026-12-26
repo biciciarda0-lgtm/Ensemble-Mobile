@@ -68,6 +68,11 @@ public partial class LiveCreation
 			AddReplicatedStates(handle);
 			AddSeat(instance.Id, handle.GetComponent<Seat>());
 			AddBoundKeys(instance);
+			if (handle.Assembly is { } body && instance.Properties.Source.All.ContainsKey("controlBus"))
+			{
+				Drives.TryAdd(body.ControlGroup, new Drive());
+				Buses[handle] = instance.Properties.GetValue("controlBus").AsInt64();
+			}
 		}
 
 		_relayGate = new TokenGate(GetRelayRate(), GTimeProvider);
@@ -127,7 +132,10 @@ public partial class LiveCreation
 		foreach (var (_, a, b) in links)
 			parents[UnionFind.Find(parents, b.Id)] = UnionFind.Find(parents, a.Id);
 
-		foreach (var group in _assemblies.GroupBy(assembly => UnionFind.Find(parents, assembly.Id)))
+		foreach (var body in _assemblies)
+			body.ControlGroup = UnionFind.Find(parents, body.Id);
+
+		foreach (var group in _assemblies.GroupBy(assembly => assembly.ControlGroup))
 			if (group.ToArray() is { Length: > 1 } assemblies)
 			{
 				_mechanisms.Add(new Mechanism(assemblies));

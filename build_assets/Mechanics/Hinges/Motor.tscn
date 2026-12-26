@@ -75,6 +75,7 @@ AssetId = 13
 AssetName = &"Motor"
 Description = &"Spins whatever is welded to its head while its\nkeys are held (W and S by default), or toggled on.\nIt can brake when idle, and its torque can fall\noff with speed, like an electric motor\'s. More\ntorque gets a heavy load up to speed sooner.\nNothing collides with its head, so it never rubs.\n\nSpeed   -1,000 to 1,000 RPM (negative reverses)\nTorque  0 to 20,000 N m"
 Properties = Dictionary[StringName, Variant]({
+&"controlBus": 0,
 &"brakesWhenIdle": true,
 &"forwardKey": 87,
 &"reverseKey": 83,

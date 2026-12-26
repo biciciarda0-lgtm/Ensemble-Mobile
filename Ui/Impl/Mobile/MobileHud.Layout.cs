@@ -43,6 +43,7 @@ public partial class MobileHud
 	{
 		if (_kit is null) return;
 		_kit.Visible = open;
+		if (open) RefreshWorldMenuState();
 		ResetControls();
 		UpdatePlayLayer();
 	}

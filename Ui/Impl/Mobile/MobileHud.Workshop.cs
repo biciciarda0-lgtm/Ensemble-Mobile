@@ -27,13 +27,17 @@ public partial class MobileHud
 	private string _workshopMode = "";
 	private bool _selectWorkshopRequested;
 	private int _wireChannel;
+	private long _wireSource;
+	private Label? _targetTag;
+	private static long Bus(GdInstance part) => part.Properties.Source.All.ContainsKey("controlBus")
+		? part.Properties.GetValue("controlBus").AsInt64() : 0;
 	private double _saveTimer, _wireTimer;
 	private bool _saving, _loading, _starterOffered;
 	private GdPlot? _workshopPlot;
 
 	private bool CanEditWorkshop => GSessionManager.IsActive && IsPlotOwner is true && IsLocalPlotSpawned is false && LocalPlot is not null;
 	private bool CanRemote => GSessionManager.IsActive && IsPlotOwner is true && IsLocalPlotSpawned is true &&
-		PlayerManager.Instance?.LocalHandle is { } local && ToolCommon.LocalHandle?.GetController() == local;
+		PlayerManager.Instance?.LocalHandle is { Seat: null } && ToolCommon.LocalHandle?.Creation is { Drives.Count: > 0 };
 
 	private void BuildWorkshop(Control parent)
 	{
@@ -58,6 +62,7 @@ public partial class MobileHud
 	{
 		if (_workshopBar is null) return;
 		_workshopMode = mode;
+		_wireSource = 0;
 		_liftIds = [];
 		_selectWorkshopRequested = false;
 		ClearWorkshopLines();
@@ -85,11 +90,14 @@ public partial class MobileHud
 		}
 		else
 		{
+			Button("RC", () => { _wireSource = -1; WorkshopMessage(L("Kumanda","Remote")); });
+			Button("Auto", () => _wireSource = 0);
+			Button("−", () => { _wireSource = -2; WorkshopMessage(L("Bağı kes","Disconnect")); });
 			Button("W/S", () => SetWireChannel(0));
 			Button("A/D", () => SetWireChannel(1));
 			Button("T/G", () => SetWireChannel(2));
 			Button("R/F", () => SetWireChannel(3));
-			WorkshopMessage(L("Kanal seç, parçaya nişan al", "Choose channel, aim at part"));
+			WorkshopMessage(L("Koltuk → parça", "Seat → part"));
 		}
 		Button("×", () => SetWorkshopMode(""));
 	}
@@ -116,8 +124,21 @@ public partial class MobileHud
 		if (_workshopMode == "wire")
 		{
 			var instance = asset.Instance;
+			if (instance.Properties.Source.All.ContainsKey("hasControls"))
+			{
+				_wireSource = Bus(instance);
+				if (_wireSource <= 0)
+				{
+					_wireSource = Random.Shared.Next(1, int.MaxValue);
+					GToolManager.UndoRedo.SetProperties([(instance, new Dictionary<string, EnsembleCoreRoot.Api.Assets.CoreVariant>
+					{ ["controlBus"] = ((Variant)_wireSource).FromGodot() })]);
+				}
+				WorkshopMessage(L("Koltuk → hedef","Seat → target"));
+				return;
+			}
 			var f = instance.Properties.Source.All.ContainsKey("forwardKey") ? "forwardKey" : "extendKey";
-			var r = f == "forwardKey" ? "reverseKey" : "retractKey";
+			if (instance.Properties.Source.All.ContainsKey("powerUpKey")) f = "powerUpKey";
+			var r = f switch { "forwardKey" => "reverseKey", "powerUpKey" => "powerDownKey", _ => "retractKey" };
 			if (!instance.Properties.Source.All.ContainsKey(f) || !instance.Properties.Source.All.ContainsKey(r))
 			{
 				WorkshopMessage(L("Bu parça kumanda desteklemiyor", "No control bindings on this part"));
@@ -126,10 +147,11 @@ public partial class MobileHud
 			var keys = ChannelKeys(_wireChannel);
 			GToolManager.UndoRedo.SetProperties([(instance, new Dictionary<string, EnsembleCoreRoot.Api.Assets.CoreVariant>
 			{
+				["controlBus"] = ((Variant)_wireSource).FromGodot(),
 				[f] = ((Variant)(long)keys.Forward).FromGodot(),
 				[r] = ((Variant)(long)keys.Reverse).FromGodot()
 			})]);
-			WorkshopMessage(L("Bağlandı", "Connected"));
+			WorkshopMessage(_wireSource == -2 ? L("Ayrıldı","Disconnected") : L("Bağlandı", "Connected"));
 			return;
 		}
 		if (_workshopMode != "lift") return;
@@ -206,18 +228,28 @@ public partial class MobileHud
 		}
 		else
 		{
-			var anchor = handle.OriginTransform.Origin + Vector3.Up * 2;
+			var sources = new Dictionary<long, Vector3>();
+			foreach (var part in plot.Instances.GetAll())
+				if (part.Properties.Source.All.ContainsKey("hasControls") && Bus(part) > 0)
+					sources[Bus(part)] = handle.GridToWorld(part.Position, part.Rotation).Origin;
 			var count = 0;
 			foreach (var inst in plot.Instances.GetAll())
 			{
 				var f = inst.Properties.Source.All.ContainsKey("forwardKey") ? "forwardKey" : "extendKey";
+				if (inst.Properties.Source.All.ContainsKey("powerUpKey")) f = "powerUpKey";
 				if (!inst.Properties.Source.All.ContainsKey(f)) continue;
+				var bus = Bus(inst);
+				if (!sources.TryGetValue(bus, out var anchor))
+				{
+					if (bus != -1) continue;
+					anchor = handle.OriginTransform.Origin + Vector3.Up * 2;
+				}
 				var key = (Key)inst.Properties.GetValue(f).AsInt64();
 				var channel = Enumerable.Range(0, 4).FirstOrDefault(i => ChannelKeys(i).Forward == key, -1);
 				if (channel < 0) continue;
 				var color = new[] { Colors.Orange, Colors.Cyan, Colors.LimeGreen, Colors.Magenta }[channel];
 				var end = handle.GridToWorld(inst.Position, inst.Rotation).Origin;
-				lines.Add((anchor + Vector3.Up * (channel * .25f), end, color));
+				lines.Add((anchor, end, color));
 				if (++count >= 128) break;
 			}
 		}
@@ -244,6 +276,25 @@ public partial class MobileHud
 		}
 		if (!CanEditWorkshop && _workshopMode.Length > 0) SetWorkshopMode("");
 		if (!CanRemote || IsLocalPlayerSeated()) TouchInput.RemoteActive = false;
+		if (_targetTag != null) _targetTag.Visible = false;
+		if (TouchInput.RemoteActive && ToolCommon.LocalHandle?.Creation is { } live &&
+		    live.RemoteGroup >= 0 && GetViewport().GetCamera3D() is { } camera)
+		{
+			var body = live.Assemblies[live.RemoteGroup];
+			if (body.IsKilled || live.Plot.GetController(live.RemoteGroup) != PlayerManager.Instance?.LocalHandle)
+				TouchInput.RemoteActive = false;
+			else if (!camera.IsPositionBehind(body.GlobalPosition))
+			{
+				if (_targetTag == null)
+				{
+					_targetTag = new Label { MouseFilter = Control.MouseFilterEnum.Ignore, Modulate = Colors.Aquamarine };
+					_playLayer!.AddChild(_targetTag);
+				}
+				_targetTag.Visible = true;
+				_targetTag.Text = $"◆ RC {live.RemoteGroup+1}";
+				_targetTag.Position = camera.UnprojectPosition(body.GlobalPosition + Vector3.Up) / _root!.Scale - _root.Position / _root.Scale;
+			}
+		}
 		_wireTimer += delta;
 		if (_wireTimer >= .2) { _wireTimer = 0; UpdateWorkshopLines(); }
 		_saveTimer += delta;
@@ -322,6 +373,18 @@ public partial class MobileHud
 	private void ToggleRemote()
 	{
 		if (!CanRemote || IsLocalPlayerSeated()) return;
+		if (ToolCommon.LocalHandle is not { Creation: { } creation } plot) return;
+		if (!TouchInput.RemoteActive)
+		{
+			var cam = GetViewport().GetCamera3D();
+			if (cam == null) return;
+			var center = GetViewport().GetVisibleRect().GetCenter();
+			var selected = creation.Assemblies.Where(a => !a.IsKilled && creation.Drives.ContainsKey(a.ControlGroup)
+				&& plot.GetController(a.ControlGroup) == PlayerManager.Instance?.LocalHandle && !cam.IsPositionBehind(a.GlobalPosition))
+				.MinBy(a => cam.UnprojectPosition(a.GlobalPosition).DistanceSquaredTo(center));
+			if (selected == null) return;
+			creation.RemoteGroup = selected.ControlGroup;
+		}
 		TouchInput.RemoteActive = !TouchInput.RemoteActive;
 		SetWorkshopMode("");
 		UpdateDriveMode();
