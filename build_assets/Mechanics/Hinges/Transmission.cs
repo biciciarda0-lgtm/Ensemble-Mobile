@@ -115,7 +115,7 @@ public partial class Transmission : AssetHandle, ISimulationTicked, IReplicatedS
 	}
 
 	private Vector3 _axisA, _axisB;
-	private float _currentRatio, _dt, _bias, _splitGain, _capacity, _gain, _lever;
+	private float _currentRatio, _dt, _bias, _splitGain, _capacity, _gain, _forwardGain, _reverseGain;
 
 	void IDriveConstraint.PrepareDrive(float dt)
 	{
@@ -139,12 +139,15 @@ public partial class Transmission : AssetHandle, ISimulationTicked, IReplicatedS
 		}
 		// Relative velocity uses the geometric ratio. Only the torque lever includes loss.
 		var r = _currentRatio;
-		var mean = (OutputRpm + SecondRpm) * .5f;
-		var backDriven = (InputRpm - r * mean) * r * mean < 0;
-		_lever = r * (backDriven ? 1f / _efficiency : _efficiency);
-		var response = _axisA.Dot(_input.Response(_axisA)) + r * _lever * ib
-			+ (_axisA - r * _axisB).Dot(_case.Response(_axisA - _lever * _axisB));
-		if (response > 1e-7f) _gain = 1f / (dt * response);
+		var input = _axisA.Dot(_input.Response(_axisA));
+		var caseAxis = _axisA - r * _axisB;
+		float Gain(float lever)
+		{
+			var response = input + r * lever * ib + caseAxis.Dot(_case.Response(_axisA - lever * _axisB));
+			return response > 1e-7f ? 1f / (dt * response) : 0f;
+		}
+		_gain = _forwardGain = Gain(r * _efficiency);
+		_reverseGain = Gain(r / _efficiency);
 	}
 
 	void IDriveConstraint.SolveDrive()
@@ -155,17 +158,25 @@ public partial class Transmission : AssetHandle, ISimulationTicked, IReplicatedS
 		var b = (_output.PredictedSpin(_dt) - w).Dot(_axisB);
 		var c = _second == null ? b : (_second.PredictedSpin(_dt) - w).Dot(_axisB);
 		var slip = a - _currentRatio * ((b+c) * .5f);
-		var torque = Math.Clamp(-InputTorqueNm + slip * _gain, -_capacity, _capacity);
+		// Remove this row's previous contribution before choosing power flow.
+		// An engine driving a loaded shaft can already be at synchronous speed.
+		var freeSlip = slip - InputTorqueNm / _gain;
+		var reverse = freeSlip * _currentRatio * (b + c) < 0;
+		_gain = reverse ? _reverseGain : _forwardGain;
+		if (_gain == 0) return;
+		var torque = Math.Clamp(freeSlip * _gain, -_capacity, _capacity);
 		if (!float.IsFinite(torque)) return;
 		var change = torque + InputTorqueNm;
+		var output = torque * _currentRatio * (reverse ? 1f / _efficiency : _efficiency);
+		var outputChange = output - OutputTorqueNm;
 		InputTorqueNm = -torque;
-		OutputTorqueNm = torque * _lever;
+		OutputTorqueNm = output;
 		_input.AddTorque(-_axisA * change);
-		_case.AddTorque((_axisA - _lever * _axisB) * change);
-		if (_second == null) _output.AddTorque(_axisB * (_lever * change));
+		_case.AddTorque(_axisA * change - _axisB * outputChange);
+		if (_second == null) _output.AddTorque(_axisB * outputChange);
 		else
 		{
-			var half = _axisB * (.5f * _lever * change);
+			var half = _axisB * (.5f * outputChange);
 			_output.AddTorque(half);
 			_second.AddTorque(half);
 			if (_splitGain == 0 || _lock == 0) return;

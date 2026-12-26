@@ -11,11 +11,71 @@ namespace EnsembleRoot.Ui.Mobile;
 // smoke test separate so the production autoload scopes are tested too.
 public partial class MobileHud
 {
+	private static void CheckTemplates()
+	{
+		static void Require(bool ok, string what)
+		{
+			if (!ok) throw new InvalidOperationException("Vehicle template: " + what);
+		}
+		var validIds = new HashSet<int>();
+		for (var i = 0; i <= 26; i++) validIds.Add(i);
+		for (var i = 100; i <= 126; i++) validIds.Add(i);
+		validIds.Add(130);
+		for (var i = 200; i <= 210; i++) validIds.Add(i);
+		for (var i = 300; i <= 339; i++) validIds.Add(i);
+
+		foreach (var tpl in VehicleTemplateLibrary.All)
+		{
+			var specs = tpl.Build(Vector3.Zero);
+			Require(specs.Count is >= 12 and <= 128, tpl.Id);
+			foreach (var spec in specs)
+			{
+				Require(validIds.Contains(spec.AssetId), "asset coverage");
+				Require(spec.Position.IsFinite(), "template geometry or controls");
+				Require(spec.Rotation.IsFinite(), "template geometry or controls");
+				Require(spec.Rotation.IsNormalized(), "template geometry or controls");
+			}
+		}
+
+		var trainerIds = VehicleTemplateLibrary.CreateMechanicalTrainer(Vector3.Zero).Select(s => s.AssetId).ToHashSet();
+		for (var id = 200; id <= 210; id++)
+			Require(trainerIds.Contains(id), "asset coverage");
+		var loader = VehicleTemplateLibrary.CreateHydraulicLoader(Vector3.Zero);
+		var servos = loader.Where(s => s.AssetId == 15).ToArray();
+		Require(servos.Length == 2, "pair count");
+		foreach (var servo in servos)
+			Require(servo.Properties["invertDirection"].AsBool(), "template geometry or controls");
+
+		// Disc brakes must be mounted on real rear wheel axles (|x| > 0.5m), never floating at chassis center
+		var sportsBrakes = VehicleTemplateLibrary.CreateSportsCar(Vector3.Zero).Where(s => s.AssetId == 206).ToArray();
+		Require(sportsBrakes.Length == 2, "pair count");
+		foreach (var b in sportsBrakes)
+			Require(MathF.Abs(b.Position.X) > 1.0f, "template geometry or controls");
+
+		var loaderBrakes = loader.Where(s => s.AssetId == 206).ToArray();
+		Require(loaderBrakes.Length == 2, "pair count");
+		foreach (var b in loaderBrakes)
+			Require(MathF.Abs(b.Position.X) > 1.0f, "template geometry or controls");
+
+		// Gearbox Car uses a single central motor driving Clutch -> Gearbox -> Driveshaft -> Differential
+		var gearboxCar = VehicleTemplateLibrary.CreateGearboxCar(Vector3.Zero);
+		Require(gearboxCar.Count(s => s.AssetId == 13) == 1, "gearbox chain");
+		Require(gearboxCar.Count(s => s.AssetId == 205) == 1, "gearbox chain");
+		Require(gearboxCar.Count(s => s.AssetId == 200) == 1, "gearbox chain");
+		Require(gearboxCar.Count(s => s.AssetId == 203) == 1, "gearbox chain");
+		Require(gearboxCar.Count(s => s.AssetId == 201) == 1, "gearbox chain");
+		// Clutch and Gearbox use separate key pairs
+		var clutch = gearboxCar.Single(s => s.AssetId == 205);
+		var gearbox = gearboxCar.Single(s => s.AssetId == 200);
+		Require(clutch.Properties["forwardKey"].AsInt64() != gearbox.Properties["forwardKey"].AsInt64(), "control conflict");
+	}
+
 	private async Task CheckHudAsync()
 	{
 		try
 		{
 			var tree = GetTree();
+			CheckTemplates();
 			foreach (var kind in Enum.GetValues<WheelArchetype>())
 			{
 				var (rubber, metal) = WheelMeshFactory.GetOrCreateMeshes(kind);

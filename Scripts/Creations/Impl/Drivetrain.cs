@@ -34,7 +34,7 @@ public partial class LiveCreation
 
 		// Symmetric sweeps propagate load both ways, independent of construction order.
 		// Each row clamps its accumulated torque, not each individual correction.
-		for (var pass = 0; pass < 8 && _driveRows.Count > 0; pass++)
+		for (var pass = 0; pass < 16 && _driveRows.Count > 0; pass++)
 		{
 			foreach (var row in _driveRows) row.SolveDrive();
 			for (var i = _driveRows.Count - 1; i >= 0; --i) _driveRows[i].SolveDrive();
