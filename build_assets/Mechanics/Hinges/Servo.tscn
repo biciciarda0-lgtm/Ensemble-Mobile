@@ -88,6 +88,11 @@ Description = &"Compact steering bearing. Rotates its top plate\ntoward independ
 Properties = Dictionary[StringName, Variant]({
 &"autoAlignDirection": true,
 &"brakesWhenIdle": true,
+&"centerFactor": 1.0,
+&"speedFade": 0.0,
+&"wheelBaseM": 2.5,
+&"trackM": 1.5,
+&"steerSide": 0.0,
 &"controlBus": 0,
 &"forwardKey": 65,
 &"fullTurnTime": 0.0,

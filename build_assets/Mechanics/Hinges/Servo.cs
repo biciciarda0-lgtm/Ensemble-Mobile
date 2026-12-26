@@ -34,6 +34,14 @@ public partial class Servo : DrivenHinge
 	private const float SettledAngle = 1 / 1024f;
 
 	private float _angle;
+	private float _reference, _start, _elapsed, _duration, _goal, _centerFactor, _fade, _geometry;
+	private int _side;
+	public float TargetRadians => _reference;
+	public float MeasuredRadians => _angle;
+	public float TrackingError => _reference - _angle;
+	public float ReferenceRate { get; private set; }
+	public float MeasuredRate { get; private set; }
+	public float? ArrivalSeconds { get; private set; }
 	private Vector3 _axis = Vector3.Back;
 	private Quaternion _builtRotation = Quaternion.Identity;
 	private bool _brakesWhenIdle = true;
@@ -83,6 +91,10 @@ public partial class Servo : DrivenHinge
 			: 0f;
 		_maxSpeedRadPerSec = ServoMath.ResolveAngularSpeed(SpeedRpm, fullTurnTime, _leftAngleRad, _rightAngleRad);
 
+		_centerFactor = GetNumberProperty("centerFactor", .1f, 3);
+		_fade = GetNumberProperty("speedFade", 0, 1);
+		_side = (int)GetNumberProperty("steerSide", -1, 1);
+		_geometry = GetNumberProperty("trackM", .1f, 10) / (2 * GetNumberProperty("wheelBaseM", .25f, 20));
 		// Compute normalized relative rotation and hinge axis in Base's local space at spawn time
 		var baseBasis = Base.Assembly!.GlobalBasis.Orthonormalized();
 		_builtRotation = (baseBasis.Inverse() * Head.Assembly!.GlobalBasis.Orthonormalized())
@@ -112,7 +124,11 @@ public partial class Servo : DrivenHinge
 
 	protected override void Drive(bool isDirectionChanged, in SimulationTick tick)
 	{
+		var dt = (float)tick.Delta;
+		if (!(dt > 0 && dt < 1)) return;
+		var previous = _angle;
 		UpdateAngle(tick.IsResuming);
+		MeasuredRate = tick.IsResuming ? 0 : (_angle - previous) / dt;
 
 		var isHolding = IsOpposed || (Direction is 0 && !_returnsToCenter);
 
@@ -126,7 +142,10 @@ public partial class Servo : DrivenHinge
 		{
 			_target = ServoMath.ComputeTargetAngle(
 				Direction, MathF.Sign(SpeedRpm == 0f ? 1f : SpeedRpm),
-				_effectiveInvert, _leftAngleRad, _rightAngleRad);
+				false, _leftAngleRad, _rightAngleRad);
+			if (_side != 0 && MathF.Abs(_target) < MathF.PI / 2 && _side * _target > 0)
+				_target = MathF.Atan2(MathF.Sin(_target), MathF.Cos(_target) + _geometry * MathF.Abs(MathF.Sin(_target)));
+			if (_effectiveInvert) _target = -_target;
 		}
 
 		var shouldEnableMotor = !isHolding || _brakesWhenIdle || IsOpposed;
@@ -143,7 +162,28 @@ public partial class Servo : DrivenHinge
 			return;
 		}
 
-		var velocity = ServoMath.ComputeVelocityCommand(_angle, _target, _maxSpeedRadPerSec, Gain, SettledAngle);
+		// Track a clocked reference. Load changes affect feedback, never the next reference.
+		if (tick.IsResuming || isHolding) _reference = _angle;
+		var rate = _maxSpeedRadPerSec * (Direction == 0 ? _centerFactor : 1);
+		if (tick.IsResuming || isDirectionChanged || _goal != _target || isHolding)
+		{
+			_start = _reference;
+			_goal = _target;
+			_elapsed = 0;
+			ArrivalSeconds = null;
+			_duration = MathF.Abs(_goal - _start) / MathF.Max(rate, .00001f);
+		}
+		_elapsed += dt;
+		var u = MathF.Min(1, _elapsed / MathF.Max(dt, _duration));
+		var next = _start + (_goal - _start) * u * u * (3 - 2 * u);
+		var attenuation = 1 + .04f * _fade * Base.Assembly!.State.LinearVelocity.Length();
+		var goal = next / (isHolding ? 1 : attenuation);
+		ReferenceRate = (goal - _reference) / dt;
+		_reference = goal;
+		if (u >= 1 && MathF.Abs(TrackingError) < .01f) ArrivalSeconds ??= _elapsed;
+		var cap = MathF.Min(ServoMath.MaxAngularSpeedRadPerSec, rate * 1.5f);
+		var velocity = Math.Clamp(ReferenceRate + Gain * (_reference - ReferenceRate * dt - _angle), -cap, cap);
+		if (u >= 1 && MathF.Abs(TrackingError) < SettledAngle) velocity = 0;
 		SetVelocity(velocity);
 		SetTorque(Torque, tick.Delta);
 	}

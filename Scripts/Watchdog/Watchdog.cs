@@ -30,6 +30,16 @@ public partial class Watchdog : Node, IAutoload
 
 	private readonly CancellationTokenSource _cts = new();
 	private Thread? _pollThread;
+	private int _paused;
+	public override void _Notification(int what)
+	{
+		if (what == NotificationApplicationPaused) Volatile.Write(ref _paused, 1);
+		if (what == NotificationApplicationResumed)
+		{
+			Heartbeat();
+			Volatile.Write(ref _paused, 0);
+		}
+	}
 
 	public void Initialize()
 	{
@@ -64,7 +74,7 @@ public partial class Watchdog : Node, IAutoload
 
 	private static void OnMissed(int missCount)
 	{
-		Log.Warning("{Class} heartbeat missed: {Count} / {MaxCount}", nameof(Watchdog), missCount, TimeoutMissCount);
+		if (missCount == 1) Log.Warning("{Class} heartbeat missed: {Count} / {MaxCount}", nameof(Watchdog), missCount, TimeoutMissCount);
 
 		if (missCount < TimeoutMissCount)
 			return;
@@ -86,7 +96,7 @@ public partial class Watchdog : Node, IAutoload
 
 			while (!_cts.Token.WaitHandle.WaitOne(PollInterval))
 				if (
-					Interlocked.Exchange(ref _heartbeatFlag, 0) is 1 || HangDetection.IsSuspended ||
+					Volatile.Read(ref _paused) != 0 || Interlocked.Exchange(ref _heartbeatFlag, 0) is 1 || HangDetection.IsSuspended ||
 					Debugger.IsAttached)
 					missCount = 0;
 				else

@@ -339,6 +339,11 @@ public partial class MobileHud
 					Slider(L("Sol açı", "Left angle") + " °", leftDeg, 0, 180, 1).ValueChanged += v => { leftDeg = v; changes["useAsymmetricAngles"] = true; changes["leftAngle"] = v; changes["maxAngle"] = Math.Max(v, rightDeg); };
 					Slider(L("Sağ açı", "Right angle") + " °", rightDeg, 0, 180, 1).ValueChanged += v => { rightDeg = v; changes["useAsymmetricAngles"] = true; changes["rightAngle"] = v; changes["maxAngle"] = Math.Max(leftDeg, v); };
 					Slider(L("Dönüş süresi", "Turn time") + " (s)", turnTime, 0, 10, 0.05).ValueChanged += v => changes["fullTurnTime"] = v;
+					Slider(L("Merkez hız çarpanı", "Center speed"), Number("centerFactor"), 0.1, 3, 0.1).ValueChanged += v => changes["centerFactor"] = v;
+					Slider(L("Hız duyarlılığı", "Speed sensitivity"), Number("speedFade"), 0, 1, 0.05).ValueChanged += v => changes["speedFade"] = v;
+					Slider(L("Dingil arası m", "Wheelbase m"), Number("wheelBaseM"), 0.25, 20, 0.05).ValueChanged += v => changes["wheelBaseM"] = v;
+					Slider(L("İz genişliği m", "Track m"), Number("trackM"), 0.1, 10, 0.05).ValueChanged += v => changes["trackM"] = v;
+					Slider(L("Ackermann sol −1 / kapalı 0 / sağ 1", "Ackermann left −1 / off 0 / right 1"), Number("steerSide"), -1, 1, 1).ValueChanged += v => changes["steerSide"] = v;
 					var autoCheck = new CheckButton { Text = L("Otomatik yön hizalama (ters montaj)", "Auto-align direction (upside-down mounts)"),
 						ButtonPressed = !Has("autoAlignDirection") || props.GetValue("autoAlignDirection").AsBool(), CustomMinimumSize = new Vector2(0, 54) };
 					autoCheck.Toggled += on => changes["autoAlignDirection"] = on;
@@ -460,7 +465,7 @@ public partial class MobileHud
 				var snap = new Dictionary<string, CoreVariant>();
 				foreach (var key in new[] { "speed", "torque", "maxAngle", "leftAngle", "rightAngle", "fullTurnTime",
 					"invertDirection", "returnsToCenter", "brakesWhenIdle", "toggles", "stiffness", "damping",
-					"minLength", "maxLength", "targetLength", "forwardDirection", "_colorHex" })
+					"minLength", "maxLength", "centerFactor", "speedFade", "wheelBaseM", "trackM", "steerSide", "targetLength", "forwardDirection", "_colorHex" })
 				{
 					if (changes.TryGetValue(key, out var v)) snap[key] = v;
 					else if (Has(key)) snap[key] = props.GetValue(key).FromGodot();
