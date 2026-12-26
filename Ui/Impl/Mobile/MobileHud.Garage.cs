@@ -316,6 +316,20 @@ public partial class MobileHud
 				check.Toggled += on => changes[key] = on;
 				rows.AddChild(check);
 			}
+			void Adjust(string key, string label, double min, double max, double step)
+			{
+				if (Has(key)) Slider(label, Number(key), min, max, step).ValueChanged += v => changes[key] = v;
+			}
+			if (Has("capacityNm"))
+			{
+				var id = target.Asset.Id;
+				Adjust("capacityNm", L("Tork sınırı Nm","Torque limit Nm"),0,20000,10);
+				if (id is 200 or 202) Adjust("ratio", L("Dişli oranı","Gear ratio"),.1,20,.1);
+				if (id == 200) Adjust("gear", L("Vites −1 geri, 0 boş","Gear −1 reverse, 0 neutral"),-1,4,1);
+				if (id == 201) Adjust("lockFactor", L("Kilit 0 açık, 1 tam","Lock 0 open, 1 full"),0,1,.05);
+				if (id is 200 or 202) Adjust("efficiency", L("Verim","Efficiency"),.1,1,.01);
+				if (id is 205 or 206) Adjust("engagement", L("Kavrama / el freni","Clutch / parking brake"),0,1,.05);
+			}
 			if (Has("forwardKey") && Has("torque"))
 			{
 				var isServo = Has("maxAngle");

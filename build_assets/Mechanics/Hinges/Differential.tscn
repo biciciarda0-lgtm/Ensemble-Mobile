@@ -1,0 +1,125 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://build_assets/Mechanics/Hinges/Transmission.cs" id="drive"]
+[ext_resource type="Script" path="res://Scripts/Assets/AssetPiece.cs" id="piece"]
+
+[sub_resource type="StandardMaterial3D" id="metal"]
+albedo_color = Color(.4,.23,.12,1)
+metallic = 0.38
+roughness = 0.43
+
+[sub_resource type="BoxShape3D" id="case"]
+size = Vector3(0.28,0.28,0.5)
+
+[sub_resource type="BoxMesh" id="housing"]
+size = Vector3(0.28,0.28,0.5)
+material = SubResource("metal")
+
+[sub_resource type="CylinderShape3D" id="port"]
+radius = 0.14
+height = 0.1
+
+[sub_resource type="CylinderMesh" id="flange"]
+top_radius = 0.14
+bottom_radius = 0.14
+height = 0.1
+radial_segments = 16
+rings = 0
+
+[sub_resource type="BoxMesh" id="stripe"]
+size = Vector3(0.14,0.065,0.025)
+material = SubResource("metal")
+
+[node name="Differential" type="StaticBody3D"]
+script = ExtResource("drive")
+AssetId = 201
+AssetName = &"Differential"
+Description = &"Mount case to frame. Input at -Y. Outputs at both X ends. "
+Properties = Dictionary[StringName, Variant]({
+&"controlBus": 0,
+&"forwardKey": 84,
+&"reverseKey": 71,
+&"ratio": 1.0,
+&"efficiency": 1.0,
+&"capacityNm": 4000.0,
+&"engagement": 1.0,
+&"gear": 1.0,
+&"lockFactor": 0.0
+})
+Density = 350.0
+
+[node name="Mount" type="CollisionShape3D" parent="."]
+shape = SubResource("case")
+
+[node name="Housing" type="MeshInstance3D" parent="."]
+mesh = SubResource("housing")
+
+[node name="Input" type="StaticBody3D" parent="."]
+script = ExtResource("piece")
+
+[node name="Disc" type="CollisionShape3D" parent="Input"]
+position = Vector3(0,-0.2,0)
+rotation_degrees = Vector3(0,0,0)
+shape = SubResource("port")
+
+[node name="Flange" type="MeshInstance3D" parent="Input"]
+position = Vector3(0,-0.2,0)
+rotation_degrees = Vector3(0,0,0)
+mesh = SubResource("flange")
+
+[node name="Index" type="MeshInstance3D" parent="Input/Flange"]
+position = Vector3(0.07,0,0)
+mesh = SubResource("stripe")
+
+[node name="InputBearing" type="HingeJoint3D" parent="."]
+position = Vector3(0,-0.2,0)
+rotation_degrees = Vector3(-90,0,0)
+rotation_order = 0
+node_a = NodePath("..")
+node_b = NodePath("../Input")
+
+[node name="Right" type="StaticBody3D" parent="."]
+script = ExtResource("piece")
+
+[node name="Disc" type="CollisionShape3D" parent="Right"]
+position = Vector3(0.2,0,0)
+rotation_degrees = Vector3(0,0,-90)
+shape = SubResource("port")
+
+[node name="Flange" type="MeshInstance3D" parent="Right"]
+position = Vector3(0.2,0,0)
+rotation_degrees = Vector3(0,0,-90)
+mesh = SubResource("flange")
+
+[node name="Index" type="MeshInstance3D" parent="Right/Flange"]
+position = Vector3(0.07,0,0)
+mesh = SubResource("stripe")
+
+[node name="RightBearing" type="HingeJoint3D" parent="."]
+position = Vector3(0.2,0,0)
+transform = Transform3D(0,-1,0,0,0,-1,1,0,0,0.2,0,0)
+node_a = NodePath("..")
+node_b = NodePath("../Right")
+
+[node name="Left" type="StaticBody3D" parent="."]
+script = ExtResource("piece")
+
+[node name="Disc" type="CollisionShape3D" parent="Left"]
+position = Vector3(-0.2,0,0)
+rotation_degrees = Vector3(0,0,-90)
+shape = SubResource("port")
+
+[node name="Flange" type="MeshInstance3D" parent="Left"]
+position = Vector3(-0.2,0,0)
+rotation_degrees = Vector3(0,0,-90)
+mesh = SubResource("flange")
+
+[node name="Index" type="MeshInstance3D" parent="Left/Flange"]
+position = Vector3(0.07,0,0)
+mesh = SubResource("stripe")
+
+[node name="LeftBearing" type="HingeJoint3D" parent="."]
+position = Vector3(-0.2,0,0)
+transform = Transform3D(0,-1,0,0,0,-1,1,0,0,-0.2,0,0)
+node_a = NodePath("..")
+node_b = NodePath("../Left")
