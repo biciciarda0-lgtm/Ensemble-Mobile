@@ -79,6 +79,8 @@ public partial class MobileHud
 			Button("↶", () => MoveLift(Vector3.Zero, 1));
 			Button("↔", () => MoveLift(Vector3.Right, 0));
 			Button("←", () => MoveLift(Vector3.Left, 0));
+			Button("Z+", () => MoveLift(Vector3.Back, 0));
+			Button("Z−", () => MoveLift(Vector3.Forward, 0));
 			WorkshopMessage(L("Yapıya nişan al", "Aim at structure"));
 		}
 		else
@@ -114,7 +116,9 @@ public partial class MobileHud
 		if (_workshopMode == "wire")
 		{
 			var instance = asset.Instance;
-			if (!instance.Properties.Source.All.ContainsKey("forwardKey") || !instance.Properties.Source.All.ContainsKey("reverseKey"))
+			var f = instance.Properties.Source.All.ContainsKey("forwardKey") ? "forwardKey" : "extendKey";
+			var r = f == "forwardKey" ? "reverseKey" : "retractKey";
+			if (!instance.Properties.Source.All.ContainsKey(f) || !instance.Properties.Source.All.ContainsKey(r))
 			{
 				WorkshopMessage(L("Bu parça kumanda desteklemiyor", "No control bindings on this part"));
 				return;
@@ -122,8 +126,8 @@ public partial class MobileHud
 			var keys = ChannelKeys(_wireChannel);
 			GToolManager.UndoRedo.SetProperties([(instance, new Dictionary<string, EnsembleCoreRoot.Api.Assets.CoreVariant>
 			{
-				["forwardKey"] = ((Variant)(long)keys.Forward).FromGodot(),
-				["reverseKey"] = ((Variant)(long)keys.Reverse).FromGodot()
+				[f] = ((Variant)(long)keys.Forward).FromGodot(),
+				[r] = ((Variant)(long)keys.Reverse).FromGodot()
 			})]);
 			WorkshopMessage(L("Bağlandı", "Connected"));
 			return;
@@ -206,8 +210,9 @@ public partial class MobileHud
 			var count = 0;
 			foreach (var inst in plot.Instances.GetAll())
 			{
-				if (!inst.Properties.Source.All.ContainsKey("forwardKey")) continue;
-				var key = (Key)inst.Properties.GetValue("forwardKey").AsInt64();
+				var f = inst.Properties.Source.All.ContainsKey("forwardKey") ? "forwardKey" : "extendKey";
+				if (!inst.Properties.Source.All.ContainsKey(f)) continue;
+				var key = (Key)inst.Properties.GetValue(f).AsInt64();
 				var channel = Enumerable.Range(0, 4).FirstOrDefault(i => ChannelKeys(i).Forward == key, -1);
 				if (channel < 0) continue;
 				var color = new[] { Colors.Orange, Colors.Cyan, Colors.LimeGreen, Colors.Magenta }[channel];

@@ -87,7 +87,6 @@ public partial class PlayerHandle : Node3D
 
 		// Hide local player's own blue model, forward arrow, and nametag in first-person
 		nametag.Visible = false;
-		
 		if (Body.GetNodeOrNull<Node3D>("Forward Indicator") is { } localArrow)
 			localArrow.Visible = false;
 

@@ -335,7 +335,16 @@ public partial class PopperCam : SpringArm3D
 			if (moveWorld.LengthSquared() > 1f)
 				moveWorld = moveWorld.Normalized();
 
-			_freeCamWorldPos += moveWorld * CameraModeHelper.FreeBuildMoveSpeed * (float)delta;
+			var next = _freeCamWorldPos + moveWorld * CameraModeHelper.FreeBuildMoveSpeed * (float)delta;
+			if (moveWorld.LengthSquared() > .0001f && GetWorld3D()?.DirectSpaceState is { } space)
+			{
+				var query = PhysicsRayQueryParameters3D.Create(_freeCamWorldPos, next,
+					PhysicsLayers.World | PhysicsLayers.StaticInstances | PhysicsLayers.DynamicInstances);
+				var hit = space.IntersectRay(query);
+				if (hit.TryGetValue("position", out var impact))
+					next = _freeCamWorldPos + moveWorld.Normalized() * MathF.Max(0, _freeCamWorldPos.DistanceTo(impact.AsVector3()) - .1f);
+			}
+			_freeCamWorldPos = next;
 		}
 
 		// Strictly clamp FreeBuild camera inside local plot boundary cuboid
