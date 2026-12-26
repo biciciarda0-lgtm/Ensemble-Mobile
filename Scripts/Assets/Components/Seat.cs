@@ -153,4 +153,10 @@ public partial class Seat : AssetComponent
 		_forwardArrow.Position = new Vector3(0f, 0.35f, 0f);
 		_forwardArrow.Rotation = new Vector3(0f, -ForwardDirection * Mathf.Pi * 0.5f, 0f);
 	}
+	private void OnBodyEntered(Node3D body)
+	{
+		if (Occupant is null && GPlayerManager.LocalHandle is { CanSit: true } local && local.Body == body)
+			SitRequested?.Invoke(this);
+	}
 }
+
