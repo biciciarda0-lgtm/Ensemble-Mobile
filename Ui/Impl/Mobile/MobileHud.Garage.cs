@@ -37,7 +37,7 @@ public partial class MobileHud
 			if (!touch.Pressed || touch.Canceled) return;
 			foreach (var (button, key) in _pedals)
 			{
-				if (!button.IsVisibleInTree() || !button.GetGlobalRect().HasPoint(_root!.GetGlobalTransform().AffineInverse() * touch.Position)) continue;
+				if (!button.IsVisibleInTree() || !button.GetGlobalRect().HasPoint(touch.Position)) continue;
 				_driveFingers[touch.Index] = button;
 				TouchInput.HeldKeys.Add(key);
 				button.SetPressedNoSignal(true);
@@ -47,7 +47,7 @@ public partial class MobileHud
 		}
 		else if (input is InputEventScreenDrag drag && _driveFingers.TryGetValue(drag.Index, out var held))
 		{
-			if (!held.GetGlobalRect().Grow(12).HasPoint(_root!.GetGlobalTransform().AffineInverse() * drag.Position))
+			if (!held.GetGlobalRect().Grow(12).HasPoint(drag.Position))
 			{
 				_driveFingers.Remove(drag.Index);
 				ReleasePedal(held);

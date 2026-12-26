@@ -185,9 +185,9 @@ public partial class MobileHud
 
 		if (_worldResetVehicleButton is not null)
 		{
-			var ready = WorldMenuHooks.CanResetTestVehicle && IsPlotOwner is true && IsLocalPlotSpawned is true;
+			var ready = WorldMenuHooks.CanResetTestVehicle && SelectedVehicle() >= 0;
 			_worldResetVehicleButton.Disabled = !ready;
-			_worldResetVehicleButton.Text = MobileLanguage.T("Reset Test Vehicle");
+			_worldResetVehicleButton.Text = L("Seçili aracı sıfırla","Reset selected vehicle");
 		}
 	}
 }

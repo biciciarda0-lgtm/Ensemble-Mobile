@@ -50,10 +50,12 @@ public partial class MobileHud
 				var button = _pedals.Single(p => p.Value == key).Key;
 				using var touch = new InputEventScreenTouch
 				{
-					Index = id, Position = _root!.GetGlobalTransform() * button.GetGlobalRect().GetCenter(), Pressed = down
+					Index = id, Position = button.GetGlobalRect().GetCenter(), Pressed = down
 				};
 				GetViewport().PushInput(touch,true);
 			}
+			_root!.Scale = new Vector2(.78f,.78f);
+			_root.Position = new Vector2(32,20);
 			Finger(0, Key.W, true);
 			Finger(1, Key.A, true);
 			Finger(2, Key.T, true);
@@ -62,9 +64,20 @@ public partial class MobileHud
 			Finger(1, Key.A, false);
 			if (!TouchInput.HeldKeys.SetEquals([Key.W, Key.T]))
 				throw new InvalidOperationException("Release affected another finger");
+			FitDisplay();
 			SetDriving(false);
 			if (TouchInput.HeldKeys.Count != 0 || !_joystickArea.Visible || _drive.Visible)
 				throw new InvalidOperationException("Controls did not reset");
+			SetWorldMenuVisible(true);
+			await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+			if (_playLayer.IsVisibleInTree()) throw new InvalidOperationException("World menu leaked controls");
+			var close = (Button)_worldMenuPopup!.GetChild(0).GetChild(0);
+			foreach (var pressed in new[]{true,false})
+			{
+				using var click = new InputEventMouseButton { ButtonIndex=MouseButton.Left, Position=close.GetGlobalRect().GetCenter(), Pressed=pressed };
+				GetViewport().PushInput(click,true);
+			}
+			if (PanelOpen || !_playLayer.IsVisibleInTree()) throw new InvalidOperationException("World close input failed");
 			SetProcess(true);
 			if (LocalPlot is null) OnClaimPlotPressed();
 			for (int i = 0; i < 30 && IsPlotOwner is not true; i++) await ToSignal(tree, SceneTree.SignalName.PhysicsFrame);

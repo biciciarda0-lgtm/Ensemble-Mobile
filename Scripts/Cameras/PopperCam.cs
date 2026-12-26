@@ -262,7 +262,10 @@ public partial class PopperCam : SpringArm3D
 			}
 		}
 
-		SpringLength = float.Lerp(SpringLength, _targetLength, Smoothing.GetWeight(DollySmoothingRate, delta));
+		var follow = Mode == CameraMode.VehicleChase && Player is { } rider
+			? Math.Clamp((rider.Velocity.Length() - 4f) * .085f, 0f, 2.4f) : 0f;
+		SpringLength = float.Lerp(SpringLength, _targetLength + follow,
+			Smoothing.GetWeight(Mode == CameraMode.VehicleChase ? 7f : DollySmoothingRate, delta));
 
 		if (Mode is CameraMode.FreeBuild)
 		{

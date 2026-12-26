@@ -52,6 +52,39 @@ public partial class LiveCreation : Node3D
 	internal readonly Dictionary<int, Drive> Drives = [];
 	internal readonly Dictionary<AssetHandle, long> Buses = [];
 	internal int RemoteGroup = -1;
+	private readonly List<Transform3D> _home = [];
+
+	// Run only during physics, on the authority that already publishes the group poses.
+	internal bool RestoreVehicle(int group)
+	{
+		if (!Plot.IsSimulatedLocally || !Drives.TryGetValue(group,out var drive)) return false;
+		var bodies = _assemblies.Where(a => a.ControlGroup == group).ToArray();
+		if (bodies.Any(a => a.IsKilled || !a.IsFree)) return false;
+		var except = new Godot.Collections.Array<Rid>();
+		foreach (var body in bodies) except.Add(body.GetRid());
+		foreach (var seat in Seats)
+			if (seat.Handle.Assembly?.ControlGroup == group && seat.Occupant is { } rider)
+				except.Add(rider.Body.GetRid());
+		var space = GetWorld3D().DirectSpaceState;
+		using var shape = new BoxShape3D();
+		using var check = new PhysicsShapeQueryParameters3D { Shape = shape, Exclude = except };
+		foreach (var body in bodies)
+		{
+			shape.Size = body.Bounds.Size + Vector3.One * .01f;
+			check.CollisionMask = body.CollisionMask;
+			check.Transform = _home[body.Id].TranslatedLocal(body.Bounds.GetCenter()).Translated(Vector3.Up * .15f);
+			if (space.IntersectShape(check,1).Count != 0) return false;
+		}
+		foreach (var body in bodies)
+		{
+			body.GlobalTransform = _home[body.Id].Translated(Vector3.Up * .15f);
+			body.LinearVelocity = body.AngularVelocity = Vector3.Zero;
+			body.Sleeping = false;
+			body.ResetPhysicsInterpolation();
+		}
+		drive.Clear();
+		return true;
+	}
 
 	public override void _PhysicsProcess(double delta)
 	{

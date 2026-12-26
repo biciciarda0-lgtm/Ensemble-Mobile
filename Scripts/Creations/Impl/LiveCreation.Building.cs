@@ -247,6 +247,7 @@ public partial class LiveCreation
 		assembly.ResetPhysicsInterpolation();
 
 		_assemblies.Add(assembly);
+		_home.Add(assembly.GlobalTransform);
 	}
 
 	[StructLayout(LayoutKind.Auto)]

@@ -62,6 +62,7 @@ public partial class MobileHud
 	{
 		if (_workshopBar is null) return;
 		_workshopMode = mode;
+		RefreshHudModeVisibility();
 		_wireSource = 0;
 		_liftIds = [];
 		_selectWorkshopRequested = false;
@@ -117,6 +118,13 @@ public partial class MobileHud
 
 	private void WorkshopPhysics()
 	{
+		if (_resetVehicle)
+		{
+			_resetVehicle = false;
+			var selected = SelectedVehicle();
+			if (selected >= 0)
+				ToolCommon.LocalHandle?.Creation?.RestoreVehicle(selected);
+		}
 		if (_pickPart)
 		{
 			_pickPart=false;
@@ -371,10 +379,17 @@ public partial class MobileHud
 		WorkshopMessage(L("Araç için boş alan yok", "No free space for vehicle"));
 	}
 
-	private void ResetTestVehicle()
+	private bool _resetVehicle;
+	private void ResetTestVehicle() => _resetVehicle = true;
+
+	private int SelectedVehicle()
 	{
-		if (IsPlotOwner is true && IsLocalPlotSpawned is true)
-			new SetPlotSpawnedAction(false).Submit(); // Existing simulator despawn restores the build pose.
+		if (IsPlotOwner is not true || IsLocalPlotSpawned is not true ||
+		    ToolCommon.LocalHandle is not { IsSimulatedLocally:true, Creation: { } live } plot ||
+		    PlayerManager.Instance?.LocalHandle is not { } local) return -1;
+		var group = local.Seat?.Handle.Assembly?.ControlGroup ??
+			(TouchInput.RemoteActive ? live.RemoteGroup : live.Drives.Count == 1 ? live.Drives.Keys.First() : -1);
+		return group >= 0 && plot.GetController(group) == local ? group : -1;
 	}
 
 	private void ToggleRemote()

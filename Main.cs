@@ -67,7 +67,7 @@ public partial class Main : Node
 	public override void _ExitTree()
 	{
 		MobileGraphicsSettings.SettingsChanged -= OnGraphicsSettingsChanged;
-		if (GetTree()?.Root is { } root)
+		if (!IsHeadlessServer && GetTree()?.Root is { } root)
 			root.SizeChanged -= OnGraphicsSettingsChanged;
 		AppDomain.CurrentDomain.UnhandledException -= OnUnhandledException;
 		TaskScheduler.UnobservedTaskException -= OnUnobservedTaskException;

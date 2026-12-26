@@ -1,7 +1,7 @@
 name: Android ARM64 test
 on:
   push:
-    branches: [android-arm64, alpha-0.2-mobile, alpha-0.2.1-mobile, alpha-0.2.2, alpha-0.3.0, alpha-0.3.1, alpha-0.4.0]
+    branches: [android-arm64, alpha-0.2-mobile, alpha-0.2.1-mobile, alpha-0.2.2, alpha-0.3.0, alpha-0.3.1, alpha-0.4.0, alpha-0.4.1]
   workflow_dispatch:
 permissions:
   contents: read
@@ -135,3 +135,26 @@ jobs:
           path: bin/android/Ensemble-Mobile.apk
           if-no-files-found: error
           retention-days: 5
+
+  publish:
+    if: github.ref == 'refs/heads/alpha-0.4.1' && github.event_name == 'push'
+    needs: apk
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Ensemble-Mobile-arm64-test
+      - name: Publish verified ARM64 build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          apk=Ensemble-Mobile.apk
+          digest=$(sha256sum "$apk" | cut -d' ' -f1)
+          gh release create v0.4.1-alpha "$apk" --target "$GITHUB_SHA" --prerelease \
+            --title 'Ensemble Mobile • Alpha 0.4.1' \
+            --notes "Android ARM64 • test build. Back up local saves before replacing a previous debug build. All peers need the same version. SHA-256 $digest"

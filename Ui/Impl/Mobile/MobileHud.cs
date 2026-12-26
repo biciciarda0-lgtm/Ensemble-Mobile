@@ -214,6 +214,7 @@ public partial class MobileHud : Node, IAutoload
 			OnDeletePressed();
 		}
 		WorkshopTick(delta);
+		AudioTick(delta);
 		UpdateDriveMode();
 		_statsTimer += delta;
 		if (_statsTimer < 0.5)
@@ -238,6 +239,8 @@ public partial class MobileHud : Node, IAutoload
 
 	private void OnSessionStopped()
 	{
+		_driveSound?.Stop(); _jetSound?.Stop();
+		if (_guide != null) _guide.Visible=false;
 		CloseGarage();
 		ShowKit(false);
 		SetWorkshopMode("");
@@ -852,6 +855,7 @@ public partial class MobileHud : Node, IAutoload
 		resumeBtn.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
 		resumeBtn.Pressed += () => SetPauseVisible(false);
 		vbox.AddChild(resumeBtn);
+		BuildFeedback(_playLayer!,vbox);
 
 		_languageButton = MakeButton(MobileLanguage.Choice, 0, 48, ButtonBg);
 		_languageButton.Pressed += () =>

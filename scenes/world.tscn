@@ -33,7 +33,7 @@ sky_material = SubResource("ProceduralSkyMaterial_mobile")
 background_mode = 2
 sky = SubResource("Sky_mobile")
 ambient_light_source = 2
-ambient_light_color = Color(0.88, 0.90, 0.92, 1)
+ambient_light_color = Color(0.79, 0.87, 0.99, 1)
 ambient_light_energy = 0.6
 ambient_light_sky_contribution = 0.0
 reflected_light_source = 2
@@ -103,8 +103,8 @@ environment = SubResource("Environment_264po")
 
 [node name="SunLight" type="DirectionalLight3D" parent="Sky" unique_id=1782178301]
 transform = Transform3D(0.63046616, 0.38466057, -0.6742022, 0, 0.8685747, 0.49555823, 0.7762167, -0.3124327, 0.547607, -0.6742022, 0.49555823, 0.547607)
-light_color = Color(1, 0.98, 0.95, 1)
-light_energy = 0.85
+light_color = Color(1, 0.955, 0.87, 1)
+light_energy = 0.95
 shadow_enabled = false
 directional_shadow_max_distance = 64.0
 
