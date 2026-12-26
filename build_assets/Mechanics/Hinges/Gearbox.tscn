@@ -4,7 +4,7 @@
 [ext_resource type="Script" path="res://Scripts/Assets/AssetPiece.cs" id="piece"]
 
 [sub_resource type="StandardMaterial3D" id="metal"]
-albedo_color = Color(.18,.32,.48,1)
+albedo_color = Color(0.18,0.32,0.48,1)
 metallic = 0.38
 roughness = 0.43
 

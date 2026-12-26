@@ -94,6 +94,7 @@ public partial class Piston : AssetHandle, ISimulationTicked, IReplicatedState
 		if (!isHolding)
 			_target = _keys.Direction > 0 ? _reach : _minimum;
 		if (idle && _idle >= 0) _target = _idle;
+		else if (idle && AssetId == 210 && _autoRetracts) _target = (_minimum + _reach) * .5f;
 		_target = Math.Clamp(_target, _minimum, _reach);
 		var force = idle && _free ? 0 : _target >= extension ? _push : _pull;
 		if (force != _lastForce)

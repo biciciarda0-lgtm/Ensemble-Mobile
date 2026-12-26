@@ -60,6 +60,7 @@ public sealed class InventoryCatalog
 	/// <summary>Automatically classifies any asset (including future assets) into an inventory category.</summary>
 	public static string Classify(int assetId, string assetName, string rawFolderCategory)
 	{
+		if (assetId is 209 or 210) return InventoryCategories.Joints;
 		if (WheelCatalog.IsTireAsset(assetId))
 			return InventoryCategories.Wheels;
 

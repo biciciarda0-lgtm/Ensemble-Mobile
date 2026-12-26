@@ -156,6 +156,8 @@ internal static class MobileLanguage
 		["Disc brake"] = "Disk fren",
 		["Long shaft"] = "Uzun şaft",
 		["Ball joint"] = "Küresel mafsal",
+		["Linear slide"] = "Doğrusal kızak",
+		["Steering rack"] = "Direksiyon kremayeri",
 		["Motor"] = "Motor",
 		["Servo (Motor2)"] = "Servo Motor",
 		["Beam 2"] = "Kiriş 2",

@@ -127,13 +127,23 @@ public partial class MobileHud
 				var servos = vehicle.Where(a=>a.Instance.Asset.Id==15).Select(a=>a.GetNode<HingeJoint3D>("Hinge")).ToArray();
 				var speeds = motors.Select(m=>m.GetParam(HingeJoint3D.Param.MotorTargetVelocity)).ToArray();
 				if (motors.Length != 4 || speeds.Count(v=>v>0) != 2 || speeds.Any(v=>MathF.Abs(MathF.Abs(v)-160f*MathF.Tau/60f)>.02f)
-				    || motors.Any(m=>MathF.Abs(m.GetParam(HingeJoint3D.Param.MotorMaxImpulse)-650f/120f)>.02f))
+				    || vehicle.Where(a=>a.Instance.Asset.Id==13).Any(a =>
+				    {
+					    // The current blueprint uses 240 Nm with live falloff and TCS.
+					    var joint = a.GetNode<HingeJoint3D>("Hinge");
+					    var impulse = joint.GetParam(HingeJoint3D.Param.MotorMaxImpulse);
+					    var limit = (float)a.GetType().GetProperty("TorqueLimitNm")!.GetValue(a)!;
+					    return a.GetNumberProperty("torque",0,20000) != 240f || !float.IsFinite(impulse)
+					        || impulse < 0 || impulse > 2.01f || MathF.Abs(impulse-limit/120f)>.02f;
+				    }))
 					throw new InvalidOperationException("Motor RPM, handedness or torque mismatch");
 				if (servos.Length != 2 || servos.Any(m=>Math.Abs(m.GetParam(HingeJoint3D.Param.MotorTargetVelocity))<.01f))
 					throw new InvalidOperationException("Both steering servos must drive");
 				TouchInput.HeldKeys.Clear();
 				TouchInput.HeldKeys.Add(Key.S);
-				for(int i=0;i<5;i++) await ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
+				// A moving wheel first receives a zero-speed braking command.
+				for(int i=0;i<120 && motors.Where((m,j)=>m.GetParam(HingeJoint3D.Param.MotorTargetVelocity)*speeds[j]>=0).Any();i++)
+					await ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
 				if (motors.Where((m,i)=>m.GetParam(HingeJoint3D.Param.MotorTargetVelocity)*speeds[i]>=0).Any())
 					throw new InvalidOperationException("Reverse failed");
 				driver.Vacate();
@@ -143,6 +153,34 @@ public partial class MobileHud
 			}
 			new SetPlotSpawnedAction(false).Submit();
 			// Reuse the real local controller and its Jolt capsule on an isolated test platform.
+			for (int i=0;i<8;i++) await ToSignal(tree,SceneTree.SignalName.PhysicsFrame);
+			// Exercise actual registered scenes with independent input shafts in free fall.
+			var benchCenter = handle.WorldToGrid(handle.BoundaryTransform.Origin);
+			var specs = Enumerable.Range(200,11).Select(id => new InstanceSpec(id,
+				benchCenter + new Vector3((id-205)*4,0,0),Quaternion.Identity,new Godot.Collections.Dictionary())).ToArray();
+			new AddInstancesAction(specs).Submit();
+			for (int i=0;i<8;i++) await ToSignal(tree,SceneTree.SignalName.PhysicsFrame);
+			new SetPlotSpawnedAction(true).Submit();
+			for (int i=0;i<8;i++) await ToSignal(tree,SceneTree.SignalName.PhysicsFrame);
+			var bench = handle.Creation!.Buses.Keys.Where(a=>a.AssetId is >=200 and <=207).ToArray();
+			if (bench.Length != 8) throw new InvalidOperationException($"Drive bench count {bench.Length}");
+			foreach (var device in bench)
+				device.Pieces[0].Assembly!.AngularVelocity = Vector3.Up * 12;
+			for (int i=0;i<40;i++) await ToSignal(tree,SceneTree.SignalName.PhysicsFrame);
+			foreach (var device in bench)
+			{
+				float Read(string key) => (float)device.GetType().GetProperty(key)!.GetValue(device)!;
+				var input = Read("InputRpm");
+				var output = Read("OutputRpm");
+				var right = Read("SecondRpm");
+				GD.Print($"BENCH {device.AssetId} input={input} output={output} other={right}");
+				if (!float.IsFinite(input+output+right)) throw new InvalidOperationException("Invalid port speed");
+				if (device.AssetId == 206) continue;
+				var ratio = device.GetNumberProperty("ratio",.1f,20);
+				if (MathF.Abs(output)<.01f || MathF.Abs(input-ratio*(output+right)*.5f)>3)
+					throw new InvalidOperationException($"Drive ratio failed {device.AssetId}");
+			}
+			new SetPlotSpawnedAction(false).Submit();
 			for (int i=0;i<8;i++) await ToSignal(tree,SceneTree.SignalName.PhysicsFrame);
 			var avatar = (EnsembleRoot.Scripts.Players.CharacterController)driver.Body;
 			var deck = avatar.GlobalPosition + Vector3.Up*60f;

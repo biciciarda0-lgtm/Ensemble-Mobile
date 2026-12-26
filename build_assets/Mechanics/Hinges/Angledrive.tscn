@@ -4,7 +4,7 @@
 [ext_resource type="Script" path="res://Scripts/Assets/AssetPiece.cs" id="piece"]
 
 [sub_resource type="StandardMaterial3D" id="metal"]
-albedo_color = Color(.5,.26,.12,1)
+albedo_color = Color(0.5,0.26,0.12,1)
 metallic = 0.38
 roughness = 0.43
 
@@ -97,6 +97,6 @@ mesh = SubResource("stripe")
 
 [node name="OutputBearing" type="HingeJoint3D" parent="."]
 position = Vector3(0.2,0.2,0)
-transform = Transform3D(.70710678,-.70710678,0,0,0,-1,.70710678,.70710678,0,.2,.2,0)
+transform = Transform3D(0.70710678,-0.70710678,0,0,0,-1,0.70710678,0.70710678,0,0.2,0.2,0)
 node_a = NodePath("..")
 node_b = NodePath("../Output")
