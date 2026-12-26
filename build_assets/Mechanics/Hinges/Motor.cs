@@ -134,6 +134,9 @@ public partial class Motor : DrivenHinge
 			? wheel.TireRadius
 			: TractionControl.DefaultWheelRadiusMeters;
 
+	private static readonly StringName SurfaceKey = "surface_kind";
+	private ulong _surfaceBody;
+	private WorldSurfaceKind? _tileSurface;
 	public WorldSurfaceKind? ContactSurface { get; private set; }
 	public float TargetRpm { get; private set; }
 	public float MeasuredRpm { get; private set; }
@@ -175,7 +178,15 @@ public partial class Motor : DrivenHinge
 			CurrentLongitudinalSlip = TractionControl.ComputeLongitudinalSlip(CurrentWheelSpeedMps, CurrentGroundSpeedMps);
 			CurrentLateralSlip = TractionControl.ComputeLateralSlip(relative.Dot(normal.Cross(forward)), CurrentGroundSpeedMps);
 			// Jolt applies the actual collider material once. Biome is telemetry only.
-			ContactSurface = WorldSurfaceQuery.GetSurface(point);
+			var hit = state.GetContactColliderObject(i);
+			var collider = hit?.GetInstanceId() ?? 0UL;
+			if (collider != _surfaceBody)
+			{
+				_surfaceBody = collider;
+				_tileSurface = hit is GodotObject obj && obj.HasMeta(SurfaceKey)
+					? (WorldSurfaceKind)obj.GetMeta(SurfaceKey).AsInt32() : null;
+			}
+			ContactSurface = _tileSurface ?? WorldSurfaceQuery.GetSurface(point);
 		}
 	}
 

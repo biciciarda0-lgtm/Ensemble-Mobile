@@ -16,6 +16,7 @@ public sealed class ToasterViewModel : ViewModelBase
 	public ToasterViewModel()
 	{
 		VolatileLogHistorySink.Emitted += OnLogEmitted;
+		EnsembleRoot.Scripts.Watchdog.Watchdog.Resumed += ClearHeartbeatWarnings;
 	}
 
 	public ObservableCollection<ToastViewModel> Toasts { get; } = [];
@@ -23,12 +24,20 @@ public sealed class ToasterViewModel : ViewModelBase
 	protected override void OnDispose()
 	{
 		VolatileLogHistorySink.Emitted -= OnLogEmitted;
+		EnsembleRoot.Scripts.Watchdog.Watchdog.Resumed -= ClearHeartbeatWarnings;
 
 		foreach (var toast in Toasts)
 			toast.Dispose();
 
 		Toasts.Clear();
 	}
+
+	private void ClearHeartbeatWarnings() => Dispatcher.UIThread.Post(() =>
+	{
+		if (IsDisposed) return;
+		foreach (var toast in Toasts.Where(t => t.Entry.Message.Contains("heartbeat missed:", StringComparison.Ordinal)).ToArray())
+			Dismiss(toast);
+	});
 
 	internal void Dismiss(ToastViewModel toast)
 	{

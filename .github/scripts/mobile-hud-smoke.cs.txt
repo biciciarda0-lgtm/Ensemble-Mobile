@@ -125,18 +125,28 @@ public partial class MobileHud
 				var vehicle = creation.Buses.Keys.Where(a => a.Assembly!.ControlGroup == group).ToArray();
 				var motors = vehicle.Where(a=>a.Instance.Asset.Id==13).Select(a=>a.GetNode<HingeJoint3D>("Hinge")).ToArray();
 				var servos = vehicle.Where(a=>a.Instance.Asset.Id==15).Select(a=>a.GetNode<HingeJoint3D>("Hinge")).ToArray();
-				var speeds = motors.Select(m=>m.GetParam(HingeJoint3D.Param.MotorTargetVelocity)).ToArray();
-				if (motors.Length != 4 || speeds.Count(v=>v>0) != 2 || speeds.Any(v=>MathF.Abs(MathF.Abs(v)-160f*MathF.Tau/60f)>.02f)
-				    || vehicle.Where(a=>a.Instance.Asset.Id==13).Any(a =>
-				    {
-					    // The current blueprint uses 240 Nm with live falloff and TCS.
-					    var joint = a.GetNode<HingeJoint3D>("Hinge");
-					    var impulse = joint.GetParam(HingeJoint3D.Param.MotorMaxImpulse);
-					    var limit = (float)a.GetType().GetProperty("TorqueLimitNm")!.GetValue(a)!;
-					    return a.GetNumberProperty("torque",0,20000) != 240f || !float.IsFinite(impulse)
-					        || impulse < 0 || impulse > 2.01f || MathF.Abs(impulse-limit/120f)>.02f;
-				    }))
-					throw new InvalidOperationException("Motor RPM, handedness or torque mismatch");
+				var motorParts = vehicle.Where(a=>a.AssetId==13).ToArray();
+				var speeds = motorParts.Select(a => -a.GetNumberProperty("speed",-1000,1000)*MathF.Tau/60).ToArray();
+				if (motors.Length!=4 || speeds.Count(v=>v>0)!=2 || speeds.Any(v=>Math.Abs(Math.Abs(v)-160f*MathF.Tau/60)>.02f))
+					throw new InvalidOperationException($"Motor blueprint {string.Join(",",speeds)}");
+				for (int j=0;j<motors.Length;j++)
+				{
+					var a=motorParts[j];
+					float ReadValue(string prop) => (float)a.GetType().GetProperty(prop)!.GetValue(a)!;
+					var limit=ReadValue("TorqueLimitNm");
+					var target=ReadValue("TargetRpm");
+					var actual=ReadValue("MeasuredRpm");
+					var velocity=motors[j].GetParam(HingeJoint3D.Param.MotorTargetVelocity);
+					var impulse=motors[j].GetParam(HingeJoint3D.Param.MotorMaxImpulse);
+					var braking=actual*target<0 && Math.Abs(actual)*MathF.Tau/60>.75f;
+					var expected=braking ? 240f*a.GetNumberProperty("brakeMultiplier",.5f,3) :
+						240f*Math.Clamp(1-actual/target,0,1)*ReadValue("CurrentTcsFactor");
+					GD.Print($"DRIVE {j} requested={target} measured={actual} velocity={velocity} impulse={impulse} limit={limit} expected={expected}");
+					if (!float.IsFinite(limit+velocity+impulse+expected) || a.GetNumberProperty("torque",0,20000)!=240 ||
+					    Math.Abs(target* MathF.Tau/60+speeds[j])>.02f || Math.Abs(velocity-(braking ? 0 : speeds[j]))>.02f ||
+					    Math.Abs(limit-expected)>.1f || Math.Abs(impulse-limit/120f)>.02f)
+						throw new InvalidOperationException("Motor RPM, handedness or torque mismatch");
+				}
 				if (servos.Length != 2 || servos.Any(m=>Math.Abs(m.GetParam(HingeJoint3D.Param.MotorTargetVelocity))<.01f))
 					throw new InvalidOperationException("Both steering servos must drive");
 				TouchInput.HeldKeys.Clear();

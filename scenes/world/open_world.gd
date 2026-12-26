@@ -458,7 +458,7 @@ func _update_physics_streaming() -> void:
 					if tc.distance_to(pt) > PHYS_LOAD_RADIUS:
 						continue
 					# Skip completely flat inner Build Hub (already covered by Map/Terrain 400x400 BoxShape3D)
-					if WorldData.is_in_build_hub(tc.x, tc.y, -26.0):
+					if WorldData.is_in_build_hub(tc.x, tc.y, -25.0):
 						continue
 					needed[tk] = true
 
@@ -483,7 +483,7 @@ func _update_physics_streaming() -> void:
 			to_unload.append(tk)
 
 	for tk in to_unload:
-		var body := _phys_tiles[tk]["body"] as StaticBody3D
+		var body := _phys_tiles[tk]["body"] as Node3D
 		if is_instance_valid(body):
 			body.queue_free()
 		_phys_tiles.erase(tk)
@@ -512,11 +512,43 @@ func _worker_build_phys_tile(key: Vector2i) -> void:
 			heights[row_off + gx] = WorldData.get_height(x, z)
 
 	var center := Vector2(min_x + PHYS_TILE_SIZE * 0.5, min_z + PHYS_TILE_SIZE * 0.5)
-	var surf := WorldData.get_surface_type(center.x, center.y)
-
+	# Merge adjacent 5 m cells into rectangles. Shared edges use the same 1 m heights.
+	var surfaces := PackedInt32Array()
+	for row in 10:
+		for col in 10:
+			surfaces.append(WorldData.get_surface_type(min_x + col*5 + 2.5, min_z + row*5 + 2.5))
+	var patches: Array[Dictionary] = []
+	for row in 10:
+		for col in 10:
+			var idx := row*10 + col
+			var kind := surfaces[idx]
+			if kind < 0:
+				continue
+			var w := 1
+			while col+w < 10 and surfaces[idx+w] == kind:
+				w += 1
+			var h := 1
+			while row+h < 10:
+				var same := true
+				for dx in w:
+					if surfaces[idx+h*10+dx] != kind:
+						same = false
+						break
+				if not same:
+					break
+				h += 1
+			for dz in h:
+				for dx in w:
+					surfaces[idx+dz*10+dx] = -1
+			var samples := PackedFloat32Array()
+			for dz in h*5+1:
+				var offset := (row*5+dz)*PHYS_SAMPLES+col*5
+				samples.append_array(heights.slice(offset,offset+w*5+1))
+			patches.append({"surface":kind, "width":w*5+1, "depth":h*5+1, "heights":samples,
+				"offset":Vector3(col*5+w*2.5-25,0,row*5+h*2.5-25)})
 	_mutex.lock()
 	if not _shutting_down:
-		_ready_phys.append({"key": key, "heights": heights, "center": center, "surface": surf})
+		_ready_phys.append({"key":key,"center":center,"patches":patches})
 	_mutex.unlock()
 
 func _apply_physics_tile_data(data: Dictionary) -> void:
@@ -524,23 +556,29 @@ func _apply_physics_tile_data(data: Dictionary) -> void:
 	if _phys_tiles.has(key):
 		return
 	var t0 := Time.get_ticks_usec()
-	var shape := HeightMapShape3D.new()
-	shape.map_width = PHYS_SAMPLES
-	shape.map_depth = PHYS_SAMPLES
-	shape.map_data = data["heights"]
-
-	var body := StaticBody3D.new()
-	body.name = "Phys_%d_%d" % [key.x, key.y]
+	var tile := Node3D.new()
+	tile.name = "Phys_%d_%d" % [key.x,key.y]
 	var center: Vector2 = data["center"]
-	body.position = Vector3(center.x, 0.0, center.y)
-	body.physics_material_override = _phys_mats.get(data["surface"], _phys_mats[WorldData.SurfaceType.GRASS])
-
-	var col := CollisionShape3D.new()
-	col.shape = shape
-	body.add_child(col)
-	_phys_root.add_child(body)
-
-	_phys_tiles[key] = {"body": body, "last_pinned": _tick_counter, "surface": data["surface"]}
+	tile.position = Vector3(center.x,0,center.y)
+	var bodies := {}
+	for patch in data["patches"]:
+		var kind: int = patch["surface"]
+		if not bodies.has(kind):
+			var body := StaticBody3D.new()
+			body.physics_material_override = _phys_mats[kind]
+			body.set_meta("surface_kind",kind)
+			tile.add_child(body)
+			bodies[kind] = body
+		var shape := HeightMapShape3D.new()
+		shape.map_width = patch["width"]
+		shape.map_depth = patch["depth"]
+		shape.map_data = patch["heights"]
+		var col := CollisionShape3D.new()
+		col.position = patch["offset"]
+		col.shape = shape
+		bodies[kind].add_child(col)
+	_phys_root.add_child(tile)
+	_phys_tiles[key] = {"body":tile,"last_pinned":_tick_counter}
 	_last_build_ms = float(Time.get_ticks_usec() - t0) / 1000.0
 
 # ------------------------------------------------------------------------------

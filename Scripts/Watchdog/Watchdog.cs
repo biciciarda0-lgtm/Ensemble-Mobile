@@ -31,6 +31,7 @@ public partial class Watchdog : Node, IAutoload
 	private readonly CancellationTokenSource _cts = new();
 	private Thread? _pollThread;
 	private int _paused;
+	public static event Action? Resumed;
 	public override void _Notification(int what)
 	{
 		if (what == NotificationApplicationPaused) Volatile.Write(ref _paused, 1);
@@ -38,6 +39,7 @@ public partial class Watchdog : Node, IAutoload
 		{
 			Heartbeat();
 			Volatile.Write(ref _paused, 0);
+			Resumed?.Invoke();
 		}
 	}
 
