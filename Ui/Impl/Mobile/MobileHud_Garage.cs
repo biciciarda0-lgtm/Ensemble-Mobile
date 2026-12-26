@@ -385,6 +385,7 @@ public partial class MobileHud
 
 	public override void _PhysicsProcess(double delta)
 	{
+		if (_layer is { Visible: true } && GSessionManager.IsActive) ContextInteractTick(delta);
 		WorkshopPhysics();
 		if (!_garageRequested) return;
 		_garageRequested = false;

@@ -194,11 +194,6 @@ public partial class MobileHud : Node, IAutoload
 		TouchInput.IsEnabled = false;
 	}
 
-	public override void _PhysicsProcess(double delta)
-	{
-		if (_layer is { Visible: true } && GSessionManager.IsActive) ContextInteractTick(delta);
-	}
-
 	public override void _Process(double delta)
 	{
 		if (_layer is not { Visible: true } || _statsLabel is null)
