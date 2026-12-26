@@ -26,6 +26,7 @@ public static class TouchInput
 	/// <summary>Whether the mobile player has toggled crouch mode on.</summary>
 	public static bool CrouchToggled { get; set; }
 
+	public static bool Flying, Descend;
 	public static bool RemoteActive { get; set; }
 
 	/// <summary>Accumulates camera look delta in screen pixels from the right touch drag zone.</summary>
@@ -44,7 +45,7 @@ public static class TouchInput
 	{
 		MoveVector = Vector2.Zero;
 		HeldKeys.Clear();
-		JumpPressed = false;
+		JumpPressed = Descend = false;
 		_pendingLookDelta = Vector2.Zero;
 	}
 }

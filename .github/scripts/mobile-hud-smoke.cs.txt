@@ -37,9 +37,9 @@ public partial class MobileHud
 				var button = _pedals.Single(p => p.Value == key).Key;
 				using var touch = new InputEventScreenTouch
 				{
-					Index = id, Position = button.GetGlobalRect().GetCenter(), Pressed = down
+					Index = id, Position = _root!.GetGlobalTransform() * button.GetGlobalRect().GetCenter(), Pressed = down
 				};
-				_Input(touch);
+				GetViewport().PushInput(touch,true);
 			}
 			Finger(0, Key.W, true);
 			Finger(1, Key.A, true);

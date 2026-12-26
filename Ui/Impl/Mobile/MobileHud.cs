@@ -176,9 +176,10 @@ public partial class MobileHud : Node, IAutoload
 		MobileGraphicsSettings.SettingsChanged -= RefreshSettingsButtons;
 		WorldMenuHooks.HooksChanged -= RefreshWorldMenuState;
 
+		if (_root is not null) GetViewport().SizeChanged -= FitDisplay;
 		DisposeInventorySystem();
 		ClearWorkshopLines();
-		TouchInput.RemoteActive = false;
+		TouchInput.RemoteActive = TouchInput.Flying = false;
 		WorldMenuHooks.SaveWorldHandler = null;
 		WorldMenuHooks.SpawnTestVehicleHandler = null;
 		WorldMenuHooks.ResetTestVehicleHandler = null;
@@ -192,8 +193,7 @@ public partial class MobileHud : Node, IAutoload
 			return;
 
 		// Bake at most 1 queued 3D thumbnail per frame when inventory is visible
-		if (_inventoryOverlay is { Visible: true })
-			_thumbnailCache?.Tick();
+		if (!Main.IsHeadlessServer) _thumbnailCache?.Tick();
 
 		// Controlled hold-to-place repeat (Single mode only, respects cooldown)
 		if (_placeHeld && _driving != true && _playLayer is { Visible: true } &&
@@ -233,8 +233,9 @@ public partial class MobileHud : Node, IAutoload
 	private void OnSessionStopped()
 	{
 		CloseGarage();
+		ShowKit(false);
 		SetWorkshopMode("");
-		TouchInput.RemoteActive = false;
+		TouchInput.RemoteActive = TouchInput.Flying = false;
 		TouchInput.CrouchToggled = false;
 		_starterOffered = false;
 		SetWorldMenuVisible(false);
@@ -326,9 +327,12 @@ public partial class MobileHud : Node, IAutoload
 		BuildHotbar(_playLayer);
 		BuildGarage(_playLayer, _root);
 		BuildWorkshop(_playLayer);
+		BuildKit(_root);
 		BuildInventoryOverlay(_root);
 		BuildPauseOverlay(_root);
 
+		FitDisplay();
+		GetViewport().SizeChanged += FitDisplay;
 		ApplyControlLayout();
 		RefreshSettingsButtons();
 		RefreshHotbarVisuals();
@@ -420,7 +424,13 @@ public partial class MobileHud : Node, IAutoload
 		};
 		topBar.AddChild(menuBtn);
 
-		BuildWorldMenu(parent, topBar);
+		BuildWorldMenu(_root!, topBar);
+		_sim = MakeButton("play", 68, 68, AccentBg);
+		_sim.Pressed += () => _worldSimButton?.EmitSignal(BaseButton.SignalName.Pressed);
+		topBar.AddChild(_sim);
+		Glyph(menuBtn,"menu",68);
+		Glyph(_worldMenuButton!,"world",68);
+		Glyph(_sim,"play",68);
 
 		_claimPlotButton = MakeButton("CLAIM PLOT", 150, 48, AccentBg);
 		_claimPlotButton.Pressed += OnClaimPlotPressed;
@@ -436,6 +446,11 @@ public partial class MobileHud : Node, IAutoload
 			RefreshWorldMenuState();
 			RefreshHudModeVisibility();
 		};
+		var tools = MakeButton("tools",68,68,ButtonBg);
+		Glyph(tools,"tools",68);
+		tools.Pressed += () => ShowKit(true);
+		topBar.AddChild(tools);
+		Glyph(_cameraButton,"camera",68);
 		topBar.AddChild(_cameraButton);
 
 		var statsPanel = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
@@ -450,7 +465,7 @@ public partial class MobileHud : Node, IAutoload
 		_statsLabel.CustomMinimumSize = new Vector2(130, 40);
 		_statsLabel.HorizontalAlignment = HorizontalAlignment.Center;
 		statsPanel.AddChild(_statsLabel);
-		topBar.AddChild(statsPanel);
+		statsPanel.Visible = false; topBar.AddChild(statsPanel);
 	}
 
 	private void BuildJoystick(Control parent)
@@ -515,45 +530,25 @@ public partial class MobileHud : Node, IAutoload
 			_joystickCenter = _joystickBase.Position + new Vector2(_joystickRadius, _joystickRadius);
 		}
 
-		if (_actionGrid is not null)
+		if (_actionGrid is null || _jump is null) return;
+		var size = Math.Clamp(88f * scale,76,110);
+		void Round(Button b, string key, float x, float y)
 		{
-			var btnW = 106f * scale;
-			var btnH = 64f * scale;
-			var sep = 12f * scale;
-			var totalW = btnW * 2f + sep;
-			var totalH = btnH * 2f + sep;
-
-			_actionGrid.AddThemeConstantOverride("h_separation", (int)sep);
-			_actionGrid.AddThemeConstantOverride("v_separation", (int)sep);
-			_actionGrid.OffsetRight = -BaseActionRight;
-			_actionGrid.OffsetBottom = -BaseActionBottom;
-			_actionGrid.OffsetLeft = -BaseActionRight - totalW;
-			_actionGrid.OffsetTop = -BaseActionBottom - totalH;
-
-			foreach (var child in _actionGrid.GetChildren())
-			{
-				if (child is Button btn)
-					btn.CustomMinimumSize = new Vector2(btnW, btnH);
-			}
-
-			if (_rotateAxisBar is not null)
-			{
-				var axisH = 40f * scale;
-				var axisSep = 6f * scale;
-				var axisW = (totalW - axisSep * 2f) / 3f;
-				_rotateAxisBar.AddThemeConstantOverride("separation", (int)axisSep);
-				_rotateAxisBar.OffsetRight = -BaseActionRight;
-				_rotateAxisBar.OffsetLeft = -BaseActionRight - totalW;
-				_rotateAxisBar.OffsetBottom = -BaseActionBottom - totalH - sep * 0.6f;
-				_rotateAxisBar.OffsetTop = _rotateAxisBar.OffsetBottom - axisH;
-
-				foreach (var child in _rotateAxisBar.GetChildren())
-				{
-					if (child is Button btn)
-						btn.CustomMinimumSize = new Vector2(axisW, axisH);
-				}
-			}
+			Glyph(b,key,size);
+			b.SetAnchorsPreset(Control.LayoutPreset.BottomRight);
+			b.OffsetLeft = -x-size; b.OffsetTop = -y-size;
+			b.OffsetRight = -x; b.OffsetBottom = -y;
 		}
+		Round(_jump, TouchInput.Flying ? "up":"jump",40,48);
+		Round(_crouchButton!, TouchInput.Flying ? "down":"crouch",40,64+size);
+		Glyph(_rotateButton!,"rotate",size);
+		Glyph(_deleteButton!,"bin",size);
+		Glyph(_placeButton!,"block",size);
+		_actionGrid.AddThemeConstantOverride("h_separation",12);
+		_actionGrid.OffsetRight = -36;
+		_actionGrid.OffsetLeft = -36-3*size-24;
+		_actionGrid.OffsetBottom = -80-2*size;
+		_actionGrid.OffsetTop = -80-3*size;
 	}
 
 	private void OnJoystickInput(InputEvent @event)
@@ -619,21 +614,20 @@ public partial class MobileHud : Node, IAutoload
 		var invBtn = MakeButton("INVENTORY", 132, 54, ButtonBg);
 		invBtn.Pressed += () => SetInventoryVisible(_inventoryOverlay is not { Visible: true });
 		_inventoryKey = invBtn;
-		Pin(parent, invBtn, 16, 76);
+		Glyph(invBtn, "bag", 76);
+		Pin(parent, invBtn, 0, 0);
+		invBtn.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
+		invBtn.OffsetLeft = 318; invBtn.OffsetTop = -94;
+		invBtn.OffsetRight = 394; invBtn.OffsetBottom = -18;
 
 		// Crouch toggle button (compact on left-side action column)
 		_crouchButton = MakeButton("CROUCH", 92, 48, ButtonBg);
-		_crouchButton.ToggleMode = true;
-		_crouchButton.Toggled += on =>
+		_crouchButton.ButtonDown += () =>
 		{
-			TouchInput.CrouchToggled = on;
-			if (_crouchButton is not null)
-			{
-				_crouchButton.Text = MobileLanguage.T(on ? "STAND" : "CROUCH");
-				_crouchButton.AddThemeStyleboxOverride("normal", MakeStyle(on ? ActiveBg : ButtonBg, 8));
-			}
+			if (TouchInput.Flying) TouchInput.Descend = true;
+			else TouchInput.CrouchToggled = !TouchInput.CrouchToggled;
 		};
-		Pin(parent, _crouchButton, 16, 206);
+		_crouchButton.ButtonUp += () => TouchInput.Descend = false;
 
 		_rotateButton = MakeButton("ROT", 106, 64, ButtonBg);
 		_rotateButton.Pressed += OnRotatePressed;
@@ -659,9 +653,24 @@ public partial class MobileHud : Node, IAutoload
 		Pin(parent, useBtn, 16, 76);
 
 		var jumpBtn = MakeButton("JUMP", 106, 64, ButtonBg);
-		jumpBtn.ButtonDown += static () => TouchInput.JumpPressed = true;
+		_jump = jumpBtn;
+		jumpBtn.ButtonDown += () => {
+			var now = Time.GetTicksMsec();
+			if (_lastJump > 0 && now - _lastJump < 315)
+			{
+				TouchInput.Flying = !TouchInput.Flying;
+				TouchInput.CrouchToggled = false;
+				_lastJump = 0;
+				RefreshHudModeVisibility();
+			}
+			else _lastJump = now;
+			TouchInput.JumpPressed = true;
+		};
 		jumpBtn.ButtonUp += static () => TouchInput.JumpPressed = false;
-		_actionGrid.AddChild(jumpBtn);
+		parent.AddChild(jumpBtn);
+		parent.AddChild(_crouchButton);
+		Glyph(useBtn,"exit",78);
+		_actionGrid.Columns = 3;
 
 		_rotateAxisBar = new HBoxContainer
 		{
@@ -759,10 +768,18 @@ public partial class MobileHud : Node, IAutoload
 	{
 		var seated = _driving == true;
 		var inBuild = !seated && IsLocalPlotSpawned is false;
-		if (_crouchButton is not null)
-			_crouchButton.Visible = !seated;
-		if (_buildAuxBar is not null)
-			_buildAuxBar.Visible = inBuild;
+		if (_crouchButton is null || _jump is null) return;
+		_crouchButton.Visible = _jump.Visible = !seated;
+		_actionGrid!.Visible = inBuild && _workshopMode.Length == 0;
+		_inventoryKey.Visible = !seated && IsLocalPlotSpawned is not true;
+		_sim!.Visible = IsPlotOwner is true;
+		Glyph(_sim,IsLocalPlotSpawned is true ? "stop":"play",68);
+		if (_playLayer?.GetNodeOrNull<Control>("Hotbar") is { } bar) bar.Visible = inBuild;
+		if (_buildAuxBar != null) _buildAuxBar.Visible = inBuild;
+		if (_rotateAxisBar != null) _rotateAxisBar.Visible = inBuild;
+		_history.Visible = inBuild;
+		_toolsKey.Visible = inBuild;
+		ApplyControlLayout();
 	}
 
 	private void BuildHotbar(Control parent)
@@ -780,7 +797,7 @@ public partial class MobileHud : Node, IAutoload
 		bar.AnchorBottom = 1.0f;
 		bar.OffsetLeft = -320;
 		bar.OffsetRight = 320;
-		bar.OffsetTop = -74;
+		bar.OffsetTop = -90;
 		bar.OffsetBottom = -12;
 		parent.AddChild(bar);
 
@@ -788,7 +805,7 @@ public partial class MobileHud : Node, IAutoload
 		for (var i = 0; i < HotbarSlotCount; i++)
 		{
 			var slotIndex = i;
-			var btn = MakeButton($"{i + 1}", 72, 58, ButtonBg);
+			var btn = MakeButton($"{i + 1}", 68, 68, ButtonBg);
 			btn.AddThemeFontSizeOverride("font_size", 13);
 			btn.ClipText = true;
 			btn.Pressed += () => OnHotbarSlotPressed(slotIndex);
@@ -918,6 +935,15 @@ public partial class MobileHud : Node, IAutoload
 					_joystickYValueLabel.Text = string.Create(CultureInfo.InvariantCulture, $"{val:+0;-0;0} dp");
 			});
 
+		AddSliderRow(vbox, L("Saydamlık","Opacity"),.4,1,.05,_playLayer!.Modulate.A, value => {
+			_playLayer.Modulate = Colors.White with { A = (float)value };
+			UserData.SetValue(Section,"hud_alpha",value);
+		});
+		var vibration = MakeButton(L("Titreşim","Vibration"),180,56,ButtonBg);
+		vibration.ToggleMode = true;
+		vibration.ButtonPressed = Haptics;
+		vibration.Toggled += on => UserData.SetValue(Section,"haptic",on);
+		vbox.AddChild(vibration);
 		var resetControlsBtn = MakeButton("Reset Controls", 190, 46, ButtonBg);
 		resetControlsBtn.Pressed += () =>
 		{
@@ -925,6 +951,7 @@ public partial class MobileHud : Node, IAutoload
 			ControlScale = 1.0f;
 			JoystickOffsetX = 0f;
 			JoystickOffsetY = 0f;
+			UserData.SetValue(Section,"hud_alpha",1f); _playLayer!.Modulate=Colors.White;
 			ApplyControlLayout();
 			RefreshSettingsButtons();
 		};
@@ -1035,7 +1062,7 @@ public partial class MobileHud : Node, IAutoload
 
 	private static void RefreshLocalizedText(Node node)
 	{
-		if (node.HasMeta("mobile_text"))
+		if (node.HasMeta("mobile_text") && !node.HasMeta("glyph"))
 		{
 			var text = MobileLanguage.T(node.GetMeta("mobile_text").AsString());
 			if (node is Button button)
@@ -1103,11 +1130,13 @@ public partial class MobileHud : Node, IAutoload
 
 	private void ResetControls()
 	{
+		_selectWorkshopRequested = false;
 		_garageRequested = false;
 		_placeHeld = false;
 		ClearPedals();
 		_lookFinger = _joystickFinger = -1;
 		ResetJoystickKnob();
+		_lastJump = 0;
 		TouchInput.Reset();
 	}
 
@@ -1120,7 +1149,7 @@ public partial class MobileHud : Node, IAutoload
 	private void UpdatePlayLayer()
 	{
 		if (_playLayer is not null)
-			_playLayer.Visible = _garage?.Visible != true && _pauseOverlay?.Visible != true && _inventoryOverlay?.Visible != true;
+			_playLayer.Visible = !PanelOpen && _garage?.Visible != true && _pauseOverlay?.Visible != true && _inventoryOverlay?.Visible != true;
 	}
 
 	private void SetInventoryVisible(bool visible)
@@ -1180,6 +1209,13 @@ public partial class MobileHud : Node, IAutoload
 			var id = _hotbarAssetIds[i];
 			var name = _assetsLoaded && id >= 0 && GAssets.GetAsset(id) is { } asset ? ShortLabel(MobileLanguage.T(asset.Name)) : $"{i + 1}";
 			btn.Text = name;
+			if (_assetsLoaded && id >= 0 && !Main.IsHeadlessServer) {
+				btn.Icon = _thumbnailCache?.GetCached(id);
+				btn.ExpandIcon = true;
+				btn.IconAlignment = HorizontalAlignment.Center;
+				if (btn.Icon is null) _thumbnailCache?.Request(id);
+				else btn.Text = "";
+			}
 			var bg = i == _selectedHotbarSlot && !_isDestructMode ? ActiveBg : ButtonBg;
 			btn.AddThemeStyleboxOverride("normal", MakeStyle(bg, 8));
 		}
@@ -1313,7 +1349,8 @@ public partial class MobileHud : Node, IAutoload
 			FocusMode = Control.FocusModeEnum.None
 		};
 		btn.SetMeta("mobile_text", text);
-		btn.AddThemeFontSizeOverride("font_size", 15);
+		btn.AddThemeFontSizeOverride("font_size", 18);
+		btn.ButtonDown += Feedback;
 		btn.AddThemeStyleboxOverride("normal", MakeStyle(bg, 8));
 		btn.AddThemeStyleboxOverride("hover", MakeStyle(bg.Lightened(0.1f), 8));
 		btn.AddThemeStyleboxOverride("pressed", MakeStyle(bg.Darkened(0.18f), 8));

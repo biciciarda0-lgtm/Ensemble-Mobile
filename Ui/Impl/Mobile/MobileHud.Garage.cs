@@ -26,7 +26,7 @@ public partial class MobileHud
 	// controlling the camera, menus or their own pedals.
 	public override void _Input(InputEvent input)
 	{
-		if (_driving != true || _playLayer?.IsVisibleInTree() != true) return;
+		if (PanelOpen || _driving != true || _playLayer?.IsVisibleInTree() != true) return;
 		if (input is InputEventScreenTouch touch)
 		{
 			if (_driveFingers.Remove(touch.Index, out var old))
@@ -37,7 +37,7 @@ public partial class MobileHud
 			if (!touch.Pressed || touch.Canceled) return;
 			foreach (var (button, key) in _pedals)
 			{
-				if (!button.IsVisibleInTree() || !button.GetGlobalRect().HasPoint(touch.Position)) continue;
+				if (!button.IsVisibleInTree() || !button.GetGlobalRect().HasPoint(_root!.GetGlobalTransform().AffineInverse() * touch.Position)) continue;
 				_driveFingers[touch.Index] = button;
 				TouchInput.HeldKeys.Add(key);
 				button.SetPressedNoSignal(true);
@@ -47,7 +47,7 @@ public partial class MobileHud
 		}
 		else if (input is InputEventScreenDrag drag && _driveFingers.TryGetValue(drag.Index, out var held))
 		{
-			if (!held.GetGlobalRect().Grow(12).HasPoint(drag.Position))
+			if (!held.GetGlobalRect().Grow(12).HasPoint(_root!.GetGlobalTransform().AffineInverse() * drag.Position))
 			{
 				_driveFingers.Remove(drag.Index);
 				ReleasePedal(held);
@@ -110,12 +110,14 @@ public partial class MobileHud
 		_steering.AddThemeConstantOverride("separation", 16);
 		void Pedal(string label, Key key, Color color, bool steering = false)
 		{
-			var button = MakeButton(label, 116, 90, color);
+			var button = MakeButton(label, 100, 90, color);
 			button.ToggleMode = true;
 			button.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
 			button.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
 			button.AddThemeStyleboxOverride("pressed", MakeStyle(ActiveBg, 8));
 			_pedals.Add(button, key);
+			if (key is Key.A or Key.D or Key.W or Key.S)
+				Glyph(button,key switch { Key.A=>"left", Key.D=>"right", Key.W=>"up", _=>"down" },96);
 			button.ButtonDown += () => TouchInput.HeldKeys.Add(key);
 			button.ButtonUp += () => ReleasePedal(button);
 			button.Pressed += () => button.SetPressedNoSignal(_driveFingers.ContainsValue(button));
@@ -151,13 +153,16 @@ public partial class MobileHud
 	private void SetDriving(bool seated)
 	{
 		if (_driving == seated || _playLayer is null) return;
+		if (seated && IsLocalPlotSpawned is true && ToolCommon.LocalHandle?.Creation is { } live)
+			foreach (var (b,k) in _pedals) b.Visible = k is Key.W or Key.S or Key.A or Key.D || live.BoundKeys.Contains(k);
 		_driving = seated;
 		ResetControls();
+		if (seated) TouchInput.Flying = false;
 		SetWorldMenuVisible(false);
 		if (_exitKey is not null)
 		{
 			_exitKey.Visible = seated;
-			_exitKey.Text = TouchInput.RemoteActive && !IsLocalPlayerSeated() ? L("KUMANDAYI KAPAT", "CLOSE REMOTE") : MobileLanguage.T("EXIT SEAT");
+			_exitKey.Text = "";
 		}
 		if (_drive is not null) _drive.Visible = seated;
 		_steering.Visible = seated;

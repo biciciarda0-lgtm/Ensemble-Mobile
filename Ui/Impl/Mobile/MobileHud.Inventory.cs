@@ -71,6 +71,8 @@ public partial class MobileHud
 
 	private void OnThumbnailReady(int assetId, Texture2D texture)
 	{
+		for (int i=0;i<_hotbarButtons.Length;i++)
+			if (_hotbarAssetIds[i]==assetId) { _hotbarButtons[i].Icon=texture; _hotbarButtons[i].Text=""; }
 		if (_visibleThumbRects.TryGetValue(assetId, out var rect) && IsInstanceValid(rect))
 			rect.Texture = texture;
 

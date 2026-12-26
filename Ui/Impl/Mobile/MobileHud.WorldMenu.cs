@@ -33,9 +33,9 @@ public partial class MobileHud
 		_worldMenuPopup.AddThemeStyleboxOverride("panel", MakeStyle(new Color(0.07f, 0.09f, 0.14f, 0.96f), 12));
 		_worldMenuPopup.AnchorLeft = 0.0f;
 		_worldMenuPopup.AnchorTop = 0.0f;
-		_worldMenuPopup.OffsetLeft = 112;
+		_worldMenuPopup.OffsetLeft = 36;
 		_worldMenuPopup.OffsetTop = 68;
-		_worldMenuPopup.OffsetRight = 382;
+		_worldMenuPopup.OffsetRight = 396;
 		_worldMenuPopup.OffsetBottom = 356;
 		parent.AddChild(_worldMenuPopup);
 
@@ -43,6 +43,9 @@ public partial class MobileHud
 		vbox.AddThemeConstantOverride("separation", 6);
 		_worldMenuPopup.AddChild(vbox);
 
+		var close = MakeButton(L("Kapat","Close"),0,58,ButtonBg);
+		close.Pressed += () => SetWorldMenuVisible(false);
+		vbox.AddChild(close);
 		_worldSimButton = MakeButton("Start Simulation", 0, 44, AccentBg);
 		_worldSimButton.Pressed += () =>
 		{
@@ -110,7 +113,7 @@ public partial class MobileHud
 
 		Button AddTool(string tr, string en, Action activate)
 		{
-			var button = MakeButton(L(tr, en), 0, 42, ButtonBg);
+			var button = MakeButton(L(tr, en), 0, 56, ButtonBg);
 			button.Pressed += () => { SetWorldMenuVisible(false); activate(); };
 			vbox.AddChild(button);
 			return button;
@@ -139,7 +142,9 @@ public partial class MobileHud
 		if (_worldMenuPopup is null)
 			return;
 
+		if (visible) ShowKit(false);
 		_worldMenuPopup.Visible = visible;
+		UpdatePlayLayer();
 		if (visible)
 		{
 			ResetControls();
