@@ -320,6 +320,18 @@ public partial class MobileHud
 			{
 				if (Has(key)) Slider(label, Number(key), min, max, step).ValueChanged += v => changes[key] = v;
 			}
+			if (Has("stopMin"))
+			{
+				Adjust("stopMin", L("Alt sınır (blok)","Min travel (blocks)"),0,8,.05);
+				Adjust("maxLength", L("Üst sınır (blok)","Max travel (blocks)"),0,8,.05);
+				Adjust("speed", L("Uzama (blok/sn)","Extend (blocks/s)"),0,32,.1);
+				Adjust("pullSpeed", L("Kısalma (−1 eşit)","Retract (−1 same)"),-1,32,.1);
+				Adjust("force", L("İtme N","Push N"),0,20000,50);
+				Adjust("pullForce", L("Çekme N (−1 eşit)","Pull N (−1 same)"),-1,20000,1);
+				Adjust("idleTarget", L("Hedef (−1 otomatik)","Target (−1 auto)"),-1,8,.05);
+				Toggle("floatIdle", L("Boşta serbest","Float when idle"));
+				Toggle("autoRetract", L("Otomatik kısal","Auto retract"));
+			}
 			if (Has("capacityNm"))
 			{
 				var id = target.Asset.Id;
@@ -479,7 +491,7 @@ public partial class MobileHud
 				var snap = new Dictionary<string, CoreVariant>();
 				foreach (var key in new[] { "speed", "torque", "maxAngle", "leftAngle", "rightAngle", "fullTurnTime",
 					"invertDirection", "returnsToCenter", "brakesWhenIdle", "toggles", "stiffness", "damping",
-					"minLength", "maxLength", "centerFactor", "speedFade", "wheelBaseM", "trackM", "steerSide", "targetLength", "forwardDirection", "_colorHex" })
+					"minLength", "maxLength", "centerFactor", "speedFade", "wheelBaseM", "trackM", "steerSide", "targetLength", "capacityNm", "efficiency", "ratio", "gear", "lockFactor", "engagement", "stopMin", "pullForce", "force", "pullSpeed", "idleTarget", "floatIdle", "autoRetract", "forwardDirection", "_colorHex" })
 				{
 					if (changes.TryGetValue(key, out var v)) snap[key] = v;
 					else if (Has(key)) snap[key] = props.GetValue(key).FromGodot();

@@ -47,7 +47,11 @@ public partial class Piston : AssetHandle, ISimulationTicked, IReplicatedState
 	private Vector3 _shaftBottom;
 	private float _shaftLength;
 	private float _speed;
-	private float _target;
+	private float _target, _minimum, _idle, _pull, _push, _reverseSpeed;
+	private float _lastForce = -1;
+	private bool _free;
+	public float ExtensionMeters { get; private set; }
+	public float TargetMeters => _target;
 
 	// Nothing written yet, as the joint's own default isn't what the first write may want
 	private float _velocity = float.NaN;
@@ -77,7 +81,8 @@ public partial class Piston : AssetHandle, ISimulationTicked, IReplicatedState
 	{
 		_keys.Update(tick);
 
-		var extension = GetExtension();
+		var extension = ExtensionMeters = GetExtension();
+		var idle = _keys.Direction == 0 && !_keys.IsOpposed;
 		var isHolding = _keys.IsOpposed || (_keys.Direction is 0 && !_autoRetracts);
 
 		// What it held before another peer simulated it may have moved since
@@ -87,10 +92,18 @@ public partial class Piston : AssetHandle, ISimulationTicked, IReplicatedState
 		_isHolding = isHolding;
 
 		if (!isHolding)
-			_target = _keys.Direction > 0 ? _reach : 0;
+			_target = _keys.Direction > 0 ? _reach : _minimum;
+		if (idle && _idle >= 0) _target = _idle;
+		_target = Math.Clamp(_target, _minimum, _reach);
+		var force = idle && _free ? 0 : _target >= extension ? _push : _pull;
+		if (force != _lastForce)
+		{
+			Ram.SetParamY(Generic6DofJoint3D.Param.LinearDriveForceLimit, force);
+			_lastForce = force;
+		}
 
 		var error = _target - extension;
-		SetVelocity(MathF.Abs(error) < SettledLength ? 0 : Math.Clamp(error * Gain, -_speed, _speed));
+		SetVelocity(MathF.Abs(error) < SettledLength ? 0 : Math.Clamp(error * Gain, -_reverseSpeed, _speed));
 	}
 
 	// Built and previewed pistons show the shaft as authored
@@ -130,13 +143,21 @@ public partial class Piston : AssetHandle, ISimulationTicked, IReplicatedState
 		_speed = GetLengthProperty(SpeedKey, 0, MaxSpeed);
 		_reach = GetLengthProperty(MaxLengthKey, 0, MaxReach);
 
+		_minimum = GetLengthProperty("stopMin", 0, _reach);
+		_idle = GetLengthProperty("idleTarget", -1, _reach);
+		_free = Instance.Properties.GetValue("floatIdle").AsBool();
+		_push = GetNumberProperty(ForceKey, 0, MaxForce);
+		_pull = GetNumberProperty("pullForce", -1, MaxForce);
+		if (_pull < 0) _pull = _push;
+		_reverseSpeed = GetLengthProperty("pullSpeed", -1, MaxSpeed);
+		if (_reverseSpeed < 0) _reverseSpeed = _speed;
 		// Nothing has moved yet, so this is the plate as built
 		var baseInverse = Base.Assembly!.GlobalTransform.AffineInverse();
 		_builtOffset = baseInverse * Plate.Assembly!.GlobalPosition;
 		_axis = baseInverse.Basis * Ram.GlobalBasis.Y;
 
 		Ram.SetFlagY(Generic6DofJoint3D.Flag.EnableLinearLimit, true);
-		Ram.SetParamY(Generic6DofJoint3D.Param.LinearLowerLimit, 0);
+		Ram.SetParamY(Generic6DofJoint3D.Param.LinearLowerLimit, _minimum);
 		Ram.SetParamY(Generic6DofJoint3D.Param.LinearUpperLimit, _reach + LimitMargin);
 
 		Ram.SetFlagY(Generic6DofJoint3D.Flag.EnableLinearMotor, true);

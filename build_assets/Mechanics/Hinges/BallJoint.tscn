@@ -1,0 +1,124 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" uid="uid://chfhof1o4nmth" path="res://Scripts/Assets/AssetHandle.cs" id="1_cnceo"]
+[ext_resource type="Script" uid="uid://df6a4m2i61bg5" path="res://Scripts/Assets/AssetPiece.cs" id="2_opxt8"]
+[ext_resource type="Texture2D" path="res://assets/textures/metal_brushed.png" id="99_tex1"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_1dwf4"]
+size = Vector3(0.5, 0.1, 0.5)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_1dwf4"]
+shading_mode = 2
+albedo_color = Color(0.42, 0.45, 0.5, 1)
+albedo_texture = ExtResource("99_tex1")
+metallic = 0.55
+roughness = 0.34
+uv1_triplanar = true
+uv1_scale = Vector3(2, 2, 2)
+
+[sub_resource type="CylinderMesh" id="BaseRingMesh"]
+material = SubResource("StandardMaterial3D_1dwf4")
+top_radius = 0.245
+bottom_radius = 0.248
+height = 0.12
+radial_segments = 24
+rings = 0
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_m2lm1"]
+height = 0.35
+radius = 0.225
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_opxt8"]
+shading_mode = 2
+albedo_color = Color(0.82, 0.86, 0.9, 1)
+albedo_texture = ExtResource("99_tex1")
+metallic = 0.62
+roughness = 0.28
+uv1_triplanar = true
+uv1_scale = Vector3(2, 2, 2)
+
+[sub_resource type="SphereMesh" id="HeadDiscMesh"]
+radius = 0.155
+height = 0.31
+radial_segments = 16
+rings = 8
+material = SubResource("StandardMaterial3D_opxt8")
+
+[sub_resource type="CylinderMesh" id="HeadHubMesh"]
+material = SubResource("StandardMaterial3D_opxt8")
+top_radius = 0.11
+bottom_radius = 0.125
+height = 0.24
+radial_segments = 24
+rings = 0
+
+[sub_resource type="StandardMaterial3D" id="accent"]
+albedo_color = Color(0.76, 0.82, 0.88, 1)
+metallic = 0.45
+roughness = 0.26
+
+[sub_resource type="CylinderMesh" id="collar"]
+material = SubResource("accent")
+top_radius = 0.236
+bottom_radius = 0.236
+height = 0.055
+radial_segments = 24
+rings = 0
+
+[sub_resource type="BoxMesh" id="mark"]
+material = SubResource("accent")
+size = Vector3(0.24, 0.032, 0.055)
+
+[node name="Ball joint" type="StaticBody3D" unique_id=36616951]
+script = ExtResource("1_cnceo")
+AssetId = 208
+AssetName = &"Ball joint"
+Description = &"Free rotation around a common pivot."
+MaxInstanceCount = 500
+Density = 62.5
+
+[node name="Base" type="StaticBody3D" parent="." unique_id=1906701301]
+script = ExtResource("2_opxt8")
+metadata/_custom_type_script = "uid://df6a4m2i61bg5"
+
+[node name="Base Collider" type="CollisionShape3D" parent="Base" unique_id=1656690483]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.2, 0)
+shape = SubResource("BoxShape3D_1dwf4")
+
+[node name="Base Mesh" type="MeshInstance3D" parent="Base" unique_id=1034940233]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.19, 0)
+mesh = SubResource("BaseRingMesh")
+
+[node name="Head" type="StaticBody3D" parent="." unique_id=20014725]
+collision_layer = 16
+collision_mask = 0
+script = ExtResource("2_opxt8")
+metadata/_custom_type_script = "uid://df6a4m2i61bg5"
+
+[node name="Head Collider" type="CollisionShape3D" parent="Head" unique_id=998558163]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.075, 0)
+shape = SubResource("CylinderShape3D_m2lm1")
+
+[node name="Head Mesh" type="MeshInstance3D" parent="Head" unique_id=93143403]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.04, 0)
+mesh = SubResource("HeadDiscMesh")
+
+[node name="Head Hub" type="MeshInstance3D" parent="Head"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.13, 0)
+mesh = SubResource("HeadHubMesh")
+
+[node name="Hinge" type="PinJoint3D" parent="." unique_id=1370426511]
+transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 0, 0, 0)
+node_a = NodePath("../Base")
+node_b = NodePath("../Head")
+exclude_nodes_from_collision = true
+
+[node name="Collar" type="MeshInstance3D" parent="Head"]
+position = Vector3(0, -0.09, 0)
+mesh = SubResource("collar")
+cast_shadow = 0
+
+[node name="Index" type="MeshInstance3D" parent="Head"]
+position = Vector3(0.08, 0.236, 0)
+mesh = SubResource("mark")
+cast_shadow = 0

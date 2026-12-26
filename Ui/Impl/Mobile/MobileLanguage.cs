@@ -155,6 +155,7 @@ internal static class MobileLanguage
 		["Clutch"] = "Kavrama",
 		["Disc brake"] = "Disk fren",
 		["Long shaft"] = "Uzun şaft",
+		["Ball joint"] = "Küresel mafsal",
 		["Motor"] = "Motor",
 		["Servo (Motor2)"] = "Servo Motor",
 		["Beam 2"] = "Kiriş 2",
