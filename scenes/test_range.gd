@@ -185,6 +185,7 @@ func _ready() -> void:
 	grass_mat.friction = 0.78
 	grass_mat.bounce = 0.0
 	physics_material_override = grass_mat
+	set_meta("surface_kind", 2) # WorldSurfaceKind.Grass
 
 	var collision := CollisionShape3D.new()
 	collision.name = "TestRangeCollision"

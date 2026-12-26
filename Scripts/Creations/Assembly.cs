@@ -3,6 +3,8 @@ using EnsembleRoot.Common.Utils;
 using EnsembleRoot.Scripts.Assets;
 using EnsembleRoot.Scripts.Assets.Materials;
 using Godot;
+using EnsembleRoot.Scripts.Assets.Wheels;
+using EnsembleRoot.Scripts.World;
 
 namespace EnsembleRoot.Scripts.Creations;
 
@@ -120,6 +122,8 @@ public partial class Assembly : RigidBody3D
 		if (EnsembleRoot.Scripts.Assets.Wheels.WheelCatalog.GetByAssetId(assetId) is { } tire)
 		{
 			MaxContactsReported = 6;
+			_roadTire |= tire.Archetype is WheelArchetype.StandardCar or WheelArchetype.SportCar
+				or WheelArchetype.DualTire or WheelArchetype.Kart;
 			TireRadius = MathF.Max(TireRadius, tire.Radius);
 			baseFriction = EnsembleRoot.Scripts.Assets.Wheels.WheelCatalog.GetFrictionForAsset(assetId, wheelGrip);
 			_tireFriction = MathF.Max(_tireFriction, baseFriction);
@@ -160,8 +164,32 @@ public partial class Assembly : RigidBody3D
 		CenterOfMass = Vector3.Zero;
 
 		// Godot's defaults (friction 1, bounce 0), not the asset materials', need no material of their own
-		if (friction is not 1f || _bounce is not 0f)
+		if (_roadTire || friction is not 1f || _bounce is not 0f)
 			PhysicsMaterialOverride = new PhysicsMaterial { Friction = friction, Bounce = _bounce };
+	}
+
+	private static readonly StringName SurfaceKindKey = "surface_kind";
+	private bool _roadTire, _grassContact;
+
+	internal void UpdateTireContact()
+	{
+		if (!_roadTire || !IsFree || Sleeping || PhysicsMaterialOverride is not { } material) return;
+		var state = PhysicsServer3D.BodyGetDirectState(GetRid());
+		if (state == null) return;
+		var grass = false;
+		var best = 0f;
+		for (var i = 0; i < state.GetContactCount(); i++)
+		{
+			var up = state.GetContactLocalNormal(i).Y;
+			if (up <= best) continue;
+			best = up;
+			var hit = state.GetContactColliderObject(i);
+			grass = hit is StaticBody3D ground && ground.HasMeta(SurfaceKindKey)
+				&& ground.GetMeta(SurfaceKindKey).AsInt32() == (int)WorldSurfaceKind.Grass;
+		}
+		if (_grassContact == grass) return;
+		_grassContact = grass;
+		material.Friction = grass ? MathF.Min(WheelCatalog.MaxGrip, _tireFriction * 1.25f) : _tireFriction;
 	}
 
 	/// <summary>Takes the pieces' own bodies out of the physics space, leaving only this body's shapes.</summary>

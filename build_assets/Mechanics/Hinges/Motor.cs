@@ -10,7 +10,7 @@ namespace EnsembleRoot.BuildAssets.Mechanics.Hinges;
 ///     that measures real wheel tangential speed (v = omega * r) and contact-point slip ratios without faking
 ///     visual wheel rotation.
 /// </summary>
-public partial class Motor : DrivenHinge, ITelemetrySource
+public partial class Motor : DrivenHinge, ITelemetrySource, IDriveConstraint
 {
 	TelemetryPartKind ITelemetrySource.TelemetryKind => TelemetryPartKind.Motor;
 
@@ -105,7 +105,14 @@ public partial class Motor : DrivenHinge, ITelemetrySource
 		MeasuredRpm = spin * 60 / MathF.Tau;
 		var brakeFirst = _brakeBeforeReverse && ShouldBrakeBeforeReverse(spin, targetSpeed, ReverseBrakeThresholdRadPerSec);
 
-		if (isDirectionChanged || brakeFirst != _isBrakingBeforeReverse)
+		if (Head.Assembly.IsDrivePort)
+		{
+			if (!_external) Hinge.SetFlag(HingeJoint3D.Flag.EnableMotor, false);
+			_external = true;
+			_driveAxis = axis;
+			_driveTarget = brakeFirst ? 0f : targetSpeed;
+		}
+		else if (isDirectionChanged || brakeFirst != _isBrakingBeforeReverse)
 		{
 			_isBrakingBeforeReverse = brakeFirst;
 			ApplyMotorCommand(brakeFirst ? 0f : targetSpeed);
@@ -115,7 +122,8 @@ public partial class Motor : DrivenHinge, ITelemetrySource
 		if (Direction is 0)
 		{
 			_tcsFactor = 1f;
-			SetTorque(TorqueLimitNm = _brakesWhenIdle ? Torque : 0f, tick.Delta);
+			TorqueLimitNm = _brakesWhenIdle ? Torque : 0f;
+			if (!_external) SetTorque(TorqueLimitNm, tick.Delta);
 			return;
 		}
 
@@ -137,7 +145,8 @@ public partial class Motor : DrivenHinge, ITelemetrySource
 			_tcsFactor = 1f;
 		}
 
-		SetTorque(TorqueLimitNm = rawTorque, tick.Delta);
+		TorqueLimitNm = rawTorque;
+		if (!_external) SetTorque(rawTorque, tick.Delta);
 	}
 
 	private float DetectWheelRadius() =>
@@ -250,4 +259,33 @@ public partial class Motor : DrivenHinge, ITelemetrySource
 		ComputeMotorTorque(
 			Torque, _brakeMultiplier, brakeFirst, Direction is 0 && _brakesWhenIdle,
 			_hasTorqueFalloff && Direction is not 0, spin, Direction * Speed);
+
+	private bool _external;
+	private Vector3 _driveAxis;
+	private float _driveTarget, _applied, _step, _gain;
+
+	void IDriveConstraint.PrepareDrive(float dt)
+	{
+		_gain = _applied = 0;
+		if (!_external || TorqueLimitNm <= 0 || Head.Assembly is not { } head || Base.Assembly is not { } body) return;
+		_step = dt;
+		head.PrepareRotor();
+		body.PrepareRotor();
+		var response = _driveAxis.Dot(head.Response(_driveAxis) + body.Response(_driveAxis));
+		if (response > 1e-7f) _gain = 1f / (dt * response);
+	}
+
+	void IDriveConstraint.SolveDrive()
+	{
+		if (_gain == 0) return;
+		var head = Head.Assembly!;
+		var body = Base.Assembly!;
+		var speed = (head.PredictedSpin(_step) - body.PredictedSpin(_step)).Dot(_driveAxis);
+		var next = Math.Clamp(_applied + (_driveTarget - speed) * _gain, -TorqueLimitNm, TorqueLimitNm);
+		if (!float.IsFinite(next)) return;
+		var change = _driveAxis * (next - _applied);
+		head.AddTorque(change);
+		body.AddTorque(-change);
+		_applied = next;
+	}
 }

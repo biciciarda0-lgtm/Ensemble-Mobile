@@ -6,7 +6,7 @@ namespace EnsembleRoot.BuildAssets.Mechanics.Hinges;
 
 // The case takes the reaction. Ports are welded by the normal creation builder.
 // No propagation through a graph, so a closed chain cannot recurse.
-public partial class Transmission : AssetHandle, ISimulationTicked, IReplicatedState, ITelemetrySource
+public partial class Transmission : AssetHandle, ISimulationTicked, IReplicatedState, ITelemetrySource, IDriveConstraint
 {
 	TelemetryPartKind ITelemetrySource.TelemetryKind => TelemetryPartKind.Transmission;
 
@@ -70,6 +70,8 @@ public partial class Transmission : AssetHandle, ISimulationTicked, IReplicatedS
 		Gear = (int)GetNumberProperty("gear", -1, 4);
 		_plus = GetKeyProperty("forwardKey");
 		_minus = GetKeyProperty("reverseKey");
+		_input.IsDrivePort = _output.IsDrivePort = true;
+		if (_second != null) _second.IsDrivePort = true;
 		_valid = true;
 	}
 
@@ -104,31 +106,75 @@ public partial class Transmission : AssetHandle, ISimulationTicked, IReplicatedS
 			Gear = Math.Clamp(Gear + (tick.IsJustPressed(_plus) ? 1 : 0) - (tick.IsJustPressed(_minus) ? 1 : 0), -1, 4);
 		if (AssetId == 205)
 			_engagement = Math.Clamp(_engagement + dt * 2 * ((tick.Input.IsPressed(_plus) ? 1 : 0) - (tick.Input.IsPressed(_minus) ? 1 : 0)), 0, 1);
-		var ratio = AssetId == 205 ? 1f : AssetId == 200 ? _ratio * (Gear switch { -1 => -1f, 0 => 0f, 2 => .65f, 3 => .45f, 4 => .32f, _ => 1f }) : _ratio;
-		if (ratio == 0) return;
-		var avg = (b + c) * .5f;
-		var slip = a - ratio * avg;
-		// Loss always opposes energy flow, including back-drive. Limit the step
-		// by both relative speed and work so a reversal cannot inject energy.
-		var k = ratio * (slip * avg * ratio > 0 ? _efficiency : 1);
-		var reaction = x - k * y;
-		var ib = Response(_output, y);
-		var ic = _second == null ? 0 : Response(_second, y);
-		var denom = Response(_input, x) + k*k*(_second == null ? ib : .25f*(ib+ic)) + Response(_case, reaction);
-		var capacity = _limit * _engagement;
-		// Dissipate some slip each step. Bound impulses even with a frozen case.
-		var torque = Math.Clamp(.22f * slip / (dt * MathF.Max(denom, .00001f)), -capacity, capacity);
+		_currentRatio = AssetId switch
+		{
+			203 or 205 or 207 => 1f,
+			200 => _ratio * (Gear switch { -1 => -1f, 0 => 0f, 2 => .65f, 3 => .45f, 4 => .32f, _ => 1f }),
+			_ => _ratio
+		};
+	}
+
+	private Vector3 _axisA, _axisB;
+	private float _currentRatio, _dt, _bias, _splitGain, _capacity, _gain, _lever;
+
+	void IDriveConstraint.PrepareDrive(float dt)
+	{
+		_gain = _bias = _splitGain = 0;
+		if (!_valid || AssetId == 206 || _currentRatio == 0 || _engagement <= 0) return;
+		_dt = dt;
+		_capacity = _limit * _engagement;
+		_input.PrepareRotor();
+		_output.PrepareRotor();
+		_second?.PrepareRotor();
+		_case.PrepareRotor();
+		var basis = _case.State.Transform.Basis;
+		_axisA = (basis * _inAxis).Normalized();
+		_axisB = (basis * _outAxis).Normalized();
+		var ib = _axisB.Dot(_output.Response(_axisB));
+		if (_second != null)
+		{
+			var total = ib + _axisB.Dot(_second.Response(_axisB));
+			if (total > 1e-7f) _splitGain = 1f / (dt * total);
+			ib = .25f * total;
+		}
+		// Relative velocity uses the geometric ratio. Only the torque lever includes loss.
+		var r = _currentRatio;
+		var mean = (OutputRpm + SecondRpm) * .5f;
+		var backDriven = (InputRpm - r * mean) * r * mean < 0;
+		_lever = r * (backDriven ? 1f / _efficiency : _efficiency);
+		var response = _axisA.Dot(_input.Response(_axisA)) + r * _lever * ib
+			+ (_axisA - r * _axisB).Dot(_case.Response(_axisA - _lever * _axisB));
+		if (response > 1e-7f) _gain = 1f / (dt * response);
+	}
+
+	void IDriveConstraint.SolveDrive()
+	{
+		if (_gain == 0) return;
+		var w = _case.PredictedSpin(_dt);
+		var a = (_input.PredictedSpin(_dt) - w).Dot(_axisA);
+		var b = (_output.PredictedSpin(_dt) - w).Dot(_axisB);
+		var c = _second == null ? b : (_second.PredictedSpin(_dt) - w).Dot(_axisB);
+		var slip = a - _currentRatio * ((b+c) * .5f);
+		var torque = Math.Clamp(-InputTorqueNm + slip * _gain, -_capacity, _capacity);
 		if (!float.IsFinite(torque)) return;
+		var change = torque + InputTorqueNm;
 		InputTorqueNm = -torque;
-		OutputTorqueNm = torque * k;
-		_input.AddTorque(-x * torque);
-		_case.AddTorque(reaction * torque);
-		if (_second == null) _output.AddTorque(y * OutputTorqueNm);
+		OutputTorqueNm = torque * _lever;
+		_input.AddTorque(-_axisA * change);
+		_case.AddTorque((_axisA - _lever * _axisB) * change);
+		if (_second == null) _output.AddTorque(_axisB * (_lever * change));
 		else
 		{
-			var bias = Math.Clamp(.25f * (b-c) / (dt * MathF.Max(.00001f, ib+ic)), -_limit*_lock, _limit*_lock);
-			_output.AddTorque(y * (OutputTorqueNm*.5f - bias));
-			_second.AddTorque(y * (OutputTorqueNm*.5f + bias));
+			var half = _axisB * (.5f * _lever * change);
+			_output.AddTorque(half);
+			_second.AddTorque(half);
+			if (_splitGain == 0 || _lock == 0) return;
+			var diff = (_output.PredictedSpin(_dt) - _second.PredictedSpin(_dt)).Dot(_axisB);
+			var next = Math.Clamp(_bias + diff * _splitGain, -_limit * _lock, _limit * _lock);
+			if (!float.IsFinite(next)) return;
+			_output.AddTorque(_axisB * (_bias - next));
+			_second.AddTorque(_axisB * (next - _bias));
+			_bias = next;
 		}
 	}
 }

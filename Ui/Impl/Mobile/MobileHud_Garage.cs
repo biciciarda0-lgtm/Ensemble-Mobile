@@ -296,8 +296,8 @@ public partial class MobileHud
 				int index = i;
 				var b = MakeButton(labels[i], 90, 58, ButtonBg);
 				b.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-				b.ToggleMode = true;
-				b.ButtonGroup = group;
+				b.ToggleMode = initial >= 0;
+				if (initial >= 0) b.ButtonGroup = group;
 				b.AddThemeStyleboxOverride("pressed", MakeStyle(ActiveBg, 8));
 				b.ButtonPressed = initial == i;
 				b.Pressed += () => selected(index);
@@ -355,7 +355,28 @@ public partial class MobileHud
 				rpm.ValueChanged += v => changes["speed"] = sign * v;
 				Options([L("Saat yönü", "Clockwise"), L("Saat yönünün tersi", "Counterclockwise")], sign < 0 ? 0 : 1,
 					i => { sign = i == 0 ? -1 : 1; changes["speed"] = sign * rpm.Value; });
-				Slider(L("Maks. tork", "Max Torque") + " (Nm)", Number("torque"), 0, 20000, 50).ValueChanged += v => changes["torque"] = v;
+				var torqueSlider = Slider(L("Maks. tork", "Max Torque") + " (Nm)", Number("torque"), 0, 20000, 50);
+				torqueSlider.ValueChanged += v => changes["torque"] = v;
+				if (!isServo)
+				{
+					// Presets write normal replicated properties. The direction and manual controls stay independent.
+					void Preset(int index)
+					{
+						var (speedRpm, peakNm) = index switch
+						{
+							0 => (350, 300),
+							1 => (200, 1000),
+							2 => (650, 1500),
+							3 => (220, 3200),
+							4 => (145, 6000),
+							_ => (75, 10000)
+						};
+						rpm.Value = speedRpm;
+						torqueSlider.Value = peakNm;
+					}
+					Options(["Mini", L("Standart", "Standard"), L("Spor", "Sport")], -1, Preset);
+					Options([L("Arazi", "Off-road"), L("Ağır dizel", "Heavy diesel"), L("Sanayi", "Industrial")], -1, i => Preset(i + 3));
+				}
 				if (isServo)
 				{
 					var fallbackDeg = Number("maxAngle");

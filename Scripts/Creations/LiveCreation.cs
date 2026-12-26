@@ -133,12 +133,16 @@ public partial class LiveCreation : Node3D
 					enabled ? drive!.Previous : default, delta, _isResuming));
 			}
 
+		SolveDrivetrain((float)delta);
 		foreach (var mechanism in _mechanisms)
 			mechanism.EndTick((float)delta);
 
 		foreach (var assembly in _assemblies)
 			if (!assembly.IsKilled)
+			{
+				assembly.UpdateTireContact();
 				assembly.EndTick();
+			}
 
 		foreach (var drive in Drives.Values) drive.Previous = drive.Current;
 		_isResuming = false;
