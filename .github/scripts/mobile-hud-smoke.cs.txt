@@ -92,6 +92,8 @@ public partial class MobileHud
 			if (plot.Instances.GetInstance(before.Id)?.Position != before.Position + Vector3.Up) throw new InvalidOperationException("Lift edit failed");
 			SpawnTestVehicle();
 			for (int i = 0; i < 6; i++) await ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
+			var lifted = EnsembleRoot.Scripts.Creations.LiveCreation.ConnectedParts(plot.Instances.GetAll(),before.Id);
+			if (lifted.Length != 20) throw new InvalidOperationException($"Lift crossed vehicle boundary: {lifted.Length}");
 			new SetPlotSpawnedAction(true).Submit();
 			for (int i = 0; i < 10; i++) await ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
 			var handle = ToolCommon.LocalHandle ?? throw new InvalidOperationException("Missing plot handle");
@@ -119,6 +121,21 @@ public partial class MobileHud
 				var active = creation.Drives[seat.Handle.Assembly!.ControlGroup].Current;
 				if (!active.IsPressed(Key.W) || !active.IsPressed(Key.A) || creation.Drives.Values.Count(d => d.Current.Mask != 0) != 1)
 					throw new InvalidOperationException("Seated vehicle isolation failed");
+				var group = seat.Handle.Assembly!.ControlGroup;
+				var vehicle = creation.Buses.Keys.Where(a => a.Assembly!.ControlGroup == group).ToArray();
+				var motors = vehicle.Where(a=>a.Instance.Asset.Id==13).Select(a=>a.GetNode<HingeJoint3D>("Hinge")).ToArray();
+				var servos = vehicle.Where(a=>a.Instance.Asset.Id==15).Select(a=>a.GetNode<HingeJoint3D>("Hinge")).ToArray();
+				var speeds = motors.Select(m=>m.GetParam(HingeJoint3D.Param.MotorTargetVelocity)).ToArray();
+				if (motors.Length != 4 || speeds.Count(v=>v>0) != 2 || speeds.Any(v=>MathF.Abs(MathF.Abs(v)-160f*MathF.Tau/60f)>.02f)
+				    || motors.Any(m=>MathF.Abs(m.GetParam(HingeJoint3D.Param.MotorMaxImpulse)-650f/120f)>.02f))
+					throw new InvalidOperationException("Motor RPM, handedness or torque mismatch");
+				if (servos.Length != 2 || servos.Any(m=>Math.Abs(m.GetParam(HingeJoint3D.Param.MotorTargetVelocity))<.01f))
+					throw new InvalidOperationException("Both steering servos must drive");
+				TouchInput.HeldKeys.Clear();
+				TouchInput.HeldKeys.Add(Key.S);
+				for(int i=0;i<5;i++) await ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
+				if (motors.Where((m,i)=>m.GetParam(HingeJoint3D.Param.MotorTargetVelocity)*speeds[i]>=0).Any())
+					throw new InvalidOperationException("Reverse failed");
 				driver.Vacate();
 				ResetControls();
 				for (int i = 0; i < 5; i++) await ToSignal(tree, SceneTree.SignalName.PhysicsFrame);

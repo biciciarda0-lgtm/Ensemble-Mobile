@@ -43,7 +43,7 @@ public partial class MobileHud
 	{
 		_workshopBar = new HBoxContainer { Visible = false, Name = "WorkshopTools" };
 		_workshopBar.AddThemeConstantOverride("separation", 8);
-		Pin(parent, _workshopBar, 160, 206);
+		Pin(parent, _workshopBar, 24, 116);
 		_workshopStatus = new Label { Text = "", VerticalAlignment = VerticalAlignment.Center };
 		_workshopStatus.AddThemeColorOverride("font_color", Colors.Gold);
 		_workshopBar.AddChild(_workshopStatus);
@@ -73,7 +73,7 @@ public partial class MobileHud
 		if (mode.Length == 0) return;
 		void Button(string label, Action action)
 		{
-			var b = MakeButton(label, 70, 46, mode == "lift" ? new Color(.56f,.39f,.06f,.96f) : ButtonBg);
+			var b = MakeButton(label, 78, 66, mode == "lift" ? new Color(.56f,.39f,.06f,.96f) : ButtonBg);
 			b.Pressed += action;
 			_workshopBar.AddChild(b);
 		}
@@ -122,8 +122,11 @@ public partial class MobileHud
 		{
 			_resetVehicle = false;
 			var selected = SelectedVehicle();
-			if (selected >= 0)
-				ToolCommon.LocalHandle?.Creation?.RestoreVehicle(selected);
+			if (selected >= 0 && ToolCommon.LocalHandle?.Creation?.RestoreVehicle(selected) != true)
+			{
+				SetWorldMenuVisible(true);
+				if (_worldStatusLabel != null) _worldStatusLabel.Text=L("Başlangıç alanını boşalt","Clear the original parking space");
+			}
 		}
 		if (_pickPart)
 		{
@@ -170,26 +173,13 @@ public partial class MobileHud
 			return;
 		}
 		if (_workshopMode != "lift") return;
-		var seen = new HashSet<int> { asset.InstanceId };
-		var queue = new Queue<int>(); queue.Enqueue(asset.InstanceId);
-		var candidates = new List<int>();
-		while (queue.TryDequeue(out var id))
+		_liftIds = EnsembleRoot.Scripts.Creations.LiveCreation.ConnectedParts(plot.Instances.GetAll(),asset.InstanceId);
+		if (_liftIds.Length > MoveStructureAction.MaxCount)
 		{
-			if (!handle.InstanceBoxes.TryGet(id, out var box)) continue;
-			handle.InstanceBoxes.Query(box with { Extents = box.Extents + Vector3.One * .005f }, candidates);
-			foreach (var other in candidates)
-				if (!seen.Contains(other) && handle.InstanceBoxes.TryGet(other, out var next) && box.Abuts(next))
-				{
-					seen.Add(other); queue.Enqueue(other);
-					if (seen.Count > MoveStructureAction.MaxCount)
-					{
-						_liftIds = [];
-						WorkshopMessage(L("Yapı çok büyük (128 sınır)", "Structure too large (128 limit)"));
-						return;
-					}
-				}
+			_liftIds = [];
+			WorkshopMessage(L("Yapı çok büyük (128 sınır)", "Structure too large (128 limit)"));
+			return;
 		}
-		_liftIds = [asset.InstanceId, .. seen.Where(id => id != asset.InstanceId).Order()];
 		WorkshopMessage(L("Seçilen: ", "Selected: ") + _liftIds.Length);
 	}
 

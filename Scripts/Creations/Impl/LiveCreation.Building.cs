@@ -180,6 +180,19 @@ public partial class LiveCreation
 	}
 
 	// The pieces with colliders weld; an asset without any still gets an assembly for its handle to ride
+	// An edit moves all jointed pieces of an instance together. Reuse the simulation's
+	// part colliders and weld predicate, not the broad-phase bounding box of the asset.
+	internal static int[] ConnectedParts(IEnumerable<GdInstance> inputs, int selected)
+	{
+		var parts = inputs.OrderBy(p => p.Id).ToArray();
+		var boxes = parts.Select(p => (p.Id, GetWeldedPieces(p.Asset.Id)
+			.SelectMany(piece => GetColliderBoxes(new WeldPart(p,piece,false))).ToArray())).ToArray();
+		foreach (var group in Welds.Group(boxes))
+			if (group.Any(i => parts[i].Id == selected))
+				return [selected, .. group.Select(i => parts[i].Id).Where(id => id != selected)];
+		return [];
+	}
+
 	private static List<int> GetWeldedPieces(int assetId)
 	{
 		var pieces = Enumerable.Range(0, GAssetManager.GetPieceCount(assetId))

@@ -24,6 +24,12 @@ public partial class MobileHud
 		if (parts.Length is 0 or > 128 || !CanEditWorkshop || ToolCommon.LocalHandle is not { } handle ||
 		    LocalPlot is not { } plot || plot.Instances.MaxCount >= 0 &&
 		    plot.Instances.Count + parts.Length > plot.Instances.MaxCount) return false;
+		foreach (var same in parts.GroupBy(p => p.AssetId))
+		{
+			if (GAssets.GetAsset(same.Key) == null) return false;
+			var (used,limit) = plot.Instances.Source.GetQuota(same.Key);
+			if (IsLimitReached(used + same.Count() - 1,limit)) return false;
+		}
 		var remap = new Dictionary<long,long>();
 		var occupied = plot.Instances.GetAll().Select(Bus).ToHashSet();
 		foreach (var part in parts)
@@ -39,7 +45,7 @@ public partial class MobileHud
 			part.Properties["controlBus"] = next;
 		}
 		var origin = handle.WorldToGrid(handle.BoundaryTransform.Origin);
-		for (var i = -1; i < 81; i++)
+		foreach (var i in Enumerable.Range(-1,82).OrderBy(i => i < 0 ? -1 : Math.Abs(i%9-4)+Math.Abs(i/9-4)))
 		{
 			var shift = i < 0 ? Vector3.Zero : new Vector3(MathF.Round(origin.X-parts[0].Position.X)+(i%9-4)*10,
 				0, MathF.Round(origin.Z-parts[0].Position.Z)+(i/9-4)*10);
@@ -72,6 +78,45 @@ public partial class MobileHud
 		header.AddChild(close);
 		var info = new Label { Text=L("Kaldırıcı ile yapıyı seç • Sonra kaydet","Select a structure with Lift, then save") };
 		col.AddChild(info);
+		var preview = new Control { CustomMinimumSize = new Vector2(420,138), Visible=false };
+		col.AddChild(preview);
+		InstanceSpec[] chosen = [];
+		preview.Draw += () =>
+		{
+			if (chosen.Length == 0) return;
+			// Orthographic diagram of the actual transformed part boundaries.
+			Vector2 Map(Vector3 a) => new(a.X-a.Z,(a.X+a.Z)*.44f-a.Y);
+			var shapes = chosen.Select(a => (a.AssetId, Box:PlotPlacement.GetBox(a.AssetId,a.Position,a.Rotation))).ToArray();
+			var region = new Rect2(Map(shapes[0].Box.Center), Vector2.Zero);
+			var tiles = shapes.OrderBy(t=>t.Box.Center.Dot(new Vector3(1,1,1))).Select(t =>
+			{
+				var vertices = new Vector2[8];
+				for (int i=0;i<8;i++)
+				{
+					var e=t.Box.Envelope;
+					vertices[i]=Map(t.Box.Center+new Vector3((i&1)==0?-e.X:e.X,(i&2)==0?-e.Y:e.Y,(i&4)==0?-e.Z:e.Z));
+					region=region.Expand(vertices[i]);
+				}
+				return (t.AssetId,vertices);
+			}).ToArray();
+			var scale=MathF.Min(600/MathF.Max(.01f,region.Size.X),130/MathF.Max(.01f,region.Size.Y));
+			foreach (var (id,v) in tiles)
+			{
+				Vector2 At(int n) => preview.Size*.5f+(v[n]-region.GetCenter())*scale;
+				var tint=id switch { >=120 and <=126=>new Color(.29f,.39f,.5f),13 or 15=>Colors.Gold,_=>Colors.Aquamarine };
+				preview.DrawColoredPolygon([At(1),At(3),At(7),At(5)],tint.Darkened(.42f));
+				preview.DrawColoredPolygon([At(4),At(5),At(7),At(6)],tint.Darkened(.22f));
+				preview.DrawColoredPolygon([At(2),At(3),At(7),At(6)],tint);
+			}
+		};
+		var insert = MakeButton(L("Yerleştir","Place"),220,64,AccentBg);
+		insert.Visible=false;
+		insert.Pressed += () =>
+		{
+			if (PasteVehicle(chosen)) CloseGarage();
+			else info.Text = L("Boş alan veya uygun parça yok","No room or incompatible parts");
+		};
+		col.AddChild(insert);
 		var scroll = new ScrollContainer { SizeFlagsVertical=Control.SizeFlags.ExpandFill };
 		col.AddChild(scroll);
 		var list = new VBoxContainer { SizeFlagsHorizontal=Control.SizeFlags.ExpandFill };
@@ -98,8 +143,12 @@ public partial class MobileHud
 						    v[3].VariantType != Variant.Type.Dictionary) throw new InvalidDataException();
 						return new InstanceSpec(v[0].AsInt32(),v[1].AsVector3(),v[2].AsQuaternion(),v[3].AsGodotDictionary());
 					}).ToArray();
-					if (PasteVehicle(parts)) CloseGarage();
-					else info.Text = L("Boş alan veya uygun parça yok","No room or incompatible parts");
+					if (parts.Any(a => GAssets.GetAsset(a.AssetId)==null || !a.Position.IsFinite() ||
+					    !a.Rotation.IsFinite() || !a.Rotation.IsNormalized())) throw new InvalidDataException();
+					chosen=parts;
+					info.Text = row.Text+"   ·   "+parts.Length;
+					insert.Visible=preview.Visible=true;
+					preview.QueueRedraw();
 				}
 				catch (Exception ex) { ErrorMessage(ex); }
 			};
