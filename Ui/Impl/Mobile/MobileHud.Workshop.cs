@@ -86,6 +86,8 @@ public partial class MobileHud
 			Button("←", () => MoveLift(Vector3.Left, 0));
 			Button("Z+", () => MoveLift(Vector3.Back, 0));
 			Button("Z−", () => MoveLift(Vector3.Forward, 0));
+			Button(L("Kopya","Copy"), () => WorkshopMessage(PasteVehicle(SelectedParts()) ? L("Kopyalandı","Copied") : L("Alan yok","No space")));
+			Button(L("Kaydet","Save"), Templates);
 			WorkshopMessage(L("Yapıya nişan al", "Aim at structure"));
 		}
 		else
@@ -115,6 +117,11 @@ public partial class MobileHud
 
 	private void WorkshopPhysics()
 	{
+		if (_pickPart)
+		{
+			_pickPart=false;
+			if (CanEditWorkshop && ToolCommon.FindInHierarchy<AssetHandle>(ToolCommon.CastCursorRay(GetViewport())?.Collider) is { } part && ToolCommon.IsHandleLocal(part)) AssignAndEquipAsset(part.Instance.Asset.Id);
+		}
 		if (!_selectWorkshopRequested) return;
 		_selectWorkshopRequested = false;
 		if (!CanEditWorkshop || LocalPlot is not { } plot || ToolCommon.LocalHandle is not { } handle) return;

@@ -35,6 +35,8 @@ internal static class InstanceEdits
 			history.Do(() => SubmitAdd(specs), () => SubmitRemove(specs));
 		}
 
+		public void Paste(InstanceSpec[] specs) => history.Do(() => SubmitAdd(specs), () => SubmitRemove(specs));
+
 		public void Remove(IEnumerable<GdInstance> instances)
 		{
 			var specs = instances.Select(Capture).ToArray();
@@ -109,7 +111,7 @@ internal static class InstanceEdits
 	}
 
 	// Specs carry only the properties that differ from the asset's defaults
-	private static InstanceSpec Capture(GdInstance instance)
+	internal static InstanceSpec Capture(GdInstance instance)
 	{
 		var defaults = instance.Asset.Source.Properties;
 		var properties = new Dictionary();

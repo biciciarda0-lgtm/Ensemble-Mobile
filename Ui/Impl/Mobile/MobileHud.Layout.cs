@@ -85,6 +85,12 @@ public partial class MobileHud
 			button.Pressed+=()=>ShowKit(false);
 		}
 		Item(_worldLift!,"lift"); Item(_worldWire!,"wire"); Item(_worldRemote!,"pad");
+		var library = MakeButton(L("Araçlarım","Blueprints"),290,70,ButtonBg);
+		grid.AddChild(library);
+		library.Pressed += () => { ShowKit(false); Templates(); };
+		var pick = MakeButton(L("Parçayı al","Pick part"),290,70,ButtonBg);
+		grid.AddChild(pick);
+		pick.Pressed += () => { ShowKit(false); _pickPart = true; };
 		_toolsKey.Icon=Symbol("tools");
 		((Button)_history.GetChild(0)).Icon=Symbol("undo");
 		((Button)_history.GetChild(1)).Icon=Symbol("redo");
