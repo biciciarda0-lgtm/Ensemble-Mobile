@@ -97,6 +97,6 @@ mesh = SubResource("stripe")
 
 [node name="OutputBearing" type="HingeJoint3D" parent="."]
 position = Vector3(0.2,0.2,0)
-transform = Transform3D(0.70710678,-0.70710678,0,0,0,-1,0.70710678,0.70710678,0,0.2,0.2,0)
+transform = Transform3D(0.70710678,0,0.70710678,-0.70710678,0,0.70710678,0,-1,0,0.2,0.2,0)
 node_a = NodePath("..")
 node_b = NodePath("../Output")
