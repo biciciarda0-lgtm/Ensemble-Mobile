@@ -54,6 +54,25 @@ public partial class LiveCreation : Node3D
 	internal int RemoteGroup = -1;
 	private readonly List<Transform3D> _home = [];
 
+	// One edit frame can describe only one rigid chassis. Never pull unrelated
+	// creations across the map when switching to field service.
+	internal bool TryServiceFrame(out Transform3D frame)
+	{
+		frame = Origin;
+		Assembly? chassis = null;
+		foreach (var body in _assemblies)
+		{
+			if (!body.IsFree || chassis != null && body.ControlGroup != chassis.ControlGroup)
+				return false;
+			if (chassis == null || body.Mass > chassis.Mass) chassis = body;
+		}
+		if (chassis == null || chassis.LinearVelocity.LengthSquared() > 1f ||
+		    chassis.AngularVelocity.LengthSquared() > .25f) return false;
+		var delta = chassis.GlobalTransform * _home[chassis.Id].AffineInverse();
+		frame = (delta * Origin).Orthonormalized().Translated(Vector3.Up * .25f);
+		return frame.IsFinite();
+	}
+
 	// Run only during physics, on the authority that already publishes the group poses.
 	internal bool RestoreVehicle(int group)
 	{

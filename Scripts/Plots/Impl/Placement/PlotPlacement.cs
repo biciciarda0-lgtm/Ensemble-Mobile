@@ -40,6 +40,10 @@ public static class PlotPlacement
 
 	public static Aabb GetBounds(PlotHandle plot)
 	{
+		// Field coordinates stay in the original grid. Network plots always use
+		// the authored boundary and the same validation on every peer.
+		if (plot.InField && !PlotHandle.IsStreaming)
+			return new Aabb(new Vector3(-2048, -256, -2048), new Vector3(4096, 768, 4096));
 		var min = plot.OriginTransform.AffineInverse() * plot.BoundaryTransform.Origin - plot.BoundarySize / 2;
 		min.Y = MathF.Max(min.Y, 0);
 

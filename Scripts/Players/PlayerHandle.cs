@@ -222,7 +222,7 @@ public partial class PlayerHandle : Node3D
 
 		var handle = GPlotManager.GetHandle(_plot.Id);
 
-		if (!IsInsideCuboid(Body.GlobalPosition, handle.BoundaryTransform, handle.BoundarySize))
+		if (!handle.InField && !IsInsideCuboid(Body.GlobalPosition, handle.BoundaryTransform, handle.BoundarySize))
 			Teleport(GetPlotSpawn(_plot));
 	}
 

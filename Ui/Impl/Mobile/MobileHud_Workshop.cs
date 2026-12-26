@@ -33,7 +33,7 @@ public partial class MobileHud
 	private BatchRegionResult? _regionResult;
 	private BatchRegionAction _regionAction = BatchRegionAction.Delete;
 	private string _regionColorHex = "408BE5";
-	internal static readonly string[] BulkPaintPalette =
+	public static IReadOnlyList<string> BulkPaintPalette { get; } =
 		["FFFFFF", "3A424E", "E04040", "F28C28", "F5C838", "34C759", "408BE5", "9B59B6"];
 	private Label? _targetTag;
 	private static long Bus(GdInstance part) => part.Properties.Source.All.ContainsKey("controlBus")

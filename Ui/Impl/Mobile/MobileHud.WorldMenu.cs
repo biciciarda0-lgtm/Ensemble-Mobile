@@ -1,3 +1,6 @@
+using EnsembleRoot.Sessions;
+using EnsembleRoot.Sessions.Api;
+using EnsembleRoot.Tooling.Tools;
 using EnsembleRoot.Replication.Actions;
 using EnsembleRoot.Scripts.Cameras;
 using EnsembleRoot.Sessions.Actions;
@@ -9,6 +12,7 @@ public partial class MobileHud
 {
 	private Button? _worldMenuButton;
 	private PanelContainer? _worldMenuPopup;
+	private Button? _fieldButton;
 	private Button? _worldSimButton;
 	private Button? _worldSaveButton;
 	private Button? _worldCamButton;
@@ -50,10 +54,31 @@ public partial class MobileHud
 		_worldSimButton.Pressed += () =>
 		{
 			if (LocalPlot is not null && IsPlotOwner is true)
+			{
+				if (IsLocalPlotSpawned is true) ToolCommon.LocalHandle?.ReturnToGarage();
 				new SetPlotSpawnedAction(IsLocalPlotSpawned is not true).Submit();
+			}
 			SetWorldMenuVisible(false);
 		};
 		vbox.AddChild(_worldSimButton);
+		_fieldButton = MakeButton("", 0, 48, ButtonBg);
+		_fieldButton.Pressed += () =>
+		{
+			if (!GSessionManager.IsActive || GSessionManager.Mode != SessionMode.SinglePlayer ||
+			    IsPlotOwner is not true || IsLocalPlayerSeated() || ToolCommon.LocalHandle is not { } plot) return;
+			if (IsLocalPlotSpawned is true)
+			{
+				if (!plot.BeginService())
+				{
+					if (_worldStatusLabel != null) _worldStatusLabel.Text = L("Tek araçla durup tekrar dene", "Stop with a single vehicle");
+					return;
+				}
+				new SetPlotSpawnedAction(false).Submit();
+			}
+			else if (plot.InField) plot.ReturnToGarage();
+			SetWorldMenuVisible(false);
+		};
+		vbox.AddChild(_fieldButton);
 
 		_worldSaveButton = MakeButton("Save World", 0, 44, ButtonBg);
 		_worldSaveButton.Pressed += () =>
@@ -161,6 +186,14 @@ public partial class MobileHud
 		if (_worldRemote is not null) { _worldRemote.Disabled = !CanRemote || IsLocalPlayerSeated(); _worldRemote.Text = L("Kumanda", "Remote"); }
 		if (_worldLoad is not null) { _worldLoad.Disabled = !CanEditWorkshop || LocalPlot?.Instances.Count != 0; _worldLoad.Text = L("Kaydı yükle (boş alan)", "Load save (empty plot)"); }
 		if (_worldSaveButton is not null) _worldSaveButton.Disabled = IsPlotOwner is not true;
+		if (_fieldButton != null)
+		{
+			_fieldButton.Visible = GSessionManager.IsActive && GSessionManager.Mode == SessionMode.SinglePlayer &&
+				IsPlotOwner is true && !IsLocalPlayerSeated() &&
+				(IsLocalPlotSpawned is true || ToolCommon.LocalHandle?.InField == true);
+			_fieldButton.Text = IsLocalPlotSpawned is true
+				? L("Yerinde düzenle", "Edit in place") : L("Garaja taşı", "Move to garage");
+		}
 		if (_worldSimButton is not null)
 		{
 			var canToggle = LocalPlot is not null && IsPlotOwner is true;

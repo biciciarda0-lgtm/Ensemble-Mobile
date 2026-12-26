@@ -41,9 +41,9 @@ public sealed class Alpha050Part2Tests
 	{
 		var candidates = new List<BatchRegionCandidate>();
 		for (var i = 0; i < 80; i++)
-			candidates.Add(new BatchRegionCandidate(i, new Vector3(i % 8, 0, i / 8), isLocalOwned: true));
-		candidates.Add(new BatchRegionCandidate(999, new Vector3(2, 0, 2), isLocalOwned: false));
-		candidates.Add(new BatchRegionCandidate(1000, new Vector3(50, 0, 50), isLocalOwned: true));
+			candidates.Add(new BatchRegionCandidate(i, new Vector3(i % 8, 0, i / 8), true));
+		candidates.Add(new BatchRegionCandidate(999, new Vector3(2, 0, 2), false));
+		candidates.Add(new BatchRegionCandidate(1000, new Vector3(50, 0, 50), true));
 
 		var result = BatchSelectionHelper.Select(new Vector3(0, 0, 0), new Vector3(7, 2, 9), candidates);
 
@@ -193,7 +193,7 @@ public sealed class Alpha050Part2Tests
 	[Fact]
 	public void FinalAudit_BulkPaintPalette_HasValidSixCharHexColors()
 	{
-		Assert.True(MobileHud.BulkPaintPalette.Length >= 6);
+		Assert.True(MobileHud.BulkPaintPalette.Count >= 6);
 		foreach (var hex in MobileHud.BulkPaintPalette)
 		{
 			Assert.Equal(6, hex.Length);

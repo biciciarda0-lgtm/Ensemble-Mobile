@@ -59,6 +59,32 @@ public partial class PlotHandle
 			Id, _plot.Instances.Count, Creation.Assemblies.Count, stopwatch.Elapsed.TotalMilliseconds);
 	}
 
+	private Transform3D? _garageOrigin;
+	internal bool InField => _garageOrigin.HasValue;
+
+	internal bool BeginService()
+	{
+		if (IsStreaming || !IsSimulatedLocally || Creation is not { } live ||
+		    !live.TryServiceFrame(out var frame)) return false;
+		_garageOrigin ??= OriginTransform;
+		SetBuildFrame(frame);
+		return true;
+	}
+
+	internal void ReturnToGarage()
+	{
+		if (_garageOrigin is not { } home) return;
+		SetBuildFrame(home);
+		_garageOrigin = null;
+	}
+
+	private void SetBuildFrame(Transform3D frame)
+	{
+		_originTransform = frame;
+		_staticInstances.GlobalTransform = frame;
+		_staticInstances.ResetPhysicsInterpolation();
+	}
+
 	private void Despawn()
 	{
 		if (Creation is { } creation)
@@ -77,6 +103,7 @@ public partial class PlotHandle
 		SimulationEpoch++;
 
 		SetStaticInstancesEnabled(true);
+		if (InField) MoveLocalCharacterClear();
 
 		Log.Debug("Despawned plot {PlotId}", Id);
 	}
