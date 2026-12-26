@@ -126,7 +126,7 @@ public class Alpha052Part2Tests
 		Assert.False(VehicleControlGroupStore.ValidateProfile(badKind, out _));
 	}
 
-	[Fact]
+	[Fact(Skip = "Godot native Variant/Dictionary requires an initialized engine; run in Godot integration tests")]
 	public void SevenPresetTemplates_EmbedValidControlGroupsOnSeat()
 	{
 		Assert.Equal(7, VehicleTemplateLibrary.All.Count);

@@ -1,3 +1,5 @@
+using EnsembleRoot.Scripts.Creations;
+using EnsembleRoot.Scripts.Assets;
 using EnsembleRoot.Scripts.Assets.Wheels;
 using EnsembleRoot.Common.Input;
 using EnsembleRoot.Replication.Actions;
@@ -22,12 +24,16 @@ public partial class MobileHud
 		for (var i = 100; i <= 126; i++) validIds.Add(i);
 		validIds.Add(130);
 		for (var i = 200; i <= 210; i++) validIds.Add(i);
+		for (var i = 220; i <= 225; i++) validIds.Add(i);
 		for (var i = 300; i <= 339; i++) validIds.Add(i);
 
 		foreach (var tpl in VehicleTemplateLibrary.All)
 		{
 			var specs = tpl.Build(Vector3.Zero);
 			Require(specs.Count is >= 12 and <= 128, tpl.Id);
+			var seat = specs.Single(s => s.AssetId == 14);
+			Require(VehicleControlGroupStore.TryDeserializeProfile(seat.Properties[VehicleControlGroupStore.SeatPropertyName].AsString(), out var profile, out _) && profile!.Groups.Count > 0, "valid seat controls");
+			Require(!specs.Any(s => s.AssetId == 13), "new motor profiles");
 			foreach (var spec in specs)
 			{
 				Require(validIds.Contains(spec.AssetId), "asset coverage");
@@ -59,7 +65,7 @@ public partial class MobileHud
 
 		// Gearbox Car uses a single central motor driving Clutch -> Gearbox -> Driveshaft -> Differential
 		var gearboxCar = VehicleTemplateLibrary.CreateGearboxCar(Vector3.Zero);
-		Require(gearboxCar.Count(s => s.AssetId == 13) == 1, "gearbox chain");
+		Require(gearboxCar.Count(s => MotorProfiles.IsMotorAsset(s.AssetId)) == 1, "gearbox chain");
 		Require(gearboxCar.Count(s => s.AssetId == 205) == 1, "gearbox chain");
 		Require(gearboxCar.Count(s => s.AssetId == 200) == 1, "gearbox chain");
 		Require(gearboxCar.Count(s => s.AssetId == 203) == 1, "gearbox chain");
