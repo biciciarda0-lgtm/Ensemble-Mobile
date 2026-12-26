@@ -154,6 +154,7 @@ public partial class MobileHud : Node, IAutoload
 			throw;
 		}
 
+		GSessionManager.SessionFailed += LaunchError;
 		GSessionManager.SessionStarted += OnSessionStarted;
 		GSessionManager.SessionStopped += OnSessionStopped;
 		GSessionManager.SnapshotsFinished += OnSnapshotsFinished;
@@ -168,6 +169,7 @@ public partial class MobileHud : Node, IAutoload
 
 	public override void _ExitTree()
 	{
+		GSessionManager.SessionFailed -= LaunchError;
 		GSessionManager.SessionStarted -= OnSessionStarted;
 		GSessionManager.SessionStopped -= OnSessionStopped;
 		GSessionManager.SnapshotsFinished -= OnSnapshotsFinished;
@@ -280,7 +282,19 @@ public partial class MobileHud : Node, IAutoload
 			return;
 
 		var show = GSessionManager.IsActive && _isEnabledOnPlatform;
-		_layer.Visible = show;
+		if (_launch != null)
+		{
+			_launch.Visible = !show;
+			if (_leaveGame != null) _leaveGame.Visible = show;
+			if (_guideStart != null) _guideStart.Visible = show;
+			if (show)
+			{
+				_roomPassword?.Clear();
+				LaunchError("");
+			}
+			UpdatePlayLayer();
+		}
+		_layer.Visible = show || _launch != null && !Main.IsHeadlessServer;
 		TouchInput.IsEnabled = show;
 		Log.Information(
 			"MobileHud: UpdateVisibility show={Show} (sessionActive={SessionActive}, enabled={Enabled}, playLayerVisible={PlayVisible}, rootAlpha={Alpha:F2})",
@@ -339,6 +353,7 @@ public partial class MobileHud : Node, IAutoload
 		BuildKit(_root);
 		BuildInventoryOverlay(_root);
 		BuildPauseOverlay(_root);
+		if (IsMobilePlatform || Main.IsHeadlessServer) BuildLaunch(_root);
 
 		FitDisplay();
 		GetViewport().SizeChanged += FitDisplay;
@@ -1031,6 +1046,7 @@ public partial class MobileHud : Node, IAutoload
 		var quitBtn = MakeButton("Quit to Menu", 0, 54, DangerBg);
 		quitBtn.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
 		quitBtn.Pressed += () => _ = QuitSessionAsync();
+		_leaveGame = quitBtn;
 		vbox.AddChild(quitBtn);
 	}
 
@@ -1178,7 +1194,7 @@ public partial class MobileHud : Node, IAutoload
 	private void UpdatePlayLayer()
 	{
 		if (_playLayer is not null)
-			_playLayer.Visible = !PanelOpen && _garage?.Visible != true && _pauseOverlay?.Visible != true && _inventoryOverlay?.Visible != true;
+			_playLayer.Visible = _launch?.Visible != true && !PanelOpen && _garage?.Visible != true && _pauseOverlay?.Visible != true && _inventoryOverlay?.Visible != true;
 	}
 
 	private void SetInventoryVisible(bool visible)
@@ -1202,6 +1218,7 @@ public partial class MobileHud : Node, IAutoload
 		if (_pauseOverlay is null)
 			return;
 
+		if (_launch != null && !GSessionManager.IsActive) _launch.Visible = !visible;
 		_pauseOverlay.Visible = visible;
 		UpdatePlayLayer();
 		if (visible)

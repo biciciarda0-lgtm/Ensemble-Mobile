@@ -125,6 +125,48 @@ public partial class MobileHud
 				if (creation.Drives.Values.Any(d => d.Current.Mask != 0)) throw new InvalidOperationException("Sticky pedal");
 			}
 			new SetPlotSpawnedAction(false).Submit();
+			// Reuse the real local controller and its Jolt capsule on an isolated test platform.
+			for (int i=0;i<8;i++) await ToSignal(tree,SceneTree.SignalName.PhysicsFrame);
+			var avatar = (EnsembleRoot.Scripts.Players.CharacterController)driver.Body;
+			var deck = avatar.GlobalPosition + Vector3.Up*60f;
+			StaticBody3D Box(Vector3 point, Vector3 size)
+			{
+				var body = new StaticBody3D { Position=point, CollisionLayer=avatar.CollisionMask };
+				body.AddChild(new CollisionShape3D { Shape=new BoxShape3D { Size=size } });
+				tree.Root.AddChild(body);
+				return body;
+			}
+			var ground = Box(deck-Vector3.Up*.5f,new Vector3(40,1,40));
+			foreach (var blocks in new[]{.5f,1f,1.5f,2f})
+			{
+				var height=GridToWorldScale*blocks;
+				var obstacle=Box(deck+new Vector3(3,height/2,0),new Vector3(4,height,6));
+				avatar.GlobalPosition=deck-Vector3.Up*EnsembleRoot.Scripts.Players.CrouchMath.FootBottomY+Vector3.Up*.005f;
+				avatar.Velocity=Vector3.Zero;
+				for(int i=0;i<10;i++) await ToSignal(tree,SceneTree.SignalName.PhysicsFrame);
+				var y=avatar.GlobalPosition.Y;
+				for(int i=0;i<44;i++)
+				{
+					var axis=Vector3.Right.Rotated(Vector3.Up,-avatar.Camera.GlobalRotation.Y);
+					TouchInput.MoveVector=new Vector2(axis.X,axis.Z);
+					await ToSignal(tree,SceneTree.SignalName.PhysicsFrame);
+				}
+				TouchInput.MoveVector=Vector2.Zero;
+				var climbed=avatar.GlobalPosition.Y-y;
+				GD.Print($"STEP {blocks} rise {climbed} travel {avatar.GlobalPosition.X-deck.X}");
+				if (blocks<=1.5f ? Math.Abs(climbed-height)>.04f : climbed>.04f)
+					throw new InvalidOperationException($"Step test failed at {blocks} blocks");
+				obstacle.QueueFree();
+			}
+			TouchInput.Flying=TouchInput.JumpPressed=true;
+			var baseHeight=avatar.GlobalPosition.Y;
+			for(int i=0;i<35;i++) await ToSignal(tree,SceneTree.SignalName.PhysicsFrame);
+			TouchInput.JumpPressed=false;
+			if (avatar.GlobalPosition.Y-baseHeight < .35f) throw new InvalidOperationException("Flight ascent failed");
+			for(int i=0;i<35;i++) await ToSignal(tree,SceneTree.SignalName.PhysicsFrame);
+			if (Math.Abs(avatar.Velocity.Y)>.05f) throw new InvalidOperationException("Hover failed");
+			TouchInput.Flying=false;
+			ground.QueueFree();
 			GD.Print("MOBILE_HUD_SMOKE_OK");
 			tree.Quit();
 		}

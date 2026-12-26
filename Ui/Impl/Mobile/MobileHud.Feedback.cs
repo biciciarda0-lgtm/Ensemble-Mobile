@@ -18,6 +18,7 @@ public partial class MobileHud
 	private void BuildFeedback(Control parent, VBoxContainer settings)
 	{
 		var help = MakeButton(L("Hızlı rehber","Quick guide"),220,58,ButtonBg);
+		_guideStart = help;
 		settings.AddChild(help);
 		_guide = MakeButton("",620,64,ButtonBg);
 		parent.AddChild(_guide);

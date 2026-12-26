@@ -94,5 +94,5 @@ jobs:
           sed -i '/Scope = AutoloadScope.RegularClient,/d' Tooling/ToolManager.cs
           sed -i 's/!Main.IsHeadlessServer \&\& args.ContainsKey(SinglePlayerArg)/args.ContainsKey(SinglePlayerArg)/' Scripts/Sessions/CommandLineSession.cs
           dotnet build EnsembleGame.csproj
-          timeout 90 "$GODOT" --headless --resolution 1600x900 --quit-after 600 -- --single-player 2>&1 | tee hud.log
+          timeout 90 "$GODOT" --headless --resolution 1600x900 --quit-after 1100 -- --single-player 2>&1 | tee hud.log
           grep -q MOBILE_HUD_SMOKE_OK hud.log
