@@ -40,7 +40,7 @@ public readonly record struct RemoveInstancesAction(IReadOnlyList<InstanceRefere
 
 	public Array<Variant> ToPayload()
 	{
-		var arr = new Array<Variant>([.. Instances.Select(static reference => (Variant)reference.ToPayload())]);
+		var arr = new Array<Variant>(Instances.Select(static reference => (Variant)reference.ToPayload()).ToArray());
 		if (!string.IsNullOrEmpty(RequestId)) arr.Add(RequestId);
 		return arr;
 	}

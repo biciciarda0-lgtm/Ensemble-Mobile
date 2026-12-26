@@ -923,7 +923,7 @@ public partial class MobileHud
 				if (handle is null || !handle.InstanceBoxes.TryGet(cur.Id, out var box))
 					continue;
 				var expanded = Obb.From(
-					new Aabb(-(box.HalfSize + Vector3.One * 0.08f), (box.HalfSize + Vector3.One * 0.08f) * 2f),
+					new Aabb(-(box.Extents + Vector3.One * 0.08f), (box.Extents + Vector3.One * 0.08f) * 2f),
 					new Transform3D(box.Basis, box.Center));
 				neighbors.Clear();
 				handle.InstanceBoxes.Query(expanded, neighbors);
@@ -1199,7 +1199,7 @@ public partial class MobileHud
 					var placedGridPos = plotLocalTransform.Origin / GridToWorldScale;
 					var placedRot = plotLocalTransform.Basis.GetRotationQuaternion().Normalized();
 
-					var props = new Godot.Collections.Dictionary<StringName, Variant>();
+					var props = new Godot.Collections.Dictionary();
 					foreach (var (key, encoded) in part.Properties)
 					{
 						if (!asset.Source.Properties.ContainsKey(key)) continue;
@@ -1315,7 +1315,7 @@ public partial class MobileHud
 					{
 						propEdits.Add(new PropertyEdit(
 							InstanceReference.From(createdInst),
-							new Godot.Collections.Dictionary<StringName, Variant>
+							new Godot.Collections.Dictionary
 							{
 								[VehicleControlGroupStore.SeatPropertyName] = remappedJson
 							}));

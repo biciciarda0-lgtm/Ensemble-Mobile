@@ -1,5 +1,7 @@
 using EnsembleRoot.Scripts.Assets;
 using EnsembleRoot.Scripts.Players;
+using EnsembleRoot.Replication.Actions;
+using EnsembleRoot.Sessions.Actions;
 using EnsembleRoot.Tooling.Tools;
 using Godot;
 
@@ -109,10 +111,11 @@ public partial class MobileHud
 				break;
 			case ContextActionKind.Sit:
 				// Hand off to normal seat interaction without creating a duplicate seating system.
-				if (PlayerManager.Instance?.LocalHandle is { Seat: null } player &&
+				if (PlayerManager.Instance?.LocalHandle is { Seat: null, CanSit: true } player &&
+				    target.IsLive && player.Body.GlobalPosition.DistanceTo(target.GlobalPosition) <= 2.0f &&
 				    target.FindChild("Seat", recursive: true, owned: false) is EnsembleRoot.Scripts.Assets.Components.Seat seat)
 				{
-					seat.SeatPlayer(player);
+					new SetSeatAction(seat.Handle.Plot.Id, seat.Handle.InstanceId).Submit();
 				}
 				break;
 		}

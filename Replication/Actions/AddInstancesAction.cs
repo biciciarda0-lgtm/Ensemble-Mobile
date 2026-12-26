@@ -52,7 +52,7 @@ public readonly record struct AddInstancesAction(IReadOnlyList<InstanceSpec> Ins
 
 	public Array<Variant> ToPayload()
 	{
-		var arr = new Array<Variant>([.. Instances.Select(static spec => (Variant)spec.ToPayload())]);
+		var arr = new Array<Variant>(Instances.Select(static spec => (Variant)spec.ToPayload()).ToArray());
 		if (!string.IsNullOrEmpty(RequestId)) arr.Add(RequestId);
 		return arr;
 	}

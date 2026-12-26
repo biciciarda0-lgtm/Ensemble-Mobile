@@ -90,7 +90,7 @@ public readonly record struct PostChatMessageAction(string Text) : INetworkActio
 			return Reject("Player is muted by host.");
 		if (!ChatText.IsValid(Text) || Text.Length > ChatText.MaxLength)
 			return Reject("Invalid chat message.");
-		if (GSessionManager.IsServer && !CheckServerRateLimit(source.PlayerId, Environment.TickCount64))
+		if (GSessionManager.IsServer && !CheckServerRateLimit(source.PlayerId, System.Environment.TickCount64))
 			return Reject("Rate limit exceeded (max 3 messages per 3 seconds).");
 		return Accept;
 	}

@@ -42,7 +42,7 @@ public readonly record struct SetPropertiesAction(IReadOnlyList<PropertyEdit> Ed
 
 	public Array<Variant> ToPayload()
 	{
-		var arr = new Array<Variant>([.. Edits.Select(static edit => (Variant)edit.ToPayload())]);
+		var arr = new Array<Variant>(Edits.Select(static edit => (Variant)edit.ToPayload()).ToArray());
 		if (!string.IsNullOrEmpty(RequestId)) arr.Add(RequestId);
 		return arr;
 	}

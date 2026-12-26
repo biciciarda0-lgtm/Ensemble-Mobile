@@ -84,7 +84,7 @@ public static class PlotPlacement
 		float searchTopY = OpenWorldZoneManager.MaxBuildAltitudeMeters,
 		float searchBottomY = OpenWorldZoneManager.MinBuildAltitudeMeters)
 	{
-		if (context is null || !GodotObject.IsInstanceValid(context) || !context.IsInsideTree())
+		if (context is null || !GodotObject.IsInstanceValid(context) || !context.IsInsideTree() || !Engine.IsInPhysicsFrame())
 			return null;
 		var space = context.GetWorld3D()?.DirectSpaceState;
 		if (space is null)
@@ -135,13 +135,19 @@ public static class PlotPlacement
 	///     Computes resting local grid Y for the target part. In open-world field mode, samples the
 	///     target part's actual world XZ coordinates and returns null if terrain collision is not loaded yet.
 	/// </summary>
-	public static float? GetRestingHeight(PlotHandle plot, int assetId, Quaternion rotation, Vector3? targetGridPosition = null)
+	public static float GetRestingHeight(PlotHandle plot, int assetId, Quaternion rotation)
+	{
+		var box = GetBox(assetId, Vector3.Zero, rotation);
+		return (GetBounds(plot).Position.Y - (box.Center.Y - box.Envelope.Y)) / GridToWorldScale;
+	}
+
+	public static float? GetRestingHeight(PlotHandle plot, int assetId, Quaternion rotation, Vector3 targetGridPosition)
 	{
 		var box = GetBox(assetId, Vector3.Zero, rotation);
 		float floor;
 		if (plot.InField && OpenWorldFreeBuildEnabled && !PlotHandle.IsStreaming)
 		{
-			var sampleGrid = targetGridPosition ?? Vector3.Zero;
+			var sampleGrid = targetGridPosition;
 			if (!TryGetOpenWorldFloorLocalY(plot, sampleGrid, out floor))
 				return null;
 		}
