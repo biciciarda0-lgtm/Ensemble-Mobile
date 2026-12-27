@@ -2,11 +2,13 @@ using System.Diagnostics;
 using System.Globalization;
 using EnsembleRoot.Autoloading;
 using EnsembleRoot.Common.Audio;
+using EnsembleRoot.Common.Diagnostics;
 using EnsembleRoot.Common.Graphics;
 using EnsembleRoot.Common.Interop;
 using EnsembleRoot.Common.Text;
 using EnsembleRoot.Common.Utils;
 using EnsembleRoot.Sessions;
+using EnsembleRoot.Scripts.World;
 using Godot;
 using Serilog;
 using TinyDialogsNet;
@@ -25,6 +27,120 @@ public partial class Main : Node
 	private bool _isConfirmingQuit;
 	private bool _isQuitting;
 	private bool _isShutDown;
+	private long _perfPreviousTicks;
+	private long _perfNextWorldTicks;
+	private long _perfNextReportTicks;
+	private string _perfWorldStats = "world=unavailable";
+
+	private bool _discardStreamPeak;
+	private double _cpuPeak, _gpuPeak, _streamPeak;
+	private int _gpuSamples;
+	private double _previousReportMs;
+
+	public bool IsPerfRecording => !IsHeadlessServer && PerfTelemetryRecorder.Shared.Enabled;
+
+	// Explicit opt-in: no file I/O or world traversal when not recording.
+	public void SetPerfRecording(bool enabled)
+	{
+		if (IsHeadlessServer || enabled == IsPerfRecording) return;
+		RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), enabled);
+		var recorder = PerfTelemetryRecorder.Shared;
+		if (enabled)
+		{
+			recorder.Reset();
+			_cpuPeak = _gpuPeak = _streamPeak = _previousReportMs = 0;
+			_gpuSamples = 0;
+			_discardStreamPeak = true;
+			_perfPreviousTicks = _perfNextWorldTicks = 0;
+			_perfNextReportTicks = Stopwatch.GetTimestamp() + 10 * Stopwatch.Frequency;
+			_perfWorldStats = "world=unavailable";
+			recorder.Enabled = true;
+			SetProcess(true);
+			Log.Information("PERF_DEV1 recording started (rolling {Frames} frames, Stopwatch frequency {Frequency})",
+				recorder.FrameCapacity, Stopwatch.Frequency);
+		}
+		else
+		{
+			recorder.Enabled = false;
+			SetProcess(false);
+			FlushPerfReport("stop");
+			_perfPreviousTicks = 0;
+		}
+	}
+
+	private void FlushPerfReport(string reason)
+	{
+		var start = Stopwatch.GetTimestamp();
+		var metrics = string.Create(CultureInfo.InvariantCulture,
+			$"PERF_DEV51 viewport_cpu_peak_ms={_cpuPeak:F2} viewport_gpu_peak_ms={(_gpuSamples == 0 ? -1 : _gpuPeak):F2} gpu_samples={_gpuSamples} stream_peak_ms={_streamPeak:F2} heap_bytes={GC.GetTotalMemory(false)} previous_report_ms={_previousReportMs:F2}");
+		Log.Information("PERF_DEV1 {Reason}: {Report} | {World} | {Metrics}", reason, PerfTelemetryRecorder.Shared.FlushReportBatch(), _perfWorldStats, metrics);
+		_cpuPeak = _gpuPeak = _streamPeak = 0;
+		_gpuSamples = 0;
+		_previousReportMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+	}
+
+	public override void _Process(double delta)
+	{
+		if (IsHeadlessServer) return;
+		var recorder = PerfTelemetryRecorder.Shared;
+		if (!recorder.Enabled || recorder.IsPaused) return;
+		var now = Stopwatch.GetTimestamp();
+		if (_perfPreviousTicks == 0)
+		{
+			_perfPreviousTicks = now;
+			return;
+		}
+		recorder.SetProcessMs(FrameTimes.ProcessMs);
+		recorder.SetPhysicsMs(FrameTimes.PhysicsMs);
+
+		// Main viewport only. GPU results may lag and zero means unavailable.
+		var rid = GetViewport().GetViewportRid();
+		var gpu = RenderingServer.ViewportGetMeasuredRenderTimeGpu(rid);
+		var cpu = RenderingServer.ViewportGetMeasuredRenderTimeCpu(rid);
+		if (gpu > 0 && double.IsFinite(gpu))
+		{
+			_gpuSamples++;
+			_gpuPeak = Math.Max(_gpuPeak, gpu);
+		}
+		if (cpu > 0 && double.IsFinite(cpu)) _cpuPeak = Math.Max(_cpuPeak, cpu);
+
+		// Snapshot already collected world data, not another traversal of all rigid bodies.
+		if (now >= _perfNextWorldTicks)
+		{
+			_perfNextWorldTicks = now + Stopwatch.Frequency / 4;
+			var openWorld = WorldManager.Instance?.World?.GetNodeOrNull("Map/OpenWorld");
+			var queued = -1;
+			var tiles = -1;
+			var active = -1;
+			var sleeping = -1;
+			double buildMs = 0;
+			_perfWorldStats = "world=unavailable";
+			if (openWorld is { } world && world.HasMethod("get_perf_stats"))
+			{
+				var peak = world.Call("take_stream_peak_ms").AsDouble();
+				if (!_discardStreamPeak) _streamPeak = Math.Max(_streamPeak, peak);
+				_discardStreamPeak = false;
+				var stats = world.Call("get_perf_stats").AsGodotDictionary();
+				queued = stats["inflight_jobs"].AsInt32(); // includes ready jobs until applied
+				tiles = stats["phys_tiles"].AsInt32();
+				active = stats["active_vehicle_bodies"].AsInt32();
+				sleeping = stats["sleeping_vehicle_bodies"].AsInt32();
+				buildMs = stats["last_build_ms"].AsDouble();
+				_perfWorldStats = string.Create(CultureInfo.InvariantCulture,
+					$"frozen_bodies={stats["frozen_vehicle_bodies"].AsInt32()} raw_focus={stats["raw_focus_count"].AsInt32()} tile_buckets={stats["focus_tile_buckets"].AsInt32()} empty_foliage={stats["empty_foliage_regions"].AsInt32()} avoided={stats["foliage_requeue_avoided"].AsInt64()} view_requested={stats["view_distance_requested"].AsDouble():F0} view_effective={stats["view_distance_effective"].AsDouble():F0}");
+			}
+			recorder.SetTerrainSnapshot(buildMs, queued, tiles);
+			recorder.SetRenderAndBodySnapshot(
+				(int)Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame), active, sleeping);
+		}
+		recorder.RecordFrame((now - _perfPreviousTicks) * 1000.0 / Stopwatch.Frequency, now);
+		_perfPreviousTicks = now;
+		if (now >= _perfNextReportTicks)
+		{
+			_perfNextReportTicks = now + 10 * Stopwatch.Frequency;
+			FlushPerfReport("rolling");
+		}
+	}
 
 	public static Main? Instance { get; private set; }
 
@@ -48,6 +164,7 @@ public partial class Main : Node
 
 	public override void _Ready()
 	{
+		SetProcess(false); // telemetry opt-in only
 		Console.WriteLine($"Starting {nameof(Main)}... (IsHeadlessServer={IsHeadlessServer})");
 		Volume.Restore();
 		AppCulture.Restore();
@@ -83,6 +200,18 @@ public partial class Main : Node
 
 	public override void _Notification(int what)
 	{
+		if (what == NotificationApplicationPaused && IsPerfRecording)
+		{
+			PerfTelemetryRecorder.Shared.RecordPause();
+			_perfPreviousTicks = 0;
+		}
+		else if (what == NotificationApplicationResumed && IsPerfRecording)
+		{
+			PerfTelemetryRecorder.Shared.RecordResume();
+			_discardStreamPeak = true;
+			_perfPreviousTicks = _perfNextWorldTicks = 0;
+			_perfNextReportTicks = Stopwatch.GetTimestamp() + 10 * Stopwatch.Frequency;
+		}
 		if (what == NotificationWMCloseRequest)
 			RequestQuit();
 		else if (what == NotificationQuitting)
@@ -286,6 +415,7 @@ public partial class Main : Node
 			return;
 
 		_isQuitting = true;
+		SetPerfRecording(false);
 		Log.Debug("Shutdown notification received. Starting shutdown sequence...");
 
 		var children = GetChildren();

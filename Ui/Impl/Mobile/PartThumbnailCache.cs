@@ -44,6 +44,21 @@ internal sealed class PartThumbnailCache : IDisposable
 	/// <summary>Advances the throttled 1-item-per-frame thumbnail baker.</summary>
 	public void Tick()
 	{
+		if (_suspended) return;
+		if (_restartAfterResume)
+		{
+			// Wait for the first post-resume draw before requesting a fresh image.
+			if ((ulong)Engine.GetFramesDrawn() == _resumeDraw) return;
+			_restartAfterResume = false;
+			if (_currentAssetId >= 0 && _viewport is not null)
+			{
+				_viewport.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
+				_waitFrames = 2;
+				return;
+			}
+		}
+		if (_currentAssetId < 0 && _pendingQueue.Count == 0)
+			return;
 		if (_viewport is null || _stage is null || _camera is null)
 			return;
 
@@ -53,7 +68,7 @@ internal sealed class PartThumbnailCache : IDisposable
 			if (_waitFrames > 0)
 				return;
 
-			var image = _viewport.GetTexture()?.GetImage();
+			using var image = _viewport.GetTexture()?.GetImage();
 			if (image is not null && !image.IsEmpty())
 			{
 				var tex = ImageTexture.CreateFromImage(image);
@@ -94,11 +109,14 @@ internal sealed class PartThumbnailCache : IDisposable
 
 		_stage.AddChild(instance);
 
-		foreach (var wheel in instance.GetChildren().OfType<WheelVisual>())
-			wheel.Apply();
-		if (instance is AssetHandle handle)
+		var handle = instance as AssetHandle;
+		for (var i = 0; i < instance.GetChildCount(); i++)
+			if (instance.GetChild(i) is WheelVisual wheel)
+				wheel.Apply();
+		for (var i = 0; i < instance.GetChildCount(); i++)
 		{
-			foreach (var paintable in handle.GetChildren().OfType<Paintable>())
+			var child = instance.GetChild(i);
+			if (handle is not null && child is Paintable paintable)
 				paintable.PaintDefaults(handle);
 		}
 
@@ -107,6 +125,23 @@ internal sealed class PartThumbnailCache : IDisposable
 		_currentAssetId = nextId;
 		_waitFrames = 2; // Let Godot's SubViewport render one clean frame
 		_viewport.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
+	}
+
+	private bool _suspended, _restartAfterResume;
+	private ulong _resumeDraw;
+
+	public void SetSuspended(bool suspended)
+	{
+		if (_suspended == suspended) return;
+		_suspended = suspended;
+		if (suspended)
+		{
+			if (_viewport is not null)
+				_viewport.RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled;
+			return;
+		}
+		_resumeDraw = (ulong)Engine.GetFramesDrawn();
+		_restartAfterResume = true;
 	}
 
 	private void FrameCamera(int assetId, Node3D model)

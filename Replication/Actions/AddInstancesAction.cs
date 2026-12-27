@@ -91,6 +91,28 @@ public readonly record struct AddInstancesAction(IReadOnlyList<InstanceSpec> Ins
 			}
 		}
 
+		// Vehicle requests must fit as a whole before the first instance is added.
+		if (RequestId.StartsWith("veh_", StringComparison.Ordinal))
+		{
+			if (IsLimitReached(plot.Instances.Count + Instances.Count - 1, plot.Instances.MaxCount))
+				return Reject("Plot quota exceeded.");
+			var batch = new ObbGrid();
+			var counts = new System.Collections.Generic.Dictionary<int, int>();
+			for (var i = 0; i < Instances.Count; i++)
+			{
+				var part = Instances[i];
+				var (used, limit) = plot.Instances.Source.GetQuota(part.AssetId);
+				counts.TryGetValue(part.AssetId, out var extra);
+				if (IsLimitReached(used + extra, limit)) return Reject("Asset quota exceeded.");
+				counts[part.AssetId] = extra + 1;
+				var box = PlotPlacement.GetBox(part.AssetId, part.Position, part.Rotation);
+				if (Evaluate(handle, part) != PlacementState.Valid || batch.Overlaps(box))
+					return Reject("Vehicle placement obstructed or out of bounds.");
+				batch.Add(i, box);
+			}
+			return Accept;
+		}
+
 		// Others may build first; whatever still fits goes
 		if (!Instances.Any(spec => Evaluate(handle, spec) is PlacementState.Valid))
 		{

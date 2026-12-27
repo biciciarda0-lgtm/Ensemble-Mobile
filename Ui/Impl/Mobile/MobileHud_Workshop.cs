@@ -49,6 +49,7 @@ public partial class MobileHud
 	public static IReadOnlyList<string> BulkPaintPalette { get; } =
 		["FFFFFF", "3A424E", "E04040", "F28C28", "F5C838", "34C759", "408BE5", "9B59B6"];
 	private Label? _targetTag;
+	private int _lastTargetTagGroup = -1;
 	private static long Bus(GdInstance part) => part.Properties.Source.All.ContainsKey("controlBus")
 		? part.Properties.GetValue("controlBus").AsInt64() : 0;
 	private double _saveTimer, _wireTimer;
@@ -110,7 +111,7 @@ public partial class MobileHud
 			Button("X→", () => MoveLift(Vector3.Right, 0));
 			Button("↶90°", () => MoveLift(Vector3.Zero, 1));
 			Button("↷90°", () => MoveLift(Vector3.Zero, -1));
-			Button(L("Kopya", "Copy"), () => WorkshopMessage(PasteVehicle(SelectedParts(), _liftIds, null, out var copyErr) ? L("Kopyalandı", "Copied") : (copyErr ?? L("Alan yok", "No space"))));
+			Button(L("Kopya", "Copy"), () => WorkshopMessage(PasteVehicle(SelectedParts(), _liftIds, null, out var copyErr) ? L("Yerleştirme bekleniyor", "Placement pending") : (copyErr ?? L("Alan yok", "No space"))));
 			Button(L("Sabitle", "Pin"), ToggleLivePin);
 			Button(L("Düzelt", "Right"), RightSelectedVehicle);
 			Button(L("Dünya", "World"), () => _ = SaveOpenWorldAsync());
@@ -492,7 +493,7 @@ public partial class MobileHud
 				break;
 			case BatchRegionAction.Copy:
 				var specs = instances.Select(InstanceEdits.Capture).ToArray();
-				WorkshopMessage(PasteVehicle(specs, instances.Select(i => i.Id).ToArray(), null, out var rErr) ? L($"Kopyalandı: {specs.Length}", $"Copied: {specs.Length}") : (rErr ?? L("Alan yok", "No space")));
+				WorkshopMessage(PasteVehicle(specs, instances.Select(i => i.Id).ToArray(), null, out var rErr) ? L("Yerleştirme bekleniyor", "Placement pending") : (rErr ?? L("Alan yok", "No space")));
 				break;
 		}
 		_regionCornerA = _regionCornerB = null;
@@ -621,9 +622,9 @@ public partial class MobileHud
 		}
 		if (!CanEditWorkshop && _workshopMode.Length > 0) SetWorkshopMode("");
 		if (!CanRemote || IsLocalPlayerSeated()) TouchInput.RemoteActive = false;
-		if (_targetTag != null) _targetTag.Visible = false;
+		var showTarget = false;
 		if (TouchInput.RemoteActive && ToolCommon.LocalHandle?.Creation is { } live &&
-		    live.RemoteGroup >= 0 && GetViewport().GetCamera3D() is { } camera)
+		    live.RemoteGroup >= 0 && live.RemoteGroup < live.Assemblies.Count && GetViewport().GetCamera3D() is { } camera)
 		{
 			var body = live.Assemblies[live.RemoteGroup];
 			if (body.IsKilled || live.Plot.GetController(live.RemoteGroup) != PlayerManager.Instance?.LocalHandle)
@@ -635,11 +636,16 @@ public partial class MobileHud
 					_targetTag = new Label { MouseFilter = Control.MouseFilterEnum.Ignore, Modulate = Colors.Aquamarine };
 					_playLayer!.AddChild(_targetTag);
 				}
-				_targetTag.Visible = true;
-				_targetTag.Text = $"◆ RC {live.RemoteGroup+1}";
+				showTarget = true;
+				if (_lastTargetTagGroup != live.RemoteGroup)
+				{
+					_lastTargetTagGroup = live.RemoteGroup;
+					_targetTag.Text = $"◆ RC {live.RemoteGroup + 1}";
+				}
 				_targetTag.Position = camera.UnprojectPosition(body.GlobalPosition + Vector3.Up) / _root!.Scale - _root.Position / _root.Scale;
 			}
 		}
+		if (_targetTag != null && _targetTag.Visible != showTarget) _targetTag.Visible = showTarget;
 		_wireTimer += delta;
 		if (_wireTimer >= .2) { _wireTimer = 0; UpdateWorkshopLines(); }
 		_saveTimer += delta;
@@ -658,7 +664,8 @@ public partial class MobileHud
 		_saving = true;
 		try
 		{
-			await CreationSaves.SaveAsync(plot, WorkshopSavePath(plot.Id, automatic), SaveOptions.Optimal(plot.Instances.Count), null, CancellationToken.None).ConfigureAwait(true);
+			await CreationSaves.SaveAsync(plot, WorkshopSavePath(plot.Id, automatic), SaveOptions.Optimal(plot.Instances.Count), null, CancellationToken.None, useLivePose: true).ConfigureAwait(true);
+			if (!GSessionManager.IsActive || !ReferenceEquals(LocalPlot, plot) || IsPlotOwner is not true) return;
 			var ctrlPath = ControlGroupsSavePath(plot.Id, automatic);
 			Directory.CreateDirectory(Path.GetDirectoryName(ctrlPath)!);
 			await File.WriteAllTextAsync(ctrlPath, _controlGroups.SaveToJson()).ConfigureAwait(true);
@@ -679,7 +686,12 @@ public partial class MobileHud
 		{
 			var save = await CreationSaves.LoadAsync(path, null, CancellationToken.None).ConfigureAwait(true);
 			if (!CanEditWorkshop || !ReferenceEquals(plot, LocalPlot) || plot.Instances.Count != 0) return;
-			var specs = save.Instances.Where(x => GAssets.GetAsset(x.AssetId) is not null)
+			if (save.Instances.Any(x => GAssets.GetAsset(x.AssetId) is null))
+			{
+				ShowFieldError(L("Kayıtta tanınmayan parça var.", "Save contains an unknown part."));
+				return;
+			}
+			var specs = save.Instances
 				.Select(x => new InstanceSpec(x.AssetId, x.Position.ToGodot(), x.Rotation.ToGodot(),
 					x.Properties is null ? new Godot.Collections.Dictionary() : Converter.ToGodotProperties(x.Properties))).ToArray();
 			foreach (var chunk in specs.Chunk(AddInstancesAction.MaxCount)) new AddInstancesAction(chunk).Submit();
@@ -687,10 +699,14 @@ public partial class MobileHud
 			if (File.Exists(ctrlPath))
 			{
 				var ctrlJson = await File.ReadAllTextAsync(ctrlPath).ConfigureAwait(true);
+				if (!CanEditWorkshop || !ReferenceEquals(plot, LocalPlot)) return;
 				_controlGroups.LoadFromJson(ctrlJson, out var loadErr);
 				if (loadErr is not null) Log.Warning("Control group sidecar warning: {Error}", loadErr);
 			}
+			if (!CanEditWorkshop || !ReferenceEquals(plot, LocalPlot)) return;
 			HydrateControlGroupsFromPlot(plot);
+			if (!PlotHandle.IsStreaming && specs.Length > 0 && plot.Instances.Count == specs.Length)
+				_releaseRequested = ToolCommon.LocalHandle;
 		}
 		catch (Exception ex) { Log.Warning(ex, "Workshop load failed"); }
 		finally { _loading = false; }
@@ -698,29 +714,8 @@ public partial class MobileHud
 
 	private void SpawnTestVehicle()
 	{
-		if (!CanEditWorkshop || LocalPlot is not { } plot || ToolCommon.LocalHandle is not { } handle) return;
-		// Find vacant space, never clear existing creations.
-		var center = handle.WorldToGrid(handle.BoundaryTransform.Origin);
-		if (PlayerManager.Instance?.LocalHandle is { } player)
-		{
-			var near = handle.WorldToGrid(player.Body.GlobalPosition);
-			var bounds = PlotPlacement.GetBounds(handle);
-			if (bounds.HasPoint(new Vector3(near.X * GridToWorldScale, bounds.Position.Y + .01f, near.Z * GridToWorldScale))) center = near;
-		}
-		var floor = PlotPlacement.GetBounds(handle).Position.Y / GridToWorldScale;
-		foreach (var i in Enumerable.Range(0, 25).OrderBy(i => Math.Abs(i % 5 - 2) + Math.Abs(i / 5 - 2)))
-		{
-			var origin = new Vector3(MathF.Round(center.X) + (i % 5 - 2) * 11, floor, MathF.Round(center.Z) + (i / 5 - 2) * 9);
-			var specs = TestVehicleBlueprint.Create(origin);
-			if (plot.Instances.MaxCount >= 0 && plot.Instances.Count + specs.Count > plot.Instances.MaxCount) return;
-			if (specs.Any(s => GAssets.GetAsset(s.AssetId) is null || PlotPlacement.Evaluate(handle, s.AssetId, s.Position, s.Rotation) != PlacementState.Valid)) continue;
-			var boxes = specs.Select(s => PlotPlacement.GetBox(s.AssetId, s.Position, s.Rotation)).ToArray();
-			if (boxes.SelectMany((a, index) => boxes.Skip(index + 1).Select(a.Overlaps)).Any(static x => x)) continue;
-			new AddInstancesAction(specs).Submit();
-			WorkshopMessage(L("Test aracı eklendi", "Test vehicle added"));
-			return;
-		}
-		WorkshopMessage(L("Araç için boş alan yok", "No free space for vehicle"));
+		if (!PasteVehicle(TestVehicleBlueprint.Create(Vector3.Zero).ToArray(), null, null, out var error, autoRelease: true))
+			WorkshopMessage(error ?? L("Araç yerleştirilemedi.", "Could not place vehicle."));
 	}
 
 	private bool _resetVehicle;

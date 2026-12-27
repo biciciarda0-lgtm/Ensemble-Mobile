@@ -91,5 +91,12 @@ public sealed class UndoRedo : IDisposable
 	}
 
 	private void OnLocalPlotChanged(GdPlot? _) => Clear();
-	private void OnIsLocalPlotSpawnedChanged(bool? _) => Changed?.Invoke();
+	private void OnIsLocalPlotSpawnedChanged(bool? spawned)
+	{
+		// Previous edits hold absolute coordinates. Replaying them after parking
+		// would paste parts back at the original garage position.
+		if (spawned is false &&
+		    (_undos.Count > 0 || _redos.Count > 0)) Clear();
+		else Changed?.Invoke();
+	}
 }

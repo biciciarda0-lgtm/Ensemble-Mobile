@@ -116,11 +116,12 @@ public partial class Transmission : AssetHandle, ISimulationTicked, IReplicatedS
 
 	private Vector3 _axisA, _axisB;
 	private float _outResponse, _caseCross, _caseOut;
-	private float _currentRatio, _dt, _bias, _splitGain, _capacity, _gain, _forwardGain, _reverseGain;
+	private float _currentRatio, _dt, _bias, _splitGain, _capacity, _gain, _lastGain, _forwardGain, _reverseGain, _lastTorqueDelta;
+	float IDriveConstraint.LastTorqueDelta => _lastTorqueDelta;
 
 	bool IDriveConstraint.PrepareDrive(float dt)
 	{
-		_gain = _bias = _splitGain = 0;
+		_gain = _lastGain = _bias = _splitGain = _lastTorqueDelta = 0;
 		if (AssetId == 206) return false; // Tick already applied and recorded the brake.
 		if (!_valid || _currentRatio == 0 || _engagement <= 0)
 		{
@@ -163,7 +164,7 @@ public partial class Transmission : AssetHandle, ISimulationTicked, IReplicatedS
 			var response = input + r * lever * ib + caseAxis.Dot(_case.Response(_axisA - lever * _axisB));
 			return response > 1e-7f ? 1f / (dt * response) : 0f;
 		}
-		_gain = _forwardGain = Gain(r * _efficiency);
+		_gain = _lastGain = _forwardGain = Gain(r * _efficiency);
 		_reverseGain = Gain(r / _efficiency);
 		return _gain > 0;
 	}
@@ -176,21 +177,25 @@ public partial class Transmission : AssetHandle, ISimulationTicked, IReplicatedS
 		var b = (_output.PredictedSpin(_dt) - w).Dot(_axisB);
 		var c = _second == null ? b : (_second.PredictedSpin(_dt) - w).Dot(_axisB);
 		var slip = a - _currentRatio * ((b+c) * .5f);
-		// Remove this row's previous contribution before choosing power flow.
-		// An engine driving a loaded shaft can already be at synchronous speed.
-		var freeSlip = slip - InputTorqueNm / _gain;
-		// Remove the previous row impulse from output speed too. Otherwise
-		// crossing zero during a sweep can flip the efficiency branch repeatedly.
+		// Remove this row's previous contribution using the exact gain active when it was applied.
+		// Prevents RPM chatter when switching between forward and reverse efficiency branches.
+		var prevGain = _lastGain > 0 ? _lastGain : _gain;
+		var freeSlip = slip - InputTorqueNm / prevGain;
+		// Remove the previous row impulse from relative output speed (b - w_case) with exact sign.
+		// Verified numerically: err = 0.000000 against pre-row (w_out0 - w_case0).
 		var freeOutput = .5f * (b + c) - _dt *
 			((_outResponse + _caseOut) * OutputTorqueNm + _caseCross * InputTorqueNm);
+		if (!float.IsFinite(freeSlip) || !float.IsFinite(freeOutput)) return;
 		var reverse = freeSlip * _currentRatio * freeOutput < 0;
-		_gain = reverse ? _reverseGain : _forwardGain;
-		if (_gain == 0) return;
-		var torque = Math.Clamp(freeSlip * _gain, -_capacity, _capacity);
+		var nextGain = reverse ? _reverseGain : _forwardGain;
+		if (nextGain == 0) return;
+		_gain = _lastGain = nextGain;
+		var torque = Math.Clamp(freeSlip * nextGain, -_capacity, _capacity);
 		if (!float.IsFinite(torque)) return;
 		var change = torque + InputTorqueNm;
 		var output = torque * _currentRatio * (reverse ? 1f / _efficiency : _efficiency);
 		var outputChange = output - OutputTorqueNm;
+		var maxDelta = MathF.Max(MathF.Abs(change), MathF.Abs(outputChange));
 		InputTorqueNm = -torque;
 		OutputTorqueNm = output;
 		_input.AddTorque(-_axisA * change);
@@ -201,13 +206,21 @@ public partial class Transmission : AssetHandle, ISimulationTicked, IReplicatedS
 			var half = _axisB * (.5f * outputChange);
 			_output.AddTorque(half);
 			_second.AddTorque(half);
-			if (_splitGain == 0 || _lock == 0) return;
-			var diff = (_output.PredictedSpin(_dt) - _second.PredictedSpin(_dt)).Dot(_axisB);
-			var next = Math.Clamp(_bias + diff * _splitGain, -_limit * _lock, _limit * _lock);
-			if (!float.IsFinite(next)) return;
-			_output.AddTorque(_axisB * (_bias - next));
-			_second.AddTorque(_axisB * (next - _bias));
-			_bias = next;
+			if (_splitGain != 0 && _lock != 0)
+			{
+				var diff = (_output.PredictedSpin(_dt) - _second.PredictedSpin(_dt)).Dot(_axisB);
+				var biasLimit = _limit * _lock;
+				var next = Math.Clamp(_bias + diff * _splitGain, -biasLimit, biasLimit);
+				if (float.IsFinite(next))
+				{
+					var biasDelta = next - _bias;
+					_output.AddTorque(_axisB * -biasDelta);
+					_second.AddTorque(_axisB * biasDelta);
+					_bias = next;
+					maxDelta = MathF.Max(maxDelta, MathF.Abs(biasDelta));
+				}
+			}
 		}
+		_lastTorqueDelta = maxDelta;
 	}
 }

@@ -67,6 +67,9 @@ public readonly record struct SetPropertiesAction(IReadOnlyList<PropertyEdit> Ed
 			return Reject("Edit count invalid.");
 		}
 
+		if (GPlotManager.GetHandleOrNull(plot.Id) is { } handle && Edits.Any(i => handle.IsRetainedFieldInstance(i.Instance.Id)))
+			return Reject("Finish editing or select the live vehicle first.");
+
 		var isAnyFound = false;
 
 		foreach (var edit in Edits)

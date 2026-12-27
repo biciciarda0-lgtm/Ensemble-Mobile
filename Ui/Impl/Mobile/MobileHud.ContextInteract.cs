@@ -50,8 +50,7 @@ public partial class MobileHud
 			return;
 		_contextTimer = 0;
 
-		var hit = ToolCommon.CastCursorRay(GetViewport());
-		var handle = ToolCommon.FindInHierarchy<AssetHandle>(hit?.Collider);
+		var handle = AimAtInteractivePart();
 		if (handle is null || !IsInstanceValid(handle) || handle.IsQueuedForDeletion())
 		{
 			ClearContextInteract();
@@ -63,7 +62,7 @@ public partial class MobileHud
 		var propKeys = handle.Instance.Properties.Source.All.Keys.ToArray();
 		var action = ContextualInteractionHelper.ResolveAction(handle.AssetId, propKeys);
 
-		if (action == ContextActionKind.None)
+		if (action == ContextActionKind.None || (action == ContextActionKind.Sit && !handle.IsLive && (!isLocal || !CanEditWorkshop)))
 		{
 			ClearContextInteract();
 			return;
@@ -81,6 +80,24 @@ public partial class MobileHud
 		_contextButton.Visible = true;
 		if (_toolsKey is not null && action == ContextActionKind.Tune)
 			_toolsKey.Visible = false;
+	}
+
+	// Live colliders belong to a compound Assembly. Resolve the hit shape's
+	// owner, not a different seat somewhere in the vehicle or behind a wall.
+	private AssetHandle? AimAtInteractivePart()
+	{
+		var viewport = GetViewport();
+		if (viewport.GetCamera3D() is not { } camera) return null;
+		var point = viewport.GetVisibleRect().GetCenter();
+		var from = camera.ProjectRayOrigin(point);
+		using var query = PhysicsRayQueryParameters3D.Create(from, from + camera.ProjectRayNormal(point) * camera.Far,
+			PhysicsLayers.World | PhysicsLayers.StaticInstances | PhysicsLayers.QueryOnly | PhysicsLayers.DynamicInstances);
+		using var hit = camera.GetWorld3D().DirectSpaceState.IntersectRay(query);
+		if (!hit.TryGetValue("collider", out var collider)) return null;
+		var body = collider.AsGodotObject() as Node;
+		if (body is EnsembleRoot.Scripts.Creations.Assembly assembly && hit.TryGetValue("shape", out var shape))
+			body = assembly.ShapeOwnerGetOwner(assembly.ShapeFindOwner(shape.AsInt32())) as Node;
+		return body is AssetPiece piece ? piece.Handle : ToolCommon.FindInHierarchy<AssetHandle>(body);
 	}
 
 	private void ClearContextInteract()
@@ -102,18 +119,26 @@ public partial class MobileHud
 		switch (_contextAction)
 		{
 			case ContextActionKind.Tune:
-				if (CanEditWorkshop && ToolCommon.IsHandleLocal(target))
+				if (!target.IsLive && CanEditWorkshop && ToolCommon.IsHandleLocal(target))
 					_garageRequested = true;
 				break;
 			case ContextActionKind.Use:
-				if (CanEditWorkshop && ToolCommon.IsHandleLocal(target))
+				if (!target.IsLive && CanEditWorkshop && ToolCommon.IsHandleLocal(target))
 					SetWorkshopMode("lift");
 				break;
 			case ContextActionKind.Sit:
-				// Hand off to normal seat interaction without creating a duplicate seating system.
+				if (!target.IsLive && _awaitingField == null && CanEditWorkshop && ToolCommon.IsHandleLocal(target) &&
+				    PlayerManager.Instance?.LocalHandle is { Seat: null, CanSit: true } builder &&
+				    builder.Body.GlobalPosition.DistanceSquaredTo(target.GlobalPosition) <= 4f)
+				{
+					_requestedSeat = target.InstanceId;
+					_releaseRequested = target.Plot;
+					break;
+				}
+				// Live seats always use the regular validated action.
 				if (PlayerManager.Instance?.LocalHandle is { Seat: null, CanSit: true } player &&
 				    target.IsLive && player.Body.GlobalPosition.DistanceTo(target.GlobalPosition) <= 2.0f &&
-				    target.FindChild("Seat", recursive: true, owned: false) is EnsembleRoot.Scripts.Assets.Components.Seat seat)
+				    target.GetComponent<EnsembleRoot.Scripts.Assets.Components.Seat>() is { } seat)
 				{
 					new SetSeatAction(seat.Handle.Plot.Id, seat.Handle.InstanceId).Submit();
 				}

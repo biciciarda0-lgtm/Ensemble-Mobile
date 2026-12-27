@@ -265,11 +265,12 @@ public partial class Motor : DrivenHinge, ITelemetrySource, IDriveConstraint
 	internal bool DriveRequested => _external && Direction != 0;
 	private bool _external;
 	private Vector3 _driveAxis;
-	private float _driveTarget, _applied, _step, _gain;
+	private float _driveTarget, _applied, _step, _gain, _lastTorqueDelta;
+	float IDriveConstraint.LastTorqueDelta => _lastTorqueDelta;
 
 	bool IDriveConstraint.PrepareDrive(float dt)
 	{
-		_gain = _applied = 0;
+		_gain = _applied = _lastTorqueDelta = 0;
 		if (!_external || TorqueLimitNm <= 0 || Head.Assembly is not { } head || Base.Assembly is not { } body) return false;
 		if (Direction == 0 && ((head.Sleeping && body.Sleeping) ||
 		    (!head.Creation.DriveRequested && MathF.Abs(MeasuredRpm) < .1f &&
@@ -290,7 +291,9 @@ public partial class Motor : DrivenHinge, ITelemetrySource, IDriveConstraint
 		var speed = (head.PredictedSpin(_step) - body.PredictedSpin(_step)).Dot(_driveAxis);
 		var next = Math.Clamp(_applied + (_driveTarget - speed) * _gain, -TorqueLimitNm, TorqueLimitNm);
 		if (!float.IsFinite(next)) return;
-		var change = _driveAxis * (next - _applied);
+		var delta = next - _applied;
+		_lastTorqueDelta = MathF.Abs(delta);
+		var change = _driveAxis * delta;
 		head.AddTorque(change);
 		body.AddTorque(-change);
 		_applied = next;

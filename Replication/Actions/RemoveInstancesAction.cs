@@ -65,6 +65,9 @@ public readonly record struct RemoveInstancesAction(IReadOnlyList<InstanceRefere
 			return Reject("Instance count invalid.");
 		}
 
+		if (GPlotManager.GetHandleOrNull(plot.Id) is { } handle && Instances.Any(i => handle.IsRetainedFieldInstance(i.Id)))
+			return Reject("Finish editing or select the live vehicle first.");
+
 		// Others may remove some first; the rest still go
 		if (Instances.Any(reference => reference.Resolve(plot) is not null))
 			return Accept;

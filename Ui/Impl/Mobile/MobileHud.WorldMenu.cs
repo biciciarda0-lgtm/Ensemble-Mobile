@@ -1,9 +1,4 @@
-using EnsembleRoot.Sessions;
-using EnsembleRoot.Sessions.Api;
-using EnsembleRoot.Tooling.Tools;
-using EnsembleRoot.Replication.Actions;
 using EnsembleRoot.Scripts.Cameras;
-using EnsembleRoot.Sessions.Actions;
 using Godot;
 
 namespace EnsembleRoot.Ui.Mobile;
@@ -12,7 +7,6 @@ public partial class MobileHud
 {
 	private Button? _worldMenuButton;
 	private PanelContainer? _worldMenuPopup;
-	private Button? _fieldButton;
 	private Button? _worldSimButton;
 	private Button? _worldSaveButton;
 	private Button? _worldCamButton;
@@ -50,58 +44,9 @@ public partial class MobileHud
 		var close = MakeButton(L("Kapat","Close"),0,58,ButtonBg);
 		close.Pressed += () => SetWorldMenuVisible(false);
 		vbox.AddChild(close);
-		_worldSimButton = MakeButton("Start Simulation", 0, 44, AccentBg);
-		_worldSimButton.Pressed += () =>
-		{
-			if (LocalPlot is not null && IsPlotOwner is true)
-			{
-				if (IsLocalPlotSpawned is true && GSessionManager.Mode == SessionMode.SinglePlayer &&
-				    ToolCommon.LocalHandle is { Creation: { } live } plot && live.Assemblies.Count > 0)
-				{
-					// Capture the edit frame BEFORE despawn. Never move unrelated groups together.
-					if (IsLocalPlayerSeated() || !plot.CaptureParkedGroups())
-					{
-						var confirm = new ConfirmationDialog
-						{
-							DialogText = L("Yerinde düzenleme için araçları durdur ve in. Eski inşa konumlarına dönerek durdurulsun mu?",
-								"Stop all vehicles and exit for in-place editing. Stop and restore previous build positions?")
-						};
-						AddChild(confirm);
-						var epoch = plot.SimulationEpoch;
-						confirm.Confirmed += () =>
-						{
-							if (ToolCommon.LocalHandle == plot && IsPlotOwner is true &&
-							    IsLocalPlotSpawned is true && plot.SimulationEpoch == epoch)
-								new SetPlotSpawnedAction(false).Submit();
-						};
-						confirm.VisibilityChanged += () => { if (!confirm.Visible) confirm.QueueFree(); };
-						confirm.PopupCentered();
-						return;
-					}
-				}
-				new SetPlotSpawnedAction(IsLocalPlotSpawned is not true).Submit();
-			}
-			SetWorldMenuVisible(false);
-		};
+		_worldSimButton = MakeButton(FieldButtonText(), 0, 48, AccentBg);
+		_worldSimButton.Pressed += RequestFieldMode;
 		vbox.AddChild(_worldSimButton);
-		_fieldButton = MakeButton("", 0, 48, ButtonBg);
-		_fieldButton.Pressed += () =>
-		{
-			if (!GSessionManager.IsActive || GSessionManager.Mode != SessionMode.SinglePlayer ||
-			    IsPlotOwner is not true || IsLocalPlayerSeated() || ToolCommon.LocalHandle is not { } plot) return;
-			if (IsLocalPlotSpawned is true)
-			{
-				if (!plot.BeginService())
-				{
-					if (_worldStatusLabel != null) _worldStatusLabel.Text = L("Tek araçla durup tekrar dene", "Stop with a single vehicle");
-					return;
-				}
-				new SetPlotSpawnedAction(false).Submit();
-			}
-			else if (plot.InField) plot.ReturnToGarage();
-			SetWorldMenuVisible(false);
-		};
-		vbox.AddChild(_fieldButton);
 
 		_worldSaveButton = MakeButton("Save World", 0, 44, ButtonBg);
 		_worldSaveButton.Pressed += () =>
@@ -128,7 +73,6 @@ public partial class MobileHud
 		};
 		vbox.AddChild(_worldCamButton);
 
-		// Round 2 (GPT) integration hooks — explicitly disabled/honest until wired
 		_worldSpawnVehicleButton = MakeButton("Spawn Test Vehicle (Phase 2)", 0, 42, ButtonBg);
 		_worldSpawnVehicleButton.Pressed += () =>
 		{
@@ -209,19 +153,10 @@ public partial class MobileHud
 		if (_worldRemote is not null) { _worldRemote.Disabled = !CanRemote || IsLocalPlayerSeated(); _worldRemote.Text = L("Kumanda", "Remote"); }
 		if (_worldLoad is not null) { _worldLoad.Disabled = !CanEditWorkshop || LocalPlot?.Instances.Count != 0; _worldLoad.Text = L("Kaydı yükle (boş alan)", "Load save (empty plot)"); }
 		if (_worldSaveButton is not null) _worldSaveButton.Disabled = IsPlotOwner is not true;
-		if (_fieldButton != null)
-		{
-			_fieldButton.Visible = GSessionManager.IsActive && GSessionManager.Mode == SessionMode.SinglePlayer &&
-				IsPlotOwner is true && !IsLocalPlayerSeated() &&
-				(IsLocalPlotSpawned is true || ToolCommon.LocalHandle?.InField == true);
-			_fieldButton.Text = IsLocalPlotSpawned is true
-				? L("Yerinde düzenle", "Edit in place") : L("Garaja taşı", "Move to garage");
-		}
 		if (_worldSimButton is not null)
 		{
-			var canToggle = LocalPlot is not null && IsPlotOwner is true;
-			_worldSimButton.Disabled = !canToggle;
-			_worldSimButton.Text = MobileLanguage.T(IsLocalPlotSpawned is true ? "Stop Simulation" : "Start Simulation");
+			_worldSimButton.Disabled = LocalPlot is null || IsPlotOwner is not true || IsLocalPlayerSeated();
+			_worldSimButton.Text = FieldButtonText();
 		}
 
 		if (_worldCamButton is not null)

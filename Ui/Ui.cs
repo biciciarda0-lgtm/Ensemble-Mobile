@@ -19,6 +19,7 @@ using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.Messaging;
+using EnsembleRoot.Common.Diagnostics;
 using EnsembleRoot.Common.Messages;
 using EnsembleRoot.Ui.Controls;
 using EnsembleRoot.Ui.Extensions;
@@ -223,8 +224,13 @@ public partial class Ui : Control
 		_dispatcher?.OnUiProcess(delta);
 	}
 
-	private void OnHostProcessed(double delta) =>
-		_lastUiProcessTime = (Time.GetTicksUsec() - _processStartTicks) / (double)TimeSpan.MicrosecondsPerSecond;
+	private void OnHostProcessed(double delta)
+	{
+		var elapsedUs = Time.GetTicksUsec() - _processStartTicks;
+		_lastUiProcessTime = elapsedUs / (double)TimeSpan.MicrosecondsPerSecond;
+		if (PerfTelemetryRecorder.Shared.Enabled)
+			PerfTelemetryRecorder.Shared.SetLegacyUiMs(elapsedUs / 1000.0);
+	}
 
 	private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
 	{

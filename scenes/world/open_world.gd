@@ -29,7 +29,9 @@ const PHYS_TILE_SIZE := 50.0
 const PHYS_TILES_PER_AXIS := 60
 const PHYS_SAMPLES := 51           # 51x51 vertices -> exact 1.0m x 1.0m spacing
 const PHYS_LOAD_RADIUS := 140.0    # Always loaded around EVERY active player/vehicle
+const PHYS_LOAD_RADIUS_SQ := PHYS_LOAD_RADIUS * PHYS_LOAD_RADIUS
 const PHYS_UNLOAD_RADIUS := 205.0  # Hysteresis margin prevents border thrashing
+const PHYS_UNLOAD_RADIUS_SQ := PHYS_UNLOAD_RADIUS * PHYS_UNLOAD_RADIUS
 const PHYS_LOOKAHEAD_SEC := 1.8    # Velocity prediction for high-speed vehicles / jetpacks
 const PHYS_LOOKAHEAD_MAX := 150.0
 const MAX_PHYS_APPLY_PER_FRAME := 8
@@ -92,12 +94,27 @@ var _foliage_root: Node3D
 
 # Real measured stats for WorldPerfOverlay
 var _last_build_ms := 0.0
+var _stream_peak_us := 0
+
+func take_stream_peak_ms() -> float:
+	var peak := _stream_peak_us
+	_stream_peak_us = 0
+	return float(peak) * 0.001
 var _frame_counter := 0
+var _view_distance_requested := 900.0
+var _raw_focus_count := 0
+var _merged_focus_count := 0
+var _empty_foliage_regions: Dictionary = {} # deterministic seed, at most 225 map keys
+var _active_vehicle_bodies := 0
+var _sleeping_vehicle_bodies := 0
+var _frozen_vehicle_bodies := 0
+var _foliage_requeue_avoided := 0
 
 # Cached focus tracking (refreshed periodically without stalling 120 Hz physics)
 var _cached_phys_focuses: Array[Dictionary] = [] # {pos: Vector2, radius: float}
 
 func _ready() -> void:
+	WorldData.ensure_roads()
 	_init_shared_resources()
 
 	_chunks_root = Node3D.new()
@@ -139,10 +156,12 @@ func _exit_tree() -> void:
 
 	_vis_chunks.clear()
 	_foliage_regions.clear()
+	_empty_foliage_regions.clear()
 	_phys_tiles.clear()
 
 func apply_graphics_profile(view_dist: float, lod0_dist: float, lod1_dist: float, foliage_dist: float, water_quality: float, terrain_quality: float, show_clouds: bool) -> void:
 	# Strictly visual-only: NEVER touches _phys_tiles or physics load/unload radii!
+	_view_distance_requested = view_dist
 	_view_distance = minf(view_dist, 940.0)
 	_lod0_distance = lod0_dist
 	_lod1_distance = lod1_dist
@@ -155,7 +174,7 @@ func apply_graphics_profile(view_dist: float, lod0_dist: float, lod1_dist: float
 		_clouds_node.visible = show_clouds
 	for entry in _foliage_regions.values():
 		var rnode := entry["node"] as Node3D
-		if is_instance_valid(rnode):
+		if rnode != null and is_instance_valid(rnode):
 			for mm in rnode.get_children():
 				if mm is MultiMeshInstance3D:
 					mm.visibility_range_end = _foliage_distance
@@ -173,9 +192,21 @@ func get_perf_stats() -> Dictionary:
 		"max_vis_chunks": MAX_VISUAL_CHUNKS,
 		"phys_tiles": _phys_tiles.size(),
 		"foliage_regions": _foliage_regions.size(),
+		"empty_foliage_regions": _empty_foliage_regions.size(),
+		"active_vehicle_bodies": _active_vehicle_bodies,
+		"sleeping_vehicle_bodies": _sleeping_vehicle_bodies,
+		"frozen_vehicle_bodies": _frozen_vehicle_bodies,
+		"foliage_requeue_avoided": _foliage_requeue_avoided,
 		"max_foliage": MAX_FOLIAGE_REGIONS,
 		"inflight_jobs": inflight,
 		"ready_jobs": queued_phys + queued_vis + queued_fol,
+		"phys_tiles_queued": queued_phys,
+		"vis_chunks_queued": queued_vis,
+		"fol_regions_queued": queued_fol,
+		"raw_focus_count": _raw_focus_count,
+		"focus_tile_buckets": _merged_focus_count,
+		"view_distance_requested": _view_distance_requested,
+		"view_distance_effective": _view_distance,
 		"last_build_ms": _last_build_ms,
 	}
 
@@ -302,6 +333,7 @@ func _prebuild_hub() -> void:
 	ensure_ground_ready(Vector3.ZERO)
 
 func _process(delta: float) -> void:
+	var stream_start := Time.get_ticks_usec()
 	_frame_counter += 1
 	if _clouds_node and _clouds_node.visible:
 		_clouds_node.position.x = fmod(_clouds_node.position.x + delta * 1.8, 300.0)
@@ -330,7 +362,10 @@ func _process(delta: float) -> void:
 		_mutex.unlock()
 		if item.is_empty():
 			break
-		_apply_visual_chunk_data(item)
+		var vkey: Vector2i = item["key"]
+		var is_hub_v := (vkey.x >= 6 and vkey.x <= 8 and vkey.y >= 6 and vkey.y <= 8)
+		if is_hub_v or _chunk_center(vkey).distance_to(_collect_visual_focus()) <= _view_distance + VISUAL_EVICT_MARGIN:
+			_apply_visual_chunk_data(item)
 		vis_done += 1
 
 	# Priority 3: Apply completed foliage MultiMesh batches
@@ -342,7 +377,9 @@ func _process(delta: float) -> void:
 		_mutex.unlock()
 		if item.is_empty():
 			break
-		_apply_foliage_data(item)
+		var fkey: Vector2i = item["key"]
+		if _chunk_center(fkey).distance_to(_collect_visual_focus()) <= _foliage_distance + FOLIAGE_EVICT_MARGIN:
+			_apply_foliage_data(item)
 		fol_done += 1
 
 	# Faster cadence for physics focus tracking (every 0.12s) vs visual streaming (every 0.35s)
@@ -355,6 +392,7 @@ func _process(delta: float) -> void:
 	if _stream_timer >= 0.35:
 		_stream_timer = 0.0
 		_update_visual_streaming()
+	_stream_peak_us = maxi(_stream_peak_us, Time.get_ticks_usec() - stream_start)
 
 func _reap_completed_tasks() -> void:
 	_mutex.lock()
@@ -372,6 +410,9 @@ func _reap_completed_tasks() -> void:
 # ------------------------------------------------------------------------------
 func _collect_physics_focuses() -> Array[Dictionary]:
 	var focuses: Array[Dictionary] = []
+	_active_vehicle_bodies = 0
+	_sleeping_vehicle_bodies = 0
+	_frozen_vehicle_bodies = 0
 	# Always pin Build Hub center (Wait: central 400x400 flat box collider already exists in Map/Terrain)
 	var scene := get_node_or_null("../..")
 	if not scene:
@@ -398,6 +439,12 @@ func _collect_physics_focuses() -> Array[Dictionary]:
 			var cur: Node = stack.pop_back()
 			if cur is RigidBody3D:
 				var rb := cur as RigidBody3D
+				if rb.freeze:
+					_frozen_vehicle_bodies += 1
+				elif rb.sleeping:
+					_sleeping_vehicle_bodies += 1
+				else:
+					_active_vehicle_bodies += 1
 				var lp := to_local(rb.global_position)
 				var lv := rb.linear_velocity
 				var ahead := Vector2(lv.x, lv.z) * PHYS_LOOKAHEAD_SEC
@@ -437,36 +484,50 @@ func _phys_tile_center(key: Vector2i) -> Vector2:
 		-WorldData.HALF_SIZE + (float(key.y) + 0.5) * PHYS_TILE_SIZE
 	)
 
-func _update_physics_streaming() -> void:
-	_tick_counter += 1
-	var focuses := _collect_physics_focuses()
-	var needed: Dictionary = {}
-
-	var tile_rad := int(ceil(PHYS_LOAD_RADIUS / PHYS_TILE_SIZE))
+# Group by the exact candidate tile square, never expand/shrink a focus radius.
+# Every original center and predicted point participates in the distance test.
+func _needed_physics_tiles(focuses: Array[Dictionary]) -> Dictionary:
+	var buckets: Dictionary = {}
 	for f in focuses:
 		var pos: Vector2 = f["pos"]
 		var ahead: Vector2 = f["ahead"]
-		var pts := [pos]
+		var center := _world_to_phys_tile(pos.x, pos.y)
+		if not buckets.has(center):
+			buckets[center] = {}
+		buckets[center][pos] = true
 		if ahead.length_squared() > 25.0:
-			pts.append(pos + ahead)
+			var pt := pos + ahead
+			center = _world_to_phys_tile(pt.x, pt.y)
+			if not buckets.has(center):
+				buckets[center] = {}
+			buckets[center][pt] = true
+	_merged_focus_count = buckets.size() # tile buckets, not approximated foci
+	var needed: Dictionary = {}
+	var tile_rad := int(ceil(PHYS_LOAD_RADIUS / PHYS_TILE_SIZE))
+	for center: Vector2i in buckets:
+		var points: Array = buckets[center].keys()
+		for dz in range(-tile_rad, tile_rad + 1):
+			for dx in range(-tile_rad, tile_rad + 1):
+				var tk := center + Vector2i(dx, dz)
+				if tk.x < 0 or tk.y < 0 or tk.x >= PHYS_TILES_PER_AXIS or tk.y >= PHYS_TILES_PER_AXIS or needed.has(tk):
+					continue
+				var tc := _phys_tile_center(tk)
+				if WorldData.is_in_build_hub(tc.x, tc.y, -25.0):
+					continue
+				for pt: Vector2 in points:
+					if tc.distance_squared_to(pt) <= PHYS_LOAD_RADIUS_SQ:
+						needed[tk] = true
+						break
+	return needed
 
-		for pt in pts:
-			var center_tile := _world_to_phys_tile(pt.x, pt.y)
-			for dz in range(-tile_rad, tile_rad + 1):
-				for dx in range(-tile_rad, tile_rad + 1):
-					var tk := Vector2i(center_tile.x + dx, center_tile.y + dz)
-					if tk.x < 0 or tk.y < 0 or tk.x >= PHYS_TILES_PER_AXIS or tk.y >= PHYS_TILES_PER_AXIS:
-						continue
-					var tc := _phys_tile_center(tk)
-					if tc.distance_to(pt) > PHYS_LOAD_RADIUS:
-						continue
-					# Skip completely flat inner Build Hub (already covered by Map/Terrain 400x400 BoxShape3D)
-					if WorldData.is_in_build_hub(tc.x, tc.y, -25.0):
-						continue
-					needed[tk] = true
+func _update_physics_streaming() -> void:
+	_tick_counter += 1
+	var raw_focuses := _collect_physics_focuses()
+	_raw_focus_count = raw_focuses.size()
+	var needed := _needed_physics_tiles(raw_focuses)
 
-	# Guarantee each active focus's immediate center tile exists synchronously (no spawn/teleport void!)
-	for f in focuses:
+	# Guarantee each active body's immediate center tile exists synchronously (no spawn/teleport void!)
+	for f in raw_focuses:
 		var fpos: Vector2 = f["pos"]
 		var center_tk := _world_to_phys_tile(fpos.x, fpos.y)
 		var ctc := _phys_tile_center(center_tk)
@@ -482,15 +543,18 @@ func _update_physics_streaming() -> void:
 
 	# Unload only tiles beyond hysteresis radius of EVERY focus point (zero risk to parked/remote vehicles!)
 	var to_unload: Array[Vector2i] = []
-	for tk in _phys_tiles.keys():
-		if int(_phys_tiles[tk]["last_pinned"]) == _tick_counter:
+	for tk in _phys_tiles:
+		var tile_entry: Dictionary = _phys_tiles[tk]
+		if int(tile_entry["last_pinned"]) == _tick_counter:
 			continue
-		var tc := _phys_tile_center(tk)
-		var min_d := 99999.0
-		for f in focuses:
-			min_d = minf(min_d, tc.distance_to(f["pos"]))
-			min_d = minf(min_d, tc.distance_to(f["pos"] + f["ahead"]))
-		if min_d > PHYS_UNLOAD_RADIUS:
+		var tc: Vector2 = tile_entry["center"]
+		var keep := false
+		for f in raw_focuses:
+			var fpos: Vector2 = f["pos"]
+			if tc.distance_squared_to(fpos) <= PHYS_UNLOAD_RADIUS_SQ or tc.distance_squared_to(fpos + (f["ahead"] as Vector2)) <= PHYS_UNLOAD_RADIUS_SQ:
+				keep = true
+				break
+		if not keep:
 			to_unload.append(tk)
 
 	for tk in to_unload:
@@ -545,38 +609,49 @@ func _compute_phys_tile_data(key: Vector2i) -> Dictionary:
 	var center := Vector2(min_x + PHYS_TILE_SIZE * 0.5, min_z + PHYS_TILE_SIZE * 0.5)
 	# Merge adjacent 5 m cells into rectangles. Shared edges use the same 1 m heights.
 	var surfaces := PackedInt32Array()
+	surfaces.resize(100)
 	for row in 10:
+		var sz := min_z + float(row) * 5.0 + 2.5
+		var row_base := row * 10
 		for col in 10:
-			surfaces.append(WorldData.get_surface_type(min_x + col*5 + 2.5, min_z + row*5 + 2.5))
+			surfaces[row_base + col] = WorldData.get_surface_type(min_x + float(col) * 5.0 + 2.5, sz)
 	var patches: Array[Dictionary] = []
 	for row in 10:
 		for col in 10:
-			var idx := row*10 + col
+			var idx := row * 10 + col
 			var kind := surfaces[idx]
 			if kind < 0:
 				continue
 			var w := 1
-			while col+w < 10 and surfaces[idx+w] == kind:
+			while col + w < 10 and surfaces[idx + w] == kind:
 				w += 1
 			var h := 1
-			while row+h < 10:
+			while row + h < 10:
 				var same := true
 				for dx in w:
-					if surfaces[idx+h*10+dx] != kind:
+					if surfaces[idx + h * 10 + dx] != kind:
 						same = false
 						break
 				if not same:
 					break
 				h += 1
 			for dz in h:
+				var clr_base := idx + dz * 10
 				for dx in w:
-					surfaces[idx+dz*10+dx] = -1
+					surfaces[clr_base + dx] = -1
+			var patch_w := w * 5 + 1
+			var patch_d := h * 5 + 1
 			var samples := PackedFloat32Array()
-			for dz in h*5+1:
-				var offset := (row*5+dz)*PHYS_SAMPLES+col*5
-				samples.append_array(heights.slice(offset,offset+w*5+1))
-			patches.append({"surface":kind, "width":w*5+1, "depth":h*5+1, "heights":samples,
-				"offset":Vector3(col*5+w*2.5-25,0,row*5+h*2.5-25)})
+			samples.resize(patch_w * patch_d)
+			var row_start := row * 5
+			var col_start := col * 5
+			for dz in patch_d:
+				var src_off := (row_start + dz) * PHYS_SAMPLES + col_start
+				var dst_off := dz * patch_w
+				for dx in patch_w:
+					samples[dst_off + dx] = heights[src_off + dx]
+			patches.append({"surface": kind, "width": patch_w, "depth": patch_d, "heights": samples,
+				"offset": Vector3(col * 5 + w * 2.5 - 25, 0, row * 5 + h * 2.5 - 25)})
 	return {"key":key,"center":center,"patches":patches}
 
 func _apply_physics_tile_data(data: Dictionary) -> void:
@@ -606,7 +681,7 @@ func _apply_physics_tile_data(data: Dictionary) -> void:
 		col.shape = shape
 		bodies[kind].add_child(col)
 	_phys_root.add_child(tile)
-	_phys_tiles[key] = {"body":tile,"last_pinned":_tick_counter}
+	_phys_tiles[key] = {"body": tile, "center": center, "last_pinned": _tick_counter}
 	_last_build_ms = float(Time.get_ticks_usec() - t0) / 1000.0
 
 # ------------------------------------------------------------------------------
@@ -657,6 +732,8 @@ func _update_visual_streaming() -> void:
 				if not is_hub and dist <= _foliage_distance:
 					if _foliage_regions.has(key):
 						_foliage_regions[key]["last_used"] = _frame_counter
+					elif _empty_foliage_regions.has(key):
+						_foliage_requeue_avoided += 1
 					else:
 						_queue_foliage_region(key)
 
@@ -665,17 +742,19 @@ func _update_visual_streaming() -> void:
 
 func _evict_distant_visual_chunks(cam_pos: Vector2) -> void:
 	var evict_dist := _view_distance + VISUAL_EVICT_MARGIN
-	var keys := _vis_chunks.keys()
-	for key in keys:
+	var evict_dist_sq := evict_dist * evict_dist
+	var to_evict: Array[Vector2i] = []
+	for key in _vis_chunks:
 		var is_hub: bool = (key.x >= 6 and key.x <= 8 and key.y >= 6 and key.y <= 8)
 		if is_hub:
 			continue
-		if _chunk_center(key).distance_to(cam_pos) > evict_dist:
-			var entry: Dictionary = _vis_chunks[key]
-			var root := entry["root"] as Node3D
-			if is_instance_valid(root):
-				root.queue_free()
-			_vis_chunks.erase(key)
+		if _chunk_center(key).distance_squared_to(cam_pos) > evict_dist_sq:
+			to_evict.append(key)
+	for key in to_evict:
+		var root := _vis_chunks[key]["root"] as Node3D
+		if is_instance_valid(root):
+			root.queue_free()
+		_vis_chunks.erase(key)
 
 	# Hard LRU cap safety so RAM stays strictly bounded even after exploring all 9 km²
 	while _vis_chunks.size() > MAX_VISUAL_CHUNKS:
@@ -698,13 +777,16 @@ func _evict_distant_visual_chunks(cam_pos: Vector2) -> void:
 
 func _evict_distant_foliage(cam_pos: Vector2) -> void:
 	var evict_dist := _foliage_distance + FOLIAGE_EVICT_MARGIN
-	var keys := _foliage_regions.keys()
-	for key in keys:
-		if _chunk_center(key).distance_to(cam_pos) > evict_dist:
-			var node := _foliage_regions[key]["node"] as Node3D
-			if is_instance_valid(node):
-				node.queue_free()
-			_foliage_regions.erase(key)
+	var evict_dist_sq := evict_dist * evict_dist
+	var to_evict: Array[Vector2i] = []
+	for key in _foliage_regions:
+		if _chunk_center(key).distance_squared_to(cam_pos) > evict_dist_sq:
+			to_evict.append(key)
+	for key in to_evict:
+		var node := _foliage_regions[key]["node"] as Node3D
+		if is_instance_valid(node):
+			node.queue_free()
+		_foliage_regions.erase(key)
 
 	while _foliage_regions.size() > MAX_FOLIAGE_REGIONS:
 		var oldest_key := Vector2i(-1, -1)
@@ -754,8 +836,9 @@ func _compute_visual_chunk_data(key: Vector2i, lod: int) -> Dictionary:
 		var z := min_z + float(gz) * step
 		for gx in row:
 			var x := min_x + float(gx) * step
-			var y := WorldData.get_height(x, z)
-			var w := WorldData.get_biome_weights(x, z)
+			var rinfo := WorldData._get_road_info_raw(x, z)
+			var y := WorldData._get_height_with_road(x, z, rinfo)
+			var w := WorldData._get_biome_weights_with_road(x, z, rinfo.x, rinfo.y, rinfo.z > 0.5)
 			grid_v[gz * row + gx] = Vector3(x, y, z)
 			grid_c[gz * row + gx] = Color(w.x, w.y, w.z, w.w)
 
@@ -877,14 +960,14 @@ func _worker_build_foliage(key: Vector2i) -> void:
 		var z := rng.randf_range(min_z + 4.0, min_z + WorldData.CHUNK_SIZE - 4.0)
 		if WorldData.is_in_build_hub(x, z, 28.0) or WorldData.is_in_industrial_zone(x, z, 20.0):
 			continue
-		var rinfo := WorldData.get_road_info(x, z)
-		if rinfo.distance < rinfo.width * 0.9 + 5.0:
+		var rinfo := WorldData._get_road_info_raw(x, z)
+		if rinfo.x < rinfo.y * 0.9 + 5.0:
 			continue
-		var y := WorldData.get_height(x, z)
+		var y := WorldData._get_height_with_road(x, z, rinfo)
 		if y < WorldData.WATER_LEVEL + 1.2 or y > 72.0:
 			continue
 
-		var w := WorldData.get_biome_weights(x, z)
+		var w := WorldData._get_biome_weights_with_road(x, z, rinfo.x, rinfo.y, rinfo.z > 0.5)
 		var s := rng.randf_range(0.8, 1.55)
 		var rot := rng.randf() * TAU
 		var base_t := Transform3D(Basis(Vector3.UP, rot).scaled(Vector3(s, s * rng.randf_range(0.9, 1.25), s)), Vector3(x, y, z))
@@ -914,13 +997,14 @@ func _worker_build_foliage(key: Vector2i) -> void:
 
 func _apply_foliage_data(data: Dictionary) -> void:
 	var key: Vector2i = data["key"]
-	if _foliage_regions.has(key):
+	if _foliage_regions.has(key) or _empty_foliage_regions.has(key):
 		return
 	var pines: Array = data["pines"]
 	var broads: Array = data["broads"]
 	var rocks: Array = data["rocks"]
 	var cacti: Array = data["cacti"]
 	if pines.is_empty() and broads.is_empty() and rocks.is_empty() and cacti.is_empty():
+		_empty_foliage_regions[key] = true
 		return
 
 	var region_node := Node3D.new()

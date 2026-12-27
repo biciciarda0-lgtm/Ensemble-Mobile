@@ -11,8 +11,9 @@ namespace EnsembleRoot.Scripts.Creations;
 ///     brake on the engine, so whatever drives the engine turns the whole creation. Each tick, the mechanism gets back
 ///     what the last step dropped, as one body, which leaves how its parts move against each other alone.
 /// </summary>
-internal sealed class Mechanism(Assembly[] assemblies)
+internal sealed class Mechanism
 {
+	private readonly Assembly[] assemblies;
 	// Meters per second a step may stray from what the known forces explain; beyond it, something touched the mechanism
 	private const float MinPush = 1 / 1024f;
 
@@ -22,8 +23,25 @@ internal sealed class Mechanism(Assembly[] assemblies)
 	private static readonly float LinearDamp = GetPhysicsSetting("default_linear_damp");
 	private static readonly float AngularDamp = GetPhysicsSetting("default_angular_damp");
 
-	private readonly float _mass = assemblies.Sum(static assembly => assembly.Mass);
-	private readonly Motion[] _motions = new Motion[assemblies.Length];
+	// Built after welds and mass assignment. A structural edit creates a new mechanism.
+	private readonly float[] _masses;
+	private readonly float _mass;
+	private readonly Motion[] _motions;
+
+	public Mechanism(Assembly[] assemblies)
+	{
+		this.assemblies = assemblies;
+		_masses = new float[assemblies.Length];
+		_motions = new Motion[assemblies.Length];
+		var total = 0f;
+		for (var i = 0; i < assemblies.Length; i++)
+		{
+			var mass = assemblies[i].Mass;
+			_masses[i] = mass;
+			total += mass;
+		}
+		_mass = total;
+	}
 
 	private Vector3 _expectedMomentum;
 	private Vector3 _expectedVelocity;
@@ -43,10 +61,13 @@ internal sealed class Mechanism(Assembly[] assemblies)
 
 		var (center, velocity) = (Vector3.Zero, Vector3.Zero);
 
-		foreach (var assembly in assemblies)
+		var total = _mass;
+		for (var i = 0; i < assemblies.Length; i++)
 		{
-			center += assembly.Mass / _mass * assembly.State.Transform.Origin;
-			velocity += assembly.Mass / _mass * assembly.State.LinearVelocity;
+			var state = assemblies[i].State;
+			var fraction = _masses[i] / total;
+			center += fraction * state.Transform.Origin;
+			velocity += fraction * state.LinearVelocity;
 		}
 
 		var (orbit, spin, dropped) = (Vector3.Zero, Vector3.Zero, Vector3.Zero);
@@ -60,12 +81,12 @@ internal sealed class Mechanism(Assembly[] assemblies)
 			var last = _motions[i];
 			var worldInertia = basis * assembly.LocalInertia * basis.Transposed();
 			var motion = new Motion(state.Transform.Origin - center, worldInertia);
-			var momentum = assembly.Mass * (state.LinearVelocity - velocity);
+			var momentum = _masses[i] * (state.LinearVelocity - velocity);
 
 			_motions[i] = motion;
 			orbit += motion.Offset.Cross(momentum);
 			spin += motion.Inertia * state.AngularVelocity;
-			inertia = Add(inertia, motion.Inertia, motion.Offset, assembly.Mass);
+			inertia = Add(inertia, motion.Inertia, motion.Offset, _masses[i]);
 
 			// The same velocities at the last positions, which differ by what moving the bodies alone changed
 			dropped += (motion.Offset - last.Offset).Cross(momentum) +
@@ -98,7 +119,7 @@ internal sealed class Mechanism(Assembly[] assemblies)
 			var assembly = assemblies[i];
 
 			assembly.AddForce(
-				assembly.Mass / delta * spin.Cross(_motions[i].Offset), assembly.State.Transform.Origin);
+				_masses[i] / delta * spin.Cross(_motions[i].Offset), assembly.State.Transform.Origin);
 
 			assembly.AddTorque(_motions[i].Inertia * spin / delta);
 		}

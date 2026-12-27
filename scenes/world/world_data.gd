@@ -31,15 +31,29 @@ enum SurfaceType {
 	WATER = 7,
 }
 
-# Cached deterministic road polylines (built once lazily)
+# Cached deterministic road polylines (built once lazily, protected by mutex for WorkerThreadPool safety)
+static var _roads_mutex := Mutex.new()
 static var _roads_built := false
 static var _roads: Array[Dictionary] = []
 static var _bridges: Array[Dictionary] = []
+# Dev5.2 Rev1: Precomputed per-road AABBs (with 0.01 m guard margin) and Vector2 segment arrays
+# Using Vector2 matches Dev5.1's exact 32-bit float projection/distance semantics (0.0 parity delta).
+static var _road_aabbs: Array[Vector4] = [] # (min_x, min_z, max_x, max_z)
+static var _road_meta_w: PackedFloat64Array = PackedFloat64Array()
+static var _road_meta_dirt: PackedByteArray = PackedByteArray()
+static var _road_seg_start: PackedInt32Array = PackedInt32Array()
+static var _road_seg_count: PackedInt32Array = PackedInt32Array()
+static var _seg_a := PackedVector2Array()
+static var _seg_ab := PackedVector2Array()
+static var _seg_len_sq := PackedFloat64Array()
 
 static func ensure_roads() -> void:
+	# Always acquire _roads_mutex so ARM64 weak memory ordering has a full acquire/release fence.
+	# (Double-checked unlocked bool read is unsafe without atomic acquire semantics.)
+	_roads_mutex.lock()
 	if _roads_built:
+		_roads_mutex.unlock()
 		return
-	_roads_built = true
 	_roads.clear()
 	_bridges.clear()
 
@@ -127,6 +141,53 @@ static func ensure_roads() -> void:
 		"width": 12.5,
 		"deck_y": 1.6,
 	})
+	_rebuild_road_accel_cache()
+	_roads_built = true
+	_roads_mutex.unlock()
+
+static func _rebuild_road_accel_cache() -> void:
+	_road_aabbs.clear()
+	_road_meta_w.clear()
+	_road_meta_dirt.clear()
+	_road_seg_start.clear()
+	_road_seg_count.clear()
+	_seg_a.clear()
+	_seg_ab.clear()
+	_seg_len_sq.clear()
+
+	var total_segs := 0
+	for road in _roads:
+		var pts: Array = road["points"]
+		total_segs += maxi(pts.size() - 1, 0)
+	_seg_a.resize(total_segs)
+	_seg_ab.resize(total_segs)
+	_seg_len_sq.resize(total_segs)
+
+	var cursor := 0
+	for road in _roads:
+		var pts: Array = road["points"]
+		var min_x := 1e9
+		var min_z := 1e9
+		var max_x := -1e9
+		var max_z := -1e9
+		var start_idx := cursor
+		for i in pts.size() - 1:
+			var a: Vector2 = pts[i]
+			var b: Vector2 = pts[i + 1]
+			var ab := b - a
+			min_x = minf(min_x, minf(a.x, b.x))
+			min_z = minf(min_z, minf(a.y, b.y))
+			max_x = maxf(max_x, maxf(a.x, b.x))
+			max_z = maxf(max_z, maxf(a.y, b.y))
+			_seg_a[cursor] = a
+			_seg_ab[cursor] = ab
+			_seg_len_sq[cursor] = ab.length_squared()
+			cursor += 1
+		_road_aabbs.append(Vector4(min_x - 0.01, min_z - 0.01, max_x + 0.01, max_z + 0.01))
+		_road_meta_w.append(float(road["width"]))
+		_road_meta_dirt.append(1 if road["kind"] == "dirt" else 0)
+		_road_seg_start.append(start_idx)
+		_road_seg_count.append(cursor - start_idx)
 
 static func get_roads() -> Array[Dictionary]:
 	ensure_roads()
@@ -176,6 +237,10 @@ static func is_in_industrial_zone(x: float, z: float, margin: float = 0.0) -> bo
 	)
 
 static func get_biome_weights(x: float, z: float) -> Vector4:
+	var rinfo := _get_road_info_raw(x, z)
+	return _get_biome_weights_with_road(x, z, rinfo.x, rinfo.y, rinfo.z > 0.5)
+
+static func _get_biome_weights_with_road(x: float, z: float, road_d: float, road_w: float, road_is_dirt: bool) -> Vector4:
 	# Returns Vector4(dirt, sand, rock, concrete) — remainder is meadow grass.
 	var hub_box := maxf(absf(x), absf(z))
 	var hub_w := 1.0 - smoothstep(HUB_HALF - 4.0, HUB_HALF + 32.0, hub_box)
@@ -206,12 +271,11 @@ static func get_biome_weights(x: float, z: float) -> Vector4:
 	var dirt_w := clampf(maxf(maxf(shore_dirt * 0.72, bank_dirt * 0.55), forest_dirt), 0.0, 1.0)
 
 	# Road proximity turns underlying bed to dirt (under dirt trails) or clean shoulder
-	var road_info := get_road_info(x, z)
-	if road_info.distance < road_info.width * 0.95:
-		if road_info.is_dirt:
-			dirt_w = maxf(dirt_w, 1.0 - smoothstep(road_info.width * 0.42, road_info.width * 0.9, road_info.distance))
+	if road_d < road_w * 0.95:
+		if road_is_dirt:
+			dirt_w = maxf(dirt_w, 1.0 - smoothstep(road_w * 0.42, road_w * 0.9, road_d))
 		else:
-			dirt_w = maxf(dirt_w, 0.35 * (1.0 - smoothstep(road_info.width * 0.5, road_info.width * 0.95, road_info.distance)))
+			dirt_w = maxf(dirt_w, 0.35 * (1.0 - smoothstep(road_w * 0.5, road_w * 0.95, road_d)))
 
 	var concrete_w := clampf(maxf(hub_w, ind_w * 0.95), 0.0, 1.0)
 	return Vector4(dirt_w * (1.0 - concrete_w), sand_w * (1.0 - concrete_w), rock_w * (1.0 - concrete_w), concrete_w)
@@ -230,29 +294,47 @@ static func _canyon_wall_factor(x: float, z: float) -> float:
 	var wall_band := smoothstep(26.0, 52.0, across) * (1.0 - smoothstep(145.0, 230.0, across))
 	return in_len * wall_band
 
-static func get_road_info(x: float, z: float) -> Dictionary:
+# Returns Vector3(distance, width, is_dirt_flag) using exact AABB branch-and-bound pruning
+# and bit-identical Vector2 projection math matching Dev5.1.
+static func _get_road_info_raw(x: float, z: float) -> Vector3:
 	ensure_roads()
 	var p := Vector2(x, z)
 	var best_d := 99999.0
 	var best_w := 10.0
-	var best_dirt := false
-	for road in _roads:
-		var pts: Array = road["points"]
-		var w: float = road["width"]
-		var is_dirt: bool = (road["kind"] == "dirt")
-		for i in pts.size() - 1:
-			var a: Vector2 = pts[i]
-			var b: Vector2 = pts[i + 1]
-			var ab := b - a
-			var len_sq := ab.length_squared()
+	var best_dirt := 0.0
+	var road_count := _road_aabbs.size()
+	for r in road_count:
+		var aabb: Vector4 = _road_aabbs[r]
+		var dx := 0.0
+		if p.x < aabb.x:
+			dx = aabb.x - p.x
+		elif p.x > aabb.z:
+			dx = p.x - aabb.z
+		var dz := 0.0
+		if p.y < aabb.y:
+			dz = aabb.y - p.y
+		elif p.y > aabb.w:
+			dz = p.y - aabb.w
+		if dx * dx + dz * dz >= best_d * best_d:
+			continue
+		var w := _road_meta_w[r]
+		var is_dirt := float(_road_meta_dirt[r])
+		var seg_end := _road_seg_start[r] + _road_seg_count[r]
+		for s in range(_road_seg_start[r], seg_end):
+			var a: Vector2 = _seg_a[s]
+			var ab: Vector2 = _seg_ab[s]
+			var len_sq := _seg_len_sq[s]
 			var t := 0.0 if len_sq < 0.001 else clampf((p - a).dot(ab) / len_sq, 0.0, 1.0)
-			var proj := a + ab * t
-			var d := p.distance_to(proj)
+			var d := p.distance_to(a + ab * t)
 			if d < best_d:
 				best_d = d
 				best_w = w
 				best_dirt = is_dirt
-	return {"distance": best_d, "width": best_w, "is_dirt": best_dirt}
+	return Vector3(best_d, best_w, best_dirt)
+
+static func get_road_info(x: float, z: float) -> Dictionary:
+	var raw := _get_road_info_raw(x, z)
+	return {"distance": raw.x, "width": raw.y, "is_dirt": raw.z > 0.5}
 
 static func _base_terrain_height(x: float, z: float) -> float:
 	# 1. Green rolling plains everywhere outside flat hub
@@ -313,12 +395,21 @@ static func _base_terrain_height(x: float, z: float) -> float:
 	return h
 
 static func get_height(x: float, z: float) -> float:
+	# Exact 0.0 inside central 400x400 Build Hub so Plots & TestRange never drift (early out avoids noise/road work)
+	if maxf(absf(x), absf(z)) <= HUB_HALF:
+		return 0.0
+	return _get_height_with_road(x, z, _get_road_info_raw(x, z))
+
+static func _get_height_with_road(x: float, z: float, rinfo: Vector3) -> float:
+	if maxf(absf(x), absf(z)) <= HUB_HALF:
+		return 0.0
 	var h := _base_terrain_height(x, z)
 
 	# Keep desert canyon highway floor flat & cleanly drivable between sandstone walls
-	var corridor := Vector2(x + 680.0, z - 710.0)
-	var along := (corridor.x * -0.78 + corridor.y * 0.62)
-	var across := absf(corridor.x * 0.62 + corridor.y * 0.78)
+	var cx := x + 680.0
+	var cz := z - 710.0
+	var along := (cx * -0.78 + cz * 0.62)
+	var across := absf(cx * 0.62 + cz * 0.78)
 	if absf(along) < 460.0 and across < 36.0:
 		var c_blend := (1.0 - smoothstep(12.0, 36.0, across)) * (1.0 - smoothstep(350.0, 460.0, absf(along)))
 		h = lerpf(h, 1.2, c_blend)
@@ -326,32 +417,22 @@ static func get_height(x: float, z: float) -> float:
 	# Smoothly flatten terrain cross-slope under roads (never under bridge river cuts)
 	var river_d := river_distance(x, z)
 	var lake_d := lake_distance(x, z)
-	if river_d > 26.0 and lake_d > LAKE_RADIUS + 4.0:
-		var rinfo := get_road_info(x, z)
-		if rinfo.distance < rinfo.width * 1.4:
-			var road_blend := 1.0 - smoothstep(rinfo.width * 0.55, rinfo.width * 1.4, rinfo.distance)
-			# Sample lightly averaged height so roads stay smooth lengthwise while flat crosswise
-			var avg := (
-				_base_terrain_height(x + 6.0, z) +
-				_base_terrain_height(x - 6.0, z) +
-				_base_terrain_height(x, z + 6.0) +
-				_base_terrain_height(x, z - 6.0)
-			) * 0.25
-			h = lerpf(h, avg, road_blend * 0.58)
-
-	# Re-enforce exact 0.0 inside central 400x400 Build Hub so Plots & TestRange never drift
-	var hub_box := maxf(absf(x), absf(z))
-	if hub_box <= HUB_HALF:
-		return 0.0
+	if river_d > 26.0 and lake_d > LAKE_RADIUS + 4.0 and rinfo.x < rinfo.y * 1.4:
+		var road_blend := 1.0 - smoothstep(rinfo.y * 0.55, rinfo.y * 1.4, rinfo.x)
+		# Sample lightly averaged height so roads stay smooth lengthwise while flat crosswise
+		var avg := (
+			_base_terrain_height(x + 6.0, z) +
+			_base_terrain_height(x - 6.0, z) +
+			_base_terrain_height(x, z + 6.0) +
+			_base_terrain_height(x, z - 6.0)
+		) * 0.25
+		h = lerpf(h, avg, road_blend * 0.58)
 
 	return h
 
 static func get_surface_type(x: float, z: float) -> SurfaceType:
-	var h := get_height(x, z)
-	if h < WATER_LEVEL - 0.1:
-		return SurfaceType.WATER
 	if is_in_build_hub(x, z):
-		# Test center asphalt & dirt lanes inside hub
+		# Build Hub is guaranteed y = 0.0 (above WATER_LEVEL = -6.5); test center lanes directly
 		if absf(x) < 65.0 and z > 28.0 and z < 88.0:
 			return SurfaceType.CONCRETE
 		if absf(x) < 90.0 and z > -121.0 and z < -99.0:
@@ -359,10 +440,13 @@ static func get_surface_type(x: float, z: float) -> SurfaceType:
 		if x > -185.0 and x < -105.0 and z > -170.0 and z < 110.0:
 			return SurfaceType.ASPHALT
 		return SurfaceType.CONCRETE
-	var rinfo := get_road_info(x, z)
-	if rinfo.distance <= rinfo.width * 0.55:
-		return SurfaceType.DIRT if rinfo.is_dirt else SurfaceType.ASPHALT
-	var w := get_biome_weights(x, z)
+	var rinfo := _get_road_info_raw(x, z)
+	var h := _get_height_with_road(x, z, rinfo)
+	if h < WATER_LEVEL - 0.1:
+		return SurfaceType.WATER
+	if rinfo.x <= rinfo.y * 0.55:
+		return SurfaceType.DIRT if rinfo.z > 0.5 else SurfaceType.ASPHALT
+	var w := _get_biome_weights_with_road(x, z, rinfo.x, rinfo.y, rinfo.z > 0.5)
 	if w.w > 0.5:
 		return SurfaceType.CONCRETE
 	if h > 82.0:

@@ -31,7 +31,7 @@ public static class PlotPlacement
 				return PlacementState.OutOfBounds;
 		}
 
-		if (plot.InstanceBoxes.Overlaps(box))
+		if (plot.InstanceBoxes.Overlaps(box) || !plot.CanBuildAgainstRetained(box))
 			return PlacementState.Overlapping;
 
 		var instances = GPlots.GetPlot(plot.Id)!.Instances.Source;

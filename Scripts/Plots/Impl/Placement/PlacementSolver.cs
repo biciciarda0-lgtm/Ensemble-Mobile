@@ -73,6 +73,34 @@ public sealed class PlacementSolver
 		return hit is { } surface ? box.At(box.Center + normal * box.GetSeparationDistance(surface, normal)) : box;
 	}
 
+	// All values are in the hit part's orthonormal frame (metres). The normal
+	// coordinate is exact. Only tangent coordinates may be quantized. Pin the
+	// centre for equal or smaller support faces instead of jumping a full cell.
+	internal static Vector3 FaceCenter(Vector3 support, Vector3 part, Vector3 hit, Vector3 normal, float step)
+	{
+		var center = Vector3.Zero;
+		for (var i = 0; i < 3; i++)
+		{
+			var a = GetSnapExtent(support[i], step);
+			var b = GetSnapExtent(part[i], step);
+			if (normal[i] != 0)
+			{
+				// Insets can be filled, but never compress a real collider.
+				center[i] = normal[i] * MathF.Max(support[i] + part[i], a + b);
+				continue;
+			}
+			var span = MathF.Abs(a - b);
+			// Preserve a central attachment option even when opposite edge
+			// lattices differ by half a cell (e.g. a narrow shaft on a wide hub).
+			if (span < Epsilon || MathF.Abs(hit[i]) < MathF.Min(step * .24f, MathF.Max(support[i] * .5f, step * .12f))) continue;
+			var count = (int)MathF.Round(2f * span / step);
+			if (count < 1) continue;
+			var offset = Math.Clamp(MathF.Round((hit[i] + span) / step), 0f, count);
+			center[i] = Math.Clamp(offset * step - span, -span, span);
+		}
+		return center;
+	}
+
 	// A null cell size skips snapping
 	public Obb Settle(Obb box, ObbGrid obstacles, float floor, Vector3 normal, float? cellSize)
 	{

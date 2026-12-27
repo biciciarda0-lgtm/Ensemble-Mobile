@@ -223,7 +223,7 @@ public partial class PlayerHandle : Node3D
 			return;
 
 		var handle = GPlotManager.GetHandle(_plot.Id);
-		if (handle.InField)
+		if (handle.InField || handle.IsParkingInPlace)
 			return;
 
 		if (PlotPlacement.OpenWorldFreeBuildEnabled && !PlotHandle.IsStreaming)

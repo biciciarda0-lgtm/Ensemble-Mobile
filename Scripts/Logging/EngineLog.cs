@@ -1,4 +1,5 @@
 using System.Globalization;
+using EnsembleRoot.Common.Diagnostics;
 using Godot;
 using Godot.Collections;
 using Serilog;
@@ -28,7 +29,10 @@ internal sealed partial class EngineLog : Godot.Logger
 	public override void _LogMessage(string message, bool error)
 	{
 		if (!LogSink.IsEmitting)
+		{
+			if (error) ObserveSurfaceLoss(message);
 			Write(error ? LogEventLevel.Warning : LogEventLevel.Verbose, message.TrimEnd());
+		}
 	}
 
 	public override void _LogError(
@@ -41,7 +45,16 @@ internal sealed partial class EngineLog : Godot.Logger
 		var level = (ErrorType)errorType is ErrorType.Warning ? LogEventLevel.Warning : LogEventLevel.Error;
 
 		var message = string.IsNullOrEmpty(rationale) ? code : rationale;
+		ObserveSurfaceLoss(message);
 		Write(level, string.Create(CultureInfo.InvariantCulture, $"{message} (at {function} in {file}:{line})"));
+	}
+
+	private static void ObserveSurfaceLoss(string message)
+	{
+		var recorder = PerfTelemetryRecorder.Shared;
+		if (recorder.Enabled && (message.Contains("VK_ERROR_SURFACE_LOST_KHR", StringComparison.Ordinal) ||
+		    message.Contains("VkResult error -1000000000", StringComparison.Ordinal)))
+			recorder.RecordWarning("vulkan", "surface_lost");
 	}
 
 	// As the template itself, escaped, so the log view shows it as plain text rather than a value it colors

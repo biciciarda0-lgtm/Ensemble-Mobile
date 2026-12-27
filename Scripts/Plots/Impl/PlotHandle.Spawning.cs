@@ -43,14 +43,24 @@ public partial class PlotHandle
 	{
 		var stopwatch = Stopwatch.StartNew();
 
+		var retainedState = HasRetainedField ? Creation?.CaptureLocalFieldState(_retainedFieldIds) : null;
+		if (Creation != null) DisposeFieldCreation();
+		foreach (var id in _retainedFieldIds)
+			if (_handlesByInstanceId.TryGetValue(id, out var mirror))
+			{
+				mirror.Visible = true;
+				mirror.ProcessMode = ProcessModeEnum.Inherit;
+			}
+		_retainedFieldIds.Clear();
 		SetStaticInstancesEnabled(false);
 		SimulationEpoch++;
 
 		Creation = new LiveCreation { Name = "Creation", Plot = this, Origin = OriginTransform };
 		_dynamicInstances.AddChild(Creation);
 		Creation.Build(_plot.Instances.GetAll());
+		if (retainedState != null) Creation.RestoreLocalFieldState(retainedState);
 
-		MoveLocalCharacterClear();
+		if (retainedState == null) MoveLocalCharacterClear();
 		_sinceSimulatorHeard = 0d;
 
 		stopwatch.Stop();
@@ -80,40 +90,90 @@ public partial class PlotHandle
 		return 0L;
 	}
 
-	// Only the local single-player stop path calls this. Validate all poses before writing any.
-	internal bool CaptureParkedGroups()
+	internal readonly record struct ParkedPose(int Id, Vector3 Position, Quaternion Rotation);
+
+	// Carry the build geometry by its chassis. Wheel spin and suspension travel
+	// must never become permanent changes to the saved attachment geometry.
+	internal bool TryGetParkedPoses(out ParkedPose[] poses, bool saving = false)
 	{
-		if (IsStreaming || !IsSimulatedLocally || Creation is not { } live) return false;
+		poses = [];
+		if (Creation is not { } live || (!saving && live.Seats.Any(s => s.Occupant != null))) return false;
 		var changes = new Dictionary<int, Transform3D>();
+		var origin = OriginTransform;
+		var inverse = origin.AffineInverse();
+		var chassis = live.Seats.Select(s => s.Handle.Assembly).OfType<Assembly>().ToHashSet();
 		foreach (var group in live.Assemblies.GroupBy(b => b.ControlGroup))
 		{
 			if (group.Any(b => b.IsKilled)) return false;
-			var root = group.OrderByDescending(b => b.Mass).First();
-			if (root.LinearVelocity.LengthSquared() > 1f || root.AngularVelocity.LengthSquared() > .25f) return false;
-			var delta = live.FieldDelta(root);
+			var root = group.OrderByDescending(b => chassis.Contains(b)).ThenBy(b => b.TireRadius > 0f)
+				.ThenByDescending(b => b.Mass).ThenBy(b => b.Id).First();
+			if (!root.TryReadChassis(saving, out var current)) return false;
+			var delta = live.FieldDelta(root, current);
 			if (!delta.IsFinite()) return false;
-			changes[group.Key] = OriginTransform.AffineInverse() * delta * OriginTransform;
+			changes[group.Key] = inverse * delta * origin;
 		}
-		var items = _plot.Instances.GetAll();
-		var poses = new Dictionary<int, Transform3D>();
+		var next = new ParkedPose[_plot.Instances.Count];
+		var index = 0;
+		foreach (var item in _plot.Instances.GetAll())
+		{
+			if (!live.FieldBodies.TryGetValue(item.Id, out var body))
+			{
+				if (!saving || !HasRetainedField) return false;
+				next[index++] = new(item.Id, item.Position, item.Rotation);
+				continue;
+			}
+			if (!changes.TryGetValue(body.ControlGroup, out var delta)) return false;
+			var pose = (delta * GetInstanceTransform(item)).Orthonormalized();
+			if (!pose.IsFinite()) return false;
+			next[index++] = new(item.Id, pose.Origin / GridToWorldScale, pose.Basis.GetRotationQuaternion());
+		}
+		if (!CanApplyParkedPoses(next)) return false;
+		poses = next;
+		return true;
+	}
+
+	internal bool CanApplyParkedPoses(ParkedPose[] poses)
+	{
+		if (poses.Length != _plot.Instances.Count) return false;
+		var ids = new HashSet<int>();
 		var occupied = new ObbGrid();
-		foreach (var item in items)
+		var bounds = PlotPlacement.GetBounds(this);
+		foreach (var pose in poses)
 		{
-			if (!item.SupportsFieldPose || !live.FieldBodies.TryGetValue(item.Id, out var body) ||
-			    !_handlesByInstanceId.ContainsKey(item.Id)) return false;
-			var pose = (changes[body.ControlGroup] * GetInstanceTransform(item)).Orthonormalized();
-			var world = OriginTransform * pose;
-			var box = Obb.From(GAssetManager.GetBoundary(item.Asset.Id), pose);
-			if (!pose.IsFinite() || !OpenWorldZoneManager.IsWithinOpenWorld(world.Origin) ||
-			    !PlotPlacement.IsWithin(Obb.From(GAssetManager.GetBoundary(item.Asset.Id), world),
-			        OpenWorldZoneManager.GetOpenWorldBounds()) || occupied.Overlaps(box)) return false;
-			occupied.Add(item.Id, box);
-			poses.Add(item.Id, pose);
+			if (!ids.Add(pose.Id) || !_handlesByInstanceId.ContainsKey(pose.Id) ||
+			    _plot.Instances.GetInstance(pose.Id) is not { SupportsFieldPose: true } item ||
+			    !pose.Position.IsFinite() || !pose.Rotation.IsNormalized()) return false;
+			var box = PlotPlacement.GetBox(item.Asset.Id, pose.Position, pose.Rotation);
+			if (!PlotPlacement.IsWithin(box, bounds) || occupied.Overlaps(box)) return false;
+			if (PlotPlacement.OpenWorldFreeBuildEnabled && !IsStreaming)
+			{
+				var world = GridToWorld(pose.Position, pose.Rotation);
+				if (!OpenWorldZoneManager.IsWithinOpenWorld(world.Origin) ||
+				    !PlotPlacement.IsWithin(Obb.From(GAssetManager.GetBoundary(item.Asset.Id), world),
+					    OpenWorldZoneManager.GetOpenWorldBounds())) return false;
+			}
+			occupied.Add(pose.Id, box);
 		}
-		foreach (var item in items)
+		return true;
+	}
+
+	internal bool IsParkingInPlace { get; private set; }
+
+	internal void ApplyParkedPoses(ParkedPose[] poses)
+	{
+		WriteFieldPoses(poses);
+		IsParkingInPlace = true;
+		try { _plot.Despawn(); }
+		finally { IsParkingInPlace = false; }
+		MoveLocalCharacterClear();
+	}
+
+	private void WriteFieldPoses(ParkedPose[] poses)
+	{
+		foreach (var pose in poses)
 		{
-			var pose = poses[item.Id];
-			item.SetFieldPose(pose.Origin / GridToWorldScale, pose.Basis.GetRotationQuaternion());
+			var item = _plot.Instances.GetInstance(pose.Id)!;
+			item.SetFieldPose(pose.Position, pose.Rotation);
 			var handle = _handlesByInstanceId[item.Id];
 			handle.Transform = GetInstanceTransform(item);
 			handle.ResetPhysicsInterpolation();
@@ -121,7 +181,6 @@ public partial class PlotHandle
 			InstanceBoxes.Add(item.Id, Obb.From(GAssetManager.GetBoundary(item.Asset.Id), handle.Transform));
 		}
 		SyncWorldZonePositions();
-		return true;
 	}
 
 	internal bool BeginService(long controlBus = 0L)
@@ -212,8 +271,7 @@ public partial class PlotHandle
 		{
 			creation.VacateSeats();
 			creation.WakeNeighbors();
-			creation.QueueFree();
-			Creation = null;
+			DisposeFieldCreation();
 		}
 
 		GPlotManager.ForgetArbitration(this);

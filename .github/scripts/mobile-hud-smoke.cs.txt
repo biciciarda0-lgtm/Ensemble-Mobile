@@ -19,6 +19,7 @@ public partial class MobileHud
 		{
 			if (!ok) throw new InvalidOperationException("Vehicle template: " + what);
 		}
+		Require(VehicleTemplateLibrary.All.Count == 7, "expected seven presets");
 		var validIds = new HashSet<int>();
 		for (var i = 0; i <= 26; i++) validIds.Add(i);
 		for (var i = 100; i <= 126; i++) validIds.Add(i);
@@ -82,6 +83,7 @@ public partial class MobileHud
 		{
 			var tree = GetTree();
 			CheckTemplates();
+			GD.Print("DEV51_NATIVE_SEATS_OK 7/7");
 			foreach (var kind in Enum.GetValues<WheelArchetype>())
 			{
 				var (rubber, metal) = WheelMeshFactory.GetOrCreateMeshes(kind);
@@ -151,6 +153,14 @@ public partial class MobileHud
 			if (plot.Instances.Count == 0) SpawnTestVehicle();
 			for (int i = 0; i < 5; i++) await ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
 			if (plot.Instances.Count != 20) throw new InvalidOperationException($"Expected 20 vehicle parts, got {plot.Instances.Count}");
+			// Dev3 automatically starts physics after placement; enter the supported edit state first.
+			if (plot.IsSpawned)
+			{
+				var editHandle = ToolCommon.LocalHandle ?? throw new InvalidOperationException("Missing edit handle");
+				if (!editHandle.TryEditLocalGroup(plot.Instances.GetAll().First().Id))
+					throw new InvalidOperationException("Live vehicle edit failed");
+				for (int i = 0; i < 5; i++) await ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
+			}
 			var refs = plot.Instances.GetAll().Select(InstanceReference.From).ToArray();
 			var before = refs[0];
 			new MoveStructureAction(refs, Vector3.Up, 0).Submit();
@@ -160,7 +170,7 @@ public partial class MobileHud
 			for (int i = 0; i < 6; i++) await ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
 			var lifted = EnsembleRoot.Scripts.Creations.LiveCreation.ConnectedParts(plot.Instances.GetAll(),before.Id);
 			if (lifted.Length != 20) throw new InvalidOperationException($"Lift crossed vehicle boundary: {lifted.Length}");
-			new SetPlotSpawnedAction(true).Submit();
+			if (!plot.IsSpawned) new SetPlotSpawnedAction(true).Submit();
 			for (int i = 0; i < 10; i++) await ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
 			var handle = ToolCommon.LocalHandle ?? throw new InvalidOperationException("Missing plot handle");
 			if (handle.Creation is not { } creation || creation.Assemblies.Count != 22 || creation.Drives.Count != 2)
@@ -239,10 +249,71 @@ public partial class MobileHud
 			var benchCenter = handle.WorldToGrid(handle.BoundaryTransform.Origin);
 			var specs = Enumerable.Range(200,11).Select(id => new InstanceSpec(id,
 				benchCenter + new Vector3((id-205)*4,0,0),Quaternion.Identity,new Godot.Collections.Dictionary())).ToArray();
-			new AddInstancesAction(specs).Submit();
+			var cubes = Enumerable.Range(0, 8).Select(i => new InstanceSpec(0,
+				benchCenter + new Vector3(i - 4, 6, 12), Quaternion.Identity, new Godot.Collections.Dictionary())).ToArray();
+			new AddInstancesAction(specs.Concat(cubes).ToArray()).Submit();
 			for (int i=0;i<8;i++) await ToSignal(tree,SceneTree.SignalName.PhysicsFrame);
 			new SetPlotSpawnedAction(true).Submit();
 			for (int i=0;i<8;i++) await ToSignal(tree,SceneTree.SignalName.PhysicsFrame);
+			var blockBody = handle.Creation!.Assemblies.Single(a =>
+				a.GetChildren().OfType<AssetHandle>().Count(h => h.AssetId == 0) == 8);
+			var batchBlocks = blockBody.GetChildren().OfType<AssetHandle>().Where(h => h.AssetId == 0).ToArray();
+			var shapeCount = blockBody.GetShapeOwners().Count();
+			var submitted = new List<Transform3D>();
+			blockBody.BatchRigidBlocks(submitted.Add);
+			var batch = blockBody.GetChildren().OfType<MultiMeshInstance3D>().Single();
+			if (submitted.Count != 8 || batch.Multimesh.InstanceCount != 8 ||
+			    batchBlocks.Select(h => h.InstanceId).Distinct().Count() != 8 ||
+			    batchBlocks.Any(h => h.GetNode<MeshInstance3D>("Mesh").Visible ||
+			        !submitted.Any(p => (blockBody.GlobalTransform * p).IsEqualApprox(h.GlobalTransform))))
+				throw new InvalidOperationException("Block batch poses or identities changed");
+			// Dummy rendering returns identity for every readback, including translated instances.
+			if (DisplayServer.GetName() != "headless")
+			{
+				for (int i = 0; i < submitted.Count; i++)
+					if (!batch.Multimesh.GetInstanceTransform(i).IsEqualApprox(submitted[i]))
+						throw new InvalidOperationException("MultiMesh renderer transform mismatch");
+			}
+			else GD.Print("DEV53_RENDER_READBACK_SKIPPED headless");
+			if (batch.CustomAabb.Size.LengthSquared() <= 0f || batch.Multimesh.CustomAabb != batch.CustomAabb)
+				throw new InvalidOperationException("Block batch CustomAabb missing");
+			if (!batchBlocks[0].Instance.Properties.TryUpdate("_colorHex", "FF0000") || batch.Visible ||
+			    batchBlocks.Any(h => !h.GetNode<MeshInstance3D>("Mesh").Visible) ||
+			    shapeCount == 0 || blockBody.GetShapeOwners().Count() != shapeCount)
+				throw new InvalidOperationException("Block repaint or shape ownership failed");
+			// Dev5.3 Rev1 regressions: Excluded skip, culling guard, detach restore, idempotent RestoreRigidBlocks
+			await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+			var whiteBlocks = batchBlocks.Skip(1).ToArray();
+			var exPaint = whiteBlocks[0].GetComponent<EnsembleRoot.Scripts.Assets.Components.Paintable>()!;
+			var exMesh = whiteBlocks[0].GetNode<MeshInstance3D>("Mesh");
+			exPaint.Excluded.Add(exMesh);
+			blockBody.BatchRigidBlocks();
+			var exclBatch = blockBody.GetChildren().OfType<MultiMeshInstance3D>().Single(b => b.Visible);
+			if (exclBatch.Multimesh.InstanceCount != 6 || !exMesh.Visible)
+				throw new InvalidOperationException($"Excluded block was batched: count={exclBatch.Multimesh.InstanceCount}");
+			blockBody.RestoreRigidBlocks();
+			blockBody.RestoreRigidBlocks();
+			exPaint.Excluded.Remove(exMesh);
+			if (exclBatch.Visible || whiteBlocks.Any(h => !h.GetNode<MeshInstance3D>("Mesh").Visible))
+				throw new InvalidOperationException("RestoreRigidBlocks did not restore meshes");
+			exMesh.ExtraCullMargin = 0.5f;
+			blockBody.BatchRigidBlocks();
+			var cullBatch = blockBody.GetChildren().OfType<MultiMeshInstance3D>().Single(b => b.Visible);
+			if (cullBatch.Multimesh.InstanceCount != 6 || !exMesh.Visible)
+				throw new InvalidOperationException($"Custom-cull block was batched: count={cullBatch.Multimesh.InstanceCount}");
+			blockBody.RestoreRigidBlocks();
+			exMesh.ExtraCullMargin = 0f;
+			await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+			blockBody.BatchRigidBlocks();
+			var detachBatch = blockBody.GetChildren().OfType<MultiMeshInstance3D>().Single(b => b.Visible);
+			var detached = whiteBlocks[1];
+			var oldParent = detached.GetParent();
+			oldParent.RemoveChild(detached);
+			if (detachBatch.Visible || whiteBlocks.Any(h => !h.GetNode<MeshInstance3D>("Mesh").Visible))
+				throw new InvalidOperationException("Detaching batched block left ghost MultiMesh");
+			oldParent.AddChild(detached);
+			GD.Print("DEV53_BLOCKS_OK 8/8");
+			GD.Print("DEV53_REV1_MM_REGRESSIONS_OK 5/5");
 			var bench = handle.Creation!.Buses.Keys.Where(a=>a.AssetId is >=200 and <=207).ToArray();
 			if (bench.Length != 8) throw new InvalidOperationException($"Drive bench count {bench.Length}");
 			foreach (var device in bench)

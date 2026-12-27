@@ -109,7 +109,7 @@ public static class VehicleTemplateLibrary
 		["steerSide"] = steerSide
 	};
 
-	private static Dictionary MotorProps(double rpm, double torque, bool tcs = true) => new()
+	private static Dictionary MotorProps(double rpm, double torque, bool tcs = true, double tcsSlipLimit = 0.20) => new()
 	{
 		["speed"] = rpm,
 		["torque"] = torque,
@@ -117,7 +117,7 @@ public static class VehicleTemplateLibrary
 		["brakeBeforeReverse"] = true,
 		["torqueFalloff"] = true,
 		["tractionControl"] = tcs,
-		["tcsSlipLimit"] = 0.20,
+		["tcsSlipLimit"] = tcsSlipLimit,
 		["forwardKey"] = 87L,
 		["reverseKey"] = 83L
 	};
@@ -294,15 +294,15 @@ public static class VehicleTemplateLibrary
 		foreach (var side in new[] { -1, 1 })
 		{
 			var x = side * 0.50f;
-			// Front steered + driven corner
-			list.Add(Part(origin, 12, new Vector3(x, 1.50f, -1.00f), upright, SuspProps(32000, 2600)));
+			// Front steered + driven corner (balanced torque & damping prevents 4x-grip wheelspin without fake friction)
+			list.Add(Part(origin, 12, new Vector3(x, 1.50f, -1.00f), upright, SuspProps(24000, 3200)));
 			list.Add(Part(origin, 15, new Vector3(x, 1.00f, -1.00f), down, ServoProps(28.0, 2.0, 3.125, side)));
 			list.Add(Part(origin, 0, new Vector3(x, 0.50f, -1.00f), upright));
-			list.Add(Part(origin, 222, new Vector3(x + side * 0.50f, 0.50f, -1.00f), Shaft(side), MotorProps(side * 650.0, 1500.0)));
+			list.Add(Part(origin, 222, new Vector3(x + side * 0.50f, 0.50f, -1.00f), Shaft(side), MotorProps(side * 650.0, 750.0, tcs: true, tcsSlipLimit: 0.14)));
 			list.Add(Part(origin, 124, new Vector3(x + side * 1.0625f, 0.50f, -1.00f), Shaft(side)));
 
 			// Rear braked corner with real Disc Brake (206)
-			list.Add(Part(origin, 12, new Vector3(x, 1.50f, 1.00f), upright, SuspProps(32000, 2600)));
+			list.Add(Part(origin, 12, new Vector3(x, 1.50f, 1.00f), upright, SuspProps(24000, 3200)));
 			list.Add(Part(origin, 0, new Vector3(x, 1.00f, 1.00f), upright));
 			list.Add(Part(origin, 0, new Vector3(x, 0.50f, 1.00f), upright));
 			list.Add(Part(origin, 206, new Vector3(x + side * 0.39f, 0.50f, 1.00f), DiscRot(side), DiscBrakeProps(2500.0)));
@@ -538,7 +538,7 @@ public static class VehicleTemplateLibrary
 		var store = new VehicleControlGroupStore();
 		const long bus = 0;
 
-		var hasMotor = parts.Any(p => p.AssetId is 13 or >= 220 and <= 225);
+		var hasMotor = parts.Any(p => p.AssetId is 13 or >= 220 and <= 225 or >= 230 and <= 235);
 		var hasSteer = parts.Any(p => p.AssetId is 15 or 210);
 		var hasBrake = parts.Any(p => p.AssetId == 206);
 		var hasGearbox = parts.Any(p => p.AssetId == 200);

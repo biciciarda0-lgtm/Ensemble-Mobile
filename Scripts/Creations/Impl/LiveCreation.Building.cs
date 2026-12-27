@@ -65,7 +65,10 @@ public partial class LiveCreation
 
 			handle.Initialize(Plot, instance);
 			AddTicked(handle);
+			var start = _replicatedStates.Count;
 			AddReplicatedStates(handle);
+			if (!PlotHandle.IsStreaming)
+				_fieldAssetRanges[instance.Id] = (start, _replicatedStates.Count - start);
 			AddSeat(instance.Id, handle.GetComponent<Seat>());
 			AddBoundKeys(instance);
 			if (handle.Assembly is { } body && instance.Properties.Source.All.ContainsKey("controlBus"))
@@ -74,6 +77,10 @@ public partial class LiveCreation
 				Buses[handle] = instance.Properties.GetValue("controlBus").AsInt64();
 			}
 		}
+
+		if (!Main.IsHeadlessServer && ProjectSettings.GetSetting("ensemble/mobile/block_batches", OS.HasFeature("android")).AsBool())
+			foreach (var assembly in _assemblies)
+				assembly.BatchRigidBlocks();
 
 		_relayGate = new TokenGate(GetRelayRate(), GTimeProvider);
 		LogSummary(handles.Values.Sum(static handle => handle.Joints.Count));
@@ -213,15 +220,15 @@ public partial class LiveCreation
 	private void AddTicked(AssetHandle handle)
 	{
 		if (handle is ISimulationTicked ticked)
-			_ticked.Add((handle, ticked));
+			IndexTicked(handle, ticked);
 
 		foreach (var component in handle.Components.OfType<ISimulationTicked>())
-			_ticked.Add((handle, component));
+			IndexTicked(handle, component);
 	}
 
 	internal readonly Dictionary<int, Assembly> FieldBodies = [];
-	internal Transform3D FieldDelta(Assembly body) =>
-		(body.GlobalTransform * _home[body.Id].AffineInverse()).Orthonormalized();
+	internal Transform3D FieldDelta(Assembly body, Transform3D pose) =>
+		(pose * _home[body.Id].AffineInverse()).Orthonormalized();
 
 	private void AddAssembly(int id, WeldPart[] parts, Dictionary<int, AssetHandle> handles)
 	{
@@ -267,6 +274,9 @@ public partial class LiveCreation
 		assembly.IsSimulated = Plot.IsSimulatedLocally;
 		assembly.ResetPhysicsInterpolation();
 
+		if (!PlotHandle.IsStreaming)
+			_fieldBodyKeys.Add(string.Join(",", parts.OrderBy(p => p.Instance.Id).ThenBy(p => p.Piece)
+				.Select(p => $"{p.Instance.Id}:{p.Piece}")));
 		_assemblies.Add(assembly);
 		_home.Add(assembly.GlobalTransform);
 	}

@@ -85,13 +85,22 @@ public static class MechanicalAlignment
 		new("Output", MechanicalPortKind.RotatingOutput, new Vector3(0.20f, 0.20f, 0), new Vector3(1, 1, 0).Normalized())
 	];
 
-	private static readonly MechanicalPort[] TirePorts =
-	[
-		new("HubInner", MechanicalPortKind.RotatingInput, new Vector3(0, -0.25f, 0), Vector3.Down)
-	];
+	private static readonly Dictionary<int, MechanicalPort[]> TirePorts =
+		Wheels.WheelCatalog.All.ToDictionary(w => w.AssetId, w => new MechanicalPort[]
+		{
+			new("HubInner", MechanicalPortKind.RotatingInput, Vector3.Down * (.5f * w.Width), Vector3.Down)
+		});
+
+	private static readonly Dictionary<int, MechanicalPort[]> SizedMotorPorts =
+		MotorProfiles.SizedAll.ToDictionary(s => s.AssetId, s => new MechanicalPort[]
+		{
+			new("Base", MechanicalPortKind.FixedMount, new Vector3(0, s.BasePortY, 0), Vector3.Down),
+			new("Head", MechanicalPortKind.RotatingOutput, new Vector3(0, s.HeadPortY, 0), Vector3.Up)
+		});
 
 	public static IReadOnlyList<MechanicalPort> GetPorts(int assetId)
 	{
+		if (SizedMotorPorts.TryGetValue(assetId, out var sizedMotor)) return sizedMotor;
 		if (MotorProfiles.IsMotorAsset(assetId)) return MotorPorts;
 		return assetId switch
 		{
@@ -101,7 +110,7 @@ public static class MechanicalAlignment
 			203 => DriveshaftPorts,
 			207 => LongshaftPorts,
 			204 => AngleDrivePorts,
-			>= 120 and <= 126 => TirePorts,
+			_ when TirePorts.TryGetValue(assetId, out var tire) => tire,
 			_ => []
 		};
 	}
@@ -177,5 +186,66 @@ public static class MechanicalAlignment
 			}
 		}
 		return best;
+	}
+
+	/// <summary>
+	///     Returns 0.5 grid cells for positive even cell widths (e.g. 2, 4) so the part centerline
+	///     aligns onto an integer shaft axis rather than drifting by half a cell; 0 for odd widths.
+	/// </summary>
+	public static float ComputeHalfCellOffset(float widthCells)
+	{
+		if (!float.IsFinite(widthCells) || widthCells <= 0f)
+			return 0f;
+		var rounded = MathF.Round(widthCells);
+		if (MathF.Abs(widthCells - rounded) > 0.05f)
+			return 0f;
+		return ((int)rounded & 1) == 0 ? 0.5f : 0f;
+	}
+
+	/// <summary>Selects the primary rotating input port (or fixed motor Base) used for shaft-centered snapping.</summary>
+	public static bool TryGetPreferredInputPort(int assetId, out MechanicalPort port)
+	{
+		var ports = GetPorts(assetId);
+		for (var i = 0; i < ports.Count; i++)
+		{
+			if (ports[i].Kind == MechanicalPortKind.RotatingInput)
+			{
+				port = ports[i];
+				return true;
+			}
+		}
+		for (var i = 0; i < ports.Count; i++)
+		{
+			if (ports[i].Kind == MechanicalPortKind.FixedMount)
+			{
+				port = ports[i];
+				return true;
+			}
+		}
+		port = null!;
+		return false;
+	}
+
+	/// <summary>
+	///     Computes the exact shaft-centered local plot grid position in the hub's orthonormal frame.
+	///     Shared across preview and placement so 30°, 40°, 90°, and arbitrary rotations match identically
+	///     without half-cell offset drift on even-width wheels, motors, differentials, or transmissions.
+	/// </summary>
+	public static Vector3 ComputeShaftCenteredOrigin(
+		Transform3D hubLocalTransform,
+		Vector3 hubLocalOutputFace,
+		Vector3 hubLocalOutputAxis,
+		Quaternion placementRotation,
+		Vector3 partInputLocalOffset,
+		float gridToWorldScale)
+	{
+		var frame = hubLocalTransform.Basis.Orthonormalized();
+		var axisWorld = (frame * hubLocalOutputAxis).Normalized();
+		var portWorld = hubLocalTransform.Origin + frame * hubLocalOutputFace;
+		var inputOffsetWorld = new Basis(placementRotation) * partInputLocalOffset;
+		var scale = MathF.Max(gridToWorldScale, 1e-4f);
+		// Align the part's exact input port directly onto the hub's output face along the shaft axis.
+		var originWorld = portWorld - inputOffsetWorld;
+		return float.IsFinite(axisWorld.LengthSquared()) ? originWorld / scale : Vector3.Zero;
 	}
 }

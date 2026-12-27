@@ -113,6 +113,7 @@ public partial class MobileHud
 		{
 			"menu"=>"M5 7H27 M5 16H27 M5 25H27",
 			"world"=>"M16 3A13 13 0 1 1 15.99 3 M3 16H29 M16 3Q5 16 16 29Q27 16 16 3",
+			"check"=>"M6 16L13 23L27 8",
 			"play"=>"M9 4L27 16 9 28Z",
 			"stop"=>"M7 7H25V25H7Z",
 			"tools"=>"M19 4A7 7 0 0 0 11 13L3 22 9 28 18 19A8 8 0 0 0 28 9L22 14 17 9 22 4Z",
@@ -149,7 +150,7 @@ public partial class MobileHud
 		b.CustomMinimumSize=Vector2.One*size;
 		b.Size=Vector2.One*size;
 		b.AddThemeStyleboxOverride("normal",MakeStyle(key switch {
-			"play" or "block"=>new Color(.04f,.49f,.41f,.91f),
+			"play" or "check" or "block"=>new Color(.04f,.49f,.41f,.91f),
 			"stop" or "bin"=>new Color(.67f,.18f,.15f,.86f),
 			_=>new Color(.045f,.09f,.14f,.73f)},80));
 		b.AddThemeStyleboxOverride("hover",MakeStyle(new Color(.16f,.33f,.46f,.78f),80));

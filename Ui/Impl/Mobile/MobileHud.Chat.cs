@@ -24,6 +24,8 @@ public partial class MobileHud
 	private readonly ChatRateLimiter _chatRateLimiter = new(3, 3.0);
 	private readonly ChatMuteList _chatMuteList = new();
 	private readonly Dictionary<string, string> _knownPlayers = new(StringComparer.Ordinal);
+	private readonly HashSet<string> _chatCurrentIdsBuffer = new(StringComparer.Ordinal);
+	private readonly List<string> _chatRemovedIdsBuffer = [];
 	private double _chatClock;
 	private double _playerPollTimer;
 	private SessionMode _lastChatSessionMode = SessionMode.SinglePlayer;
@@ -181,7 +183,8 @@ public partial class MobileHud
 
 	private void ReleaseChatFocus()
 	{
-		_chatInput?.ReleaseFocus();
+		if (GodotObject.IsInstanceValid(_chatInput) && _chatInput!.IsInsideTree() && _chatInput.HasFocus())
+			_chatInput.ReleaseFocus();
 		OnChatInputFocusExited();
 	}
 
@@ -304,13 +307,13 @@ public partial class MobileHud
 		_playerPollTimer = 0;
 		if (GPlayers.GetAll() is { } players)
 		{
-			var currentIds = new HashSet<string>(StringComparer.Ordinal);
+			_chatCurrentIdsBuffer.Clear();
 			foreach (var pl in players)
 			{
-				var cleanName = ChatText.ShortenName(pl.Name);
-				currentIds.Add(pl.Id);
+				_chatCurrentIdsBuffer.Add(pl.Id);
 				if (!_knownPlayers.ContainsKey(pl.Id))
 				{
+					var cleanName = ChatText.ShortenName(pl.Name);
 					_knownPlayers[pl.Id] = cleanName;
 					if (_knownPlayers.Count > 1)
 					{
@@ -321,8 +324,14 @@ public partial class MobileHud
 					}
 				}
 			}
-			foreach (var (oldId, oldName) in _knownPlayers.Where(kv => !currentIds.Contains(kv.Key)).ToArray())
+			_chatRemovedIdsBuffer.Clear();
+			foreach (var id in _knownPlayers.Keys)
+				if (!_chatCurrentIdsBuffer.Contains(id))
+					_chatRemovedIdsBuffer.Add(id);
+			for (var i = 0; i < _chatRemovedIdsBuffer.Count; i++)
 			{
+				var oldId = _chatRemovedIdsBuffer[i];
+				var oldName = _knownPlayers[oldId];
 				_knownPlayers.Remove(oldId);
 				_chatRateLimiter.Remove(oldId);
 				PostChatMessageAction.ClearPlayerState(oldId);

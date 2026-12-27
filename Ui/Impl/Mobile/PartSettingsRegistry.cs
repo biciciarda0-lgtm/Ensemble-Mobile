@@ -82,7 +82,7 @@ public static class PartSettingsRegistry
 
 	public static string GetCompatibilityKind(IReadOnlyCollection<string> propertyKeys, int assetId, string assetName)
 	{
-		if (assetId is 13 or (>= 220 and <= 225))
+		if (assetId is 13 or (>= 220 and <= 225) or (>= 230 and <= 235))
 			return "motor";
 		if (assetId is 200 or 201 or 202 or 203 or 204 or 205 or 206 or 207)
 			return $"drivetrain_{assetId}";

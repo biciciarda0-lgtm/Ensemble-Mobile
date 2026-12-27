@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using EnsembleRoot.Autoloading;
+using EnsembleRoot.Common.Diagnostics;
 using EnsembleRoot.Common.Utils;
 using Godot;
 using Serilog;
@@ -31,12 +32,15 @@ public partial class Watchdog : Node, IAutoload
 	private readonly CancellationTokenSource _cts = new();
 	private Thread? _pollThread;
 	private int _paused;
+	private long _resumeUntil;
 	public static event Action? Resumed;
 	public override void _Notification(int what)
 	{
 		if (what == NotificationApplicationPaused) Volatile.Write(ref _paused, 1);
-		if (what == NotificationApplicationResumed)
+		if (what == NotificationApplicationResumed && Volatile.Read(ref _paused) != 0)
 		{
+			// Bounded allowance only for the first draw after a real pause.
+			Volatile.Write(ref _resumeUntil, Stopwatch.GetTimestamp() + 2 * Stopwatch.Frequency);
 			Heartbeat();
 			Volatile.Write(ref _paused, 0);
 			Resumed?.Invoke();
@@ -70,13 +74,21 @@ public partial class Watchdog : Node, IAutoload
 	}
 #endif
 
-	public override void _Process(double delta) => Heartbeat();
+	public override void _Process(double delta)
+	{
+		Heartbeat();
+		if (Volatile.Read(ref _resumeUntil) != 0) Volatile.Write(ref _resumeUntil, 0);
+	}
 
 	private static void Heartbeat() => Volatile.Write(ref _heartbeatFlag, 1);
 
 	private static void OnMissed(int missCount)
 	{
-		if (missCount == 1) Log.Warning("{Class} heartbeat missed: {Count} / {MaxCount}", nameof(Watchdog), missCount, TimeoutMissCount);
+		if (missCount == 1)
+		{
+			PerfTelemetryRecorder.Shared.RecordWarning("watchdog", "heartbeat_missed");
+			Log.Warning("{Class} heartbeat missed: {Count} / {MaxCount}", nameof(Watchdog), missCount, TimeoutMissCount);
+		}
 
 		if (missCount < TimeoutMissCount)
 			return;
@@ -98,7 +110,8 @@ public partial class Watchdog : Node, IAutoload
 
 			while (!_cts.Token.WaitHandle.WaitOne(PollInterval))
 				if (
-					Volatile.Read(ref _paused) != 0 || Interlocked.Exchange(ref _heartbeatFlag, 0) is 1 || HangDetection.IsSuspended ||
+					Volatile.Read(ref _paused) != 0 || Stopwatch.GetTimestamp() < Volatile.Read(ref _resumeUntil) ||
+					Interlocked.Exchange(ref _heartbeatFlag, 0) is 1 || HangDetection.IsSuspended ||
 					Debugger.IsAttached)
 					missCount = 0;
 				else

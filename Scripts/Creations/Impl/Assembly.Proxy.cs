@@ -6,12 +6,28 @@ namespace EnsembleRoot.Scripts.Creations;
 
 public partial class Assembly
 {
+	internal bool TryReadChassis(bool saving, out Transform3D pose)
+	{
+		if (IsSimulated)
+		{
+			pose = GlobalTransform;
+			return saving || (LinearVelocity.LengthSquared() <= 1f && AngularVelocity.LengthSquared() <= .25f);
+		}
+		pose = default;
+		if (_proxyStateCount == 0) return false;
+		ref readonly var last = ref _proxyStates[_proxyStateCount - 1];
+		if (!double.IsFinite(last.Time)) return false;
+		pose = last.Transform;
+		return saving || (last.LinearVelocity.LengthSquared() <= 1f && last.AngularVelocity.LengthSquared() <= .25f);
+	}
+
 	private const int ProxyBufferSize = 4;
 	private const float ProxySnapDistance = 8f;
 	private const double MaxProxyExtrapolation = 1 / 10d;
 
 	private readonly ProxyState[] _proxyStates = new ProxyState[ProxyBufferSize];
 	private int _proxyStateCount;
+	private bool _atExtrapolationLimit;
 
 	// A velocity change beyond twice gravity's means the body hit something between the two states, so a curve would
 	// overshoot into it. Weaker gravity than the default changes nothing an impact would.
@@ -71,8 +87,14 @@ public partial class Assembly
 		ref readonly var latest = ref _proxyStates[_proxyStateCount - 1];
 		Transform3D transform;
 
+		// A stale packet cannot move the proxy past the extrapolation cap. A new
+		// packet, clock rewind or hand-off invalidates this fast path.
+		var age = time - latest.Time;
+		var capped = age >= MaxProxyExtrapolation;
+		if (capped && _atExtrapolationLimit) return;
+		_atExtrapolationLimit = capped;
 		if (time >= latest.Time)
-			transform = Extrapolate(latest, Math.Min(time - latest.Time, MaxProxyExtrapolation));
+			transform = Extrapolate(latest, Math.Min(age, MaxProxyExtrapolation));
 		else
 		{
 			var index = _proxyStateCount - 2;
@@ -167,13 +189,23 @@ public partial class Assembly
 		JumpProxy(Extrapolate(latest, Math.Clamp(time - latest.Time, 0, MaxProxyExtrapolation)));
 		IsSimulated = true;
 
-		LinearVelocity = latest.LinearVelocity;
-		AngularVelocity = latest.AngularVelocity;
-		Sleeping = latest.IsAtRest;
+		if (latest.IsAtRest)
+		{
+			LinearVelocity = Vector3.Zero;
+			AngularVelocity = Vector3.Zero;
+			Sleeping = true;
+		}
+		else
+		{
+			LinearVelocity = latest.LinearVelocity;
+			AngularVelocity = latest.AngularVelocity;
+			Sleeping = false;
+		}
 	}
 
 	private void PushProxyState(in ProxyState state)
 	{
+		_atExtrapolationLimit = false;
 		if (_proxyStateCount is ProxyBufferSize)
 			Array.Copy(_proxyStates, 1, _proxyStates, 0, --_proxyStateCount);
 
@@ -183,6 +215,7 @@ public partial class Assembly
 	// The proxy holds where it was last placed, and its timeline starts over with the next received state
 	private void HoldProxy()
 	{
+		_atExtrapolationLimit = false;
 		_proxyStates[0] = new ProxyState(double.NegativeInfinity, ProxyTransform, Vector3.Zero, Vector3.Zero);
 		_proxyStateCount = 1;
 	}
@@ -207,6 +240,11 @@ public partial class Assembly
 		Vector3 LinearVelocity,
 		Vector3 AngularVelocity)
 	{
-		public bool IsAtRest => LinearVelocity == Vector3.Zero && AngularVelocity == Vector3.Zero;
+		// Small squared thresholds let settled remote vehicles sleep instead of drifting on FP noise.
+		private const float RestLinearSpeedSq = 0.0004f;  // 0.02 m/s
+		private const float RestAngularSpeedSq = 0.0009f; // 0.03 rad/s
+		public bool IsAtRest =>
+			LinearVelocity.LengthSquared() <= RestLinearSpeedSq &&
+			AngularVelocity.LengthSquared() <= RestAngularSpeedSq;
 	}
 }

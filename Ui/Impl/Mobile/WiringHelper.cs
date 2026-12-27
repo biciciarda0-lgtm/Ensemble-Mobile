@@ -87,7 +87,7 @@ public static class WiringHelper
 	public static WireConnectionType SuggestConnectionType(int assetId, IReadOnlyCollection<string> propertyKeys) =>
 		assetId switch
 		{
-			13 or >= 220 and <= 225 => WireConnectionType.ThrottleReverse,
+			13 or >= 220 and <= 225 or >= 230 and <= 235 => WireConnectionType.ThrottleReverse,
 			15 or 210 => WireConnectionType.Steering,
 			206 => WireConnectionType.Brake,
 			200 => WireConnectionType.GearShift,
@@ -160,7 +160,7 @@ public static class WiringHelper
 		201 => turkish ? "Öneri: Diferansiyel kilidi" : "Tip: Diff lock control",
 		206 => turkish ? "Öneri: Fren kontrolü" : "Tip: Brake control",
 		20 => turkish ? "Öneri: Hidrolik piston kontrolü" : "Tip: Hydraulic piston control",
-		13 or >= 220 and <= 225 => turkish ? "Öneri: Gaz ve geri sürüş" : "Tip: Throttle & reverse",
+		13 or >= 220 and <= 225 or >= 230 and <= 235 => turkish ? "Öneri: Gaz ve geri sürüş" : "Tip: Throttle & reverse",
 		15 or 210 => turkish ? "Öneri: Direksiyon kontrolü" : "Tip: Steering control",
 		_ => turkish ? "Kaynak seç → hedef parçaya dokun" : "Pick source → tap target part"
 	};

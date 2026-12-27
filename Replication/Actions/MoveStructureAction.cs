@@ -34,6 +34,7 @@ public readonly record struct MoveStructureAction(IReadOnlyList<InstanceReferenc
 			return Reject("Invalid move.");
 		if (GPlotManager.GetHandleOrNull(plot.Id) is not { } handle)
 			return Reject("Plot not found.");
+		if (Instances.Any(i => handle.IsRetainedFieldInstance(i.Id))) return Reject("Structure is live.");
 		var ids = Instances.Select(static x => x.Id).ToHashSet();
 		if (ids.Count != Instances.Count || Instances.Any(x => x.Resolve(plot) is null))
 			return Reject("Structure changed.");
@@ -43,7 +44,7 @@ public readonly record struct MoveStructureAction(IReadOnlyList<InstanceReferenc
 		{
 			var (position, rotation) = Destination(item, pivot, Delta, Turns);
 			var box = PlotPlacement.GetBox(item.AssetId, position, rotation);
-			if (!PlotPlacement.IsWithin(box, PlotPlacement.GetBounds(handle)))
+			if (!PlotPlacement.IsWithin(box, PlotPlacement.GetBounds(handle)) || !handle.CanBuildAgainstRetained(box))
 				return Reject("Move outside plot.");
 			handle.InstanceBoxes.Query(box, candidates);
 			foreach (var id in candidates)

@@ -1,9 +1,11 @@
+using EnsembleRoot.Scripts.Creations;
 using EnsembleRoot.Common.Input;
 using EnsembleRoot.Common.Utils;
 using EnsembleRoot.Scripts.Players;
 using EnsembleRoot.Scripts.Assets;
+using EnsembleRoot.Scripts.Plots;
+using EnsembleRoot.BuildAssets.Mechanics.Hinges;
 using EnsembleRoot.Scripts.World;
-using EnsembleRoot.Tooling.Tools;
 using Godot;
 
 namespace EnsembleRoot.Ui.Mobile;
@@ -14,7 +16,51 @@ public partial class MobileHud
 	private int _lesson;
 	private AudioStreamPlayer? _jetSound;
 	private AudioStreamPlayer? _ambientWindSound;
-	private AudioStreamPlayer3D? _driveSound;
+	private const int MaxMotorVoices = 4;
+	private const float MaxMotorAudioDistanceSq = 48f * 48f;
+
+	private readonly struct MotorCandidate
+	{
+		public readonly ulong MotorId;
+		public readonly ulong PlotId;
+		public readonly int ControlGroup;
+		public readonly int AssetId;
+		public readonly float RpmRatio;
+		public readonly float LoadFactor;
+		public readonly float Score;
+		public readonly Vector3 Position;
+		public readonly float VehicleSpeed;
+
+		public MotorCandidate(
+			ulong motorId,
+			ulong plotId,
+			int controlGroup,
+			int assetId,
+			float rpmRatio,
+			float loadFactor,
+			float score,
+			Vector3 position,
+			float vehicleSpeed)
+		{
+			MotorId = motorId;
+			PlotId = plotId;
+			ControlGroup = controlGroup;
+			AssetId = assetId;
+			RpmRatio = rpmRatio;
+			LoadFactor = loadFactor;
+			Score = score;
+			Position = position;
+			VehicleSpeed = vehicleSpeed;
+		}
+	}
+
+	private AudioStreamWav? _motorLoopStream;
+	private readonly AudioStreamPlayer3D?[] _motorVoices = new AudioStreamPlayer3D?[MaxMotorVoices];
+	private readonly ulong[] _voiceMotorIds = new ulong[MaxMotorVoices];
+	private readonly float[] _voiceLastPitch = new float[MaxMotorVoices];
+	private readonly float[] _voiceLastDb = new float[MaxMotorVoices];
+	private readonly MotorCandidate[] _motorCandidates = new MotorCandidate[MaxMotorVoices];
+	private int _motorCandidateCount;
 	private AudioStreamPlayer3D? _surfaceSound;
 	private AudioStreamPlayer3D? _brakeSound;
 	private CpuParticles3D? _dustParticles;
@@ -77,6 +123,17 @@ public partial class MobileHud
 				overlay.Call("toggle_overlay");
 		};
 		settings.AddChild(perfBtn);
+
+		var recordBtn = MakeButton(L("Performans kaydı başlat/durdur", "Start/stop performance capture"), 280, 52, ButtonBg);
+		recordBtn.Pressed += () =>
+		{
+			if (Main.Instance is not { } main) return;
+			main.SetPerfRecording(!main.IsPerfRecording);
+			recordBtn.Text = main.IsPerfRecording
+				? L("Kaydı durdur (aktif)", "Stop capture (active)")
+				: L("Performans kaydı başlat", "Start performance capture");
+		};
+		settings.AddChild(recordBtn);
 	}
 
 	private void NextHint()
@@ -88,7 +145,7 @@ public partial class MobileHud
 			2 => L("Nişan al • küple ekle, çöple sil   ›","Aim • place with cube, remove with bin   ›"),
 			3 => L("Motor miline tekerlek tak   ›","Place a wheel on a motor shaft   ›"),
 			4 => L("Kablo • koltuk seç, kanal seç, motora bağla   ›","Wire • seat, channel, then motor   ›"),
-			5 => L("Başlat • koltuğa yaklaş, sağdan gaz ver   ›","Play • approach seat, accelerate on right   ›"),
+			5 => L("Koltuğa yaklaş, OTUR’a dokun, sağdan gaz ver   ›","Approach seat, tap SIT, accelerate on right   ›"),
 			6 => L("Uçuş için zıplamaya çift dokun   ×","Double tap jump for flight   ×"),
 			_ => ""
 		};
@@ -106,8 +163,12 @@ public partial class MobileHud
 		{
 			var phase=MathF.Tau*i/rate;
 			noise += .33f*(rng.NextSingle()*2-1-noise);
-			var sample=motor ? .45f*MathF.Sin(phase*64)+.2f*MathF.Sin(phase*128)+noise*.22f : noise;
-			var pcm=(short)(sample*16000);
+			// Add mid-range harmonics so motors remain clearly audible on small phone speakers
+			// whose acoustic response rolls off steeply below ~180 Hz.
+			var sample=motor
+				? .30f*MathF.Sin(phase*128)+.28f*MathF.Sin(phase*192)+.18f*MathF.Sin(phase*256)+.10f*MathF.Sin(phase*320)+noise*.16f
+				: noise;
+			var pcm=(short)(Math.Clamp(sample, -0.95f, 0.95f)*(motor ? 27500f : 16000f));
 			bytes[2*i]=(byte)pcm;
 			bytes[2*i+1]=(byte)(pcm>>8);
 		}
@@ -169,6 +230,42 @@ public partial class MobileHud
 		AddChild(_dustParticles);
 	}
 
+	private float _lastAmbientPitch = -1f;
+	private float _lastAmbientDb = float.NaN;
+	private ulong _audioMotorId;
+
+	private void StopMotorVoices()
+	{
+		for (var i = 0; i < MaxMotorVoices; i++)
+		{
+			var voice = _motorVoices[i];
+			if (voice is not null && IsInstanceValid(voice) && voice.Playing)
+				voice.Stop();
+			_voiceMotorIds[i] = 0;
+			_voiceLastPitch[i] = -1f;
+			_voiceLastDb[i] = float.NaN;
+		}
+		_motorCandidateCount = 0;
+	}
+
+	private void StopVehicleAudio()
+	{
+		StopMotorVoices();
+		_surfaceSound?.Stop();
+		_brakeSound?.Stop();
+		if (_dustParticles is not null) _dustParticles.Emitting = false;
+		_prevSpeed = 0f;
+		_audioMotorId = 0;
+	}
+
+	private void StopFeedbackAudio()
+	{
+		StopVehicleAudio();
+		_jetSound?.Stop();
+		_ambientWindSound?.Stop();
+		_soundClock = 0;
+	}
+
 	private void UpdateAmbientAudio(Vector3 playerPos)
 	{
 		if (_ambientLevel <= 0.001f)
@@ -194,19 +291,76 @@ public partial class MobileHud
 			_ => 0.90f
 		};
 		var gain = _ambientLevel * (0.38f + altBoost * 0.45f + (biome == WorldBiomeKind.Forest ? 0.16f : 0f));
-		_ambientWindSound.PitchScale = biomePitch;
-		_ambientWindSound.VolumeDb = Mathf.LinearToDb(Math.Clamp(gain, 0.02f, 1f)) - 14f;
+		var targetDb = Mathf.LinearToDb(Math.Clamp(gain, 0.02f, 1f)) - 14f;
+		if (MathF.Abs(biomePitch - _lastAmbientPitch) > 0.005f)
+		{
+			_lastAmbientPitch = biomePitch;
+			_ambientWindSound.PitchScale = biomePitch;
+		}
+		if (!float.IsFinite(_lastAmbientDb) || MathF.Abs(targetDb - _lastAmbientDb) > 0.05f)
+		{
+			_lastAmbientDb = targetDb;
+			_ambientWindSound.VolumeDb = targetDb;
+		}
 		if (!_ambientWindSound.Playing) _ambientWindSound.Play();
+	}
+
+	// Relative spin about the actual shaft, not vehicle yaw or rotation of the entire chassis.
+	public static float MotorAudioSpin(Vector3 headVelocity, Vector3 baseVelocity, Vector3 shaftAxis)
+	{
+		var spin = MathF.Abs((headVelocity - baseVelocity).Dot(shaftAxis.Normalized()));
+		return float.IsFinite(spin) ? spin : 0f;
+	}
+
+	// Keeps at most MaxMotorVoices active candidates, deduplicated by VehicleKey so
+	// a single vehicle with multiple motors never occupies more than one voice slot.
+	private void InsertMotorCandidate(in MotorCandidate candidate)
+	{
+		for (var i = 0; i < _motorCandidateCount; i++)
+		{
+			if (_motorCandidates[i].PlotId != candidate.PlotId || _motorCandidates[i].ControlGroup != candidate.ControlGroup) continue;
+			if (candidate.Score <= _motorCandidates[i].Score) return;
+			_motorCandidates[i] = candidate;
+			while (i > 0 && _motorCandidates[i].Score > _motorCandidates[i - 1].Score)
+			{
+				(_motorCandidates[i], _motorCandidates[i - 1]) = (_motorCandidates[i - 1], _motorCandidates[i]);
+				i--;
+			}
+			return;
+		}
+
+		int insertAt;
+		if (_motorCandidateCount < MaxMotorVoices)
+		{
+			insertAt = _motorCandidateCount++;
+		}
+		else
+		{
+			if (candidate.Score <= _motorCandidates[MaxMotorVoices - 1].Score) return;
+			insertAt = MaxMotorVoices - 1;
+		}
+		_motorCandidates[insertAt] = candidate;
+		while (insertAt > 0 && _motorCandidates[insertAt].Score > _motorCandidates[insertAt - 1].Score)
+		{
+			(_motorCandidates[insertAt], _motorCandidates[insertAt - 1]) = (_motorCandidates[insertAt - 1], _motorCandidates[insertAt]);
+			insertAt--;
+		}
 	}
 
 	private void AudioTick(double delta)
 	{
 		_soundClock += delta;
 		if (_soundClock < .08 || Main.IsHeadlessServer) return;
-		_soundClock=0;
-
-		if (PlayerManager.Instance?.LocalHandle is { } localPlayer)
-			UpdateAmbientAudio(localPlayer.Body.GlobalPosition);
+		var sampleSeconds = (float)_soundClock;
+		_soundClock = 0;
+		if (!GSessionManager.IsActive || PlayerManager.Instance?.LocalHandle is not { } player ||
+		    !IsInstanceValid(player.Body))
+		{
+			StopFeedbackAudio();
+			return;
+		}
+		var playerPos = player.Body.GlobalPosition;
+		UpdateAmbientAudio(playerPos);
 
 		if (TouchInput.Flying && _soundLevel > 0)
 		{
@@ -217,51 +371,116 @@ public partial class MobileHud
 		}
 		else _jetSound?.Stop();
 
-		var peak=.5f;
-		var peakAssetId = MotorProfiles.LegacyMotorId;
-		var peakRpmRatio = 0f;
-		var source=Vector3.Zero;
-		var vehicleSpeed = 0f;
-		if (_soundLevel>0 && ToolCommon.LocalHandle?.Creation is { } live && PlayerManager.Instance?.LocalHandle is { } player)
+		_motorCandidateCount = 0;
+		TelemetrySample telemetrySample = default;
+		// Buses are already populated by the live creation. Enumerate current entries
+		// at audio rate (not physics rate), keeping at most 1 voice per vehicle control group
+		// so a multi-motor rig cannot starve nearby multiplayer vehicles.
+		if (_soundLevel > 0 && WorldManager.Instance?.World?.GetNodeOrNull<PlotManager>("Plots") is { } plots)
 		{
-			foreach (var part in live.Buses.Keys)
+			foreach (var plot in plots.AudioHandles)
 			{
-				var assetId = part.Instance.Asset.Id;
-				if (!part.IsIntact || !MotorProfiles.IsMotorAsset(assetId) || part.Pieces.Count==0 || part.Pieces[0].Assembly is not { } head ||
-				    part.Assembly is not { } body || body.GlobalPosition.DistanceSquaredTo(player.Body.GlobalPosition)>900) continue;
-				var spin=(head.AngularVelocity-body.AngularVelocity).Length();
-				if (spin>peak)
+				if (!IsInstanceValid(plot) || plot.Creation is not { } live) continue;
+				foreach (var part in live.Buses.Keys)
 				{
-					peak=spin;
-					peakAssetId = assetId;
-					var rpm = spin * 60f / MathF.Tau;
+					if (part is not Motor motor || !IsInstanceValid(motor) || !motor.IsIntact ||
+					    !IsInstanceValid(motor.Base) || !IsInstanceValid(motor.Head) || !IsInstanceValid(motor.Hinge) ||
+					    motor.Head.Assembly is not { } head || motor.Base.Assembly is not { } body ||
+					    !IsInstanceValid(head) || !IsInstanceValid(body) || ReferenceEquals(head, body)) continue;
+					var pos = body.GlobalPosition;
+					var distanceSquared = pos.DistanceSquaredTo(playerPos);
+					if (!float.IsFinite(distanceSquared) || distanceSquared > MaxMotorAudioDistanceSq) continue;
+					var spin = MotorAudioSpin(head.AngularVelocity, body.AngularVelocity, motor.Hinge.GlobalBasis.Z);
+					var assetId = motor.Instance.Asset.Id;
 					var refRpm = (float)(MotorProfiles.Get(assetId)?.DefaultRpm ?? 200.0);
-					peakRpmRatio = refRpm > 1f ? rpm / refRpm : 0f;
-					source=body.GlobalPosition;
-					vehicleSpeed=body.LinearVelocity.Length();
+					var rpm = spin * 60f / MathF.Tau;
+					var rpmRatio = rpm / Math.Max(refRpm, 1f);
+					var loadFactor = Math.Clamp(rpmRatio * 0.65f, 0f, 1f);
+					var hasActiveTelemetry = false;
+					if (motor is ITelemetrySource sourceTelemetry && sourceTelemetry.TelemetryKind == TelemetryPartKind.Motor)
+					{
+						telemetrySample = default;
+						sourceTelemetry.ReadTelemetry(ref telemetrySample);
+						var targetRpmAbs = MathF.Abs(telemetrySample.ValueA);
+						var measuredRpmAbs = MathF.Abs(telemetrySample.ValueB);
+						if (targetRpmAbs > 1f || measuredRpmAbs > 1f)
+						{
+							hasActiveTelemetry = true;
+							var effectiveRpm = MathF.Max(rpm, measuredRpmAbs);
+							rpmRatio = effectiveRpm / Math.Max(refRpm, 1f);
+							var demand = Math.Clamp(targetRpmAbs / Math.Max(refRpm, 1f), 0f, 1f);
+							var slipLoad = targetRpmAbs > 1f ? Math.Clamp((targetRpmAbs - measuredRpmAbs) / targetRpmAbs, 0f, 1f) : 0f;
+							loadFactor = Math.Clamp(MathF.Max(demand * 0.75f, slipLoad), 0f, 1f);
+						}
+					}
+					if (spin <= 0.35f && !hasActiveTelemetry) continue;
+					var id = motor.GetInstanceId();
+					var score = (0.25f + Math.Clamp(rpmRatio, 0f, 1.5f) + 0.35f * loadFactor) / (1f + distanceSquared / 24f);
+					if (id == _audioMotorId) score *= 1.15f;
+					var candidate = new MotorCandidate(id, plot.GetInstanceId(), body.ControlGroup, assetId, rpmRatio, loadFactor, score, pos, body.LinearVelocity.Length());
+					InsertMotorCandidate(in candidate);
 				}
 			}
 		}
-
-		if (peak <= .5f)
+		if (_motorCandidateCount == 0)
 		{
-			_driveSound?.Stop();
-			_surfaceSound?.Stop();
-			_brakeSound?.Stop();
-			if (_dustParticles is not null) _dustParticles.Emitting = false;
-			_prevSpeed = 0f;
+			StopVehicleAudio();
 			return;
 		}
 
-		if (_driveSound == null)
+		// Update bounded voice pool (reusing one shared AudioStreamWav across all voices).
+		_motorLoopStream ??= Loop(true);
+		for (var i = 0; i < MaxMotorVoices; i++)
 		{
-			_driveSound=new AudioStreamPlayer3D { Stream=Loop(true), MaxDistance=36, UnitSize=4 };
-			AddChild(_driveSound);
+			if (i >= _motorCandidateCount)
+			{
+				var unused = _motorVoices[i];
+				if (unused is not null && IsInstanceValid(unused) && unused.Playing)
+					unused.Stop();
+				_voiceMotorIds[i] = 0;
+				_voiceLastPitch[i] = -1f;
+				_voiceLastDb[i] = float.NaN;
+				continue;
+			}
+
+			ref readonly var c = ref _motorCandidates[i];
+			var voice = _motorVoices[i];
+			if (voice is null || !IsInstanceValid(voice))
+			{
+				voice = new AudioStreamPlayer3D { Stream = _motorLoopStream, MaxDistance = 48f, UnitSize = 8f };
+				_motorVoices[i] = voice;
+				AddChild(voice);
+			}
+			var targetPitch = Math.Clamp(MotorProfiles.GetPitchScale(c.AssetId, c.RpmRatio), 0.45f, 3.0f);
+			var targetDb = MotorProfiles.GetMotorGainDb(c.AssetId, c.RpmRatio, c.LoadFactor, _soundLevel);
+			if (_voiceMotorIds[i] != c.MotorId || voice.GlobalPosition.DistanceSquaredTo(c.Position) > 0.01f)
+				voice.GlobalPosition = c.Position;
+			if (_voiceMotorIds[i] != c.MotorId || MathF.Abs(targetPitch - _voiceLastPitch[i]) > 0.01f)
+			{
+				_voiceLastPitch[i] = targetPitch;
+				voice.PitchScale = targetPitch;
+			}
+			if (_voiceMotorIds[i] != c.MotorId || !float.IsFinite(_voiceLastDb[i]) || MathF.Abs(targetDb - _voiceLastDb[i]) > 0.15f)
+			{
+				_voiceLastDb[i] = targetDb;
+				voice.VolumeDb = targetDb;
+			}
+			_voiceMotorIds[i] = c.MotorId;
+			if (!voice.Playing) voice.Play();
 		}
-		_driveSound.GlobalPosition=source;
-		_driveSound.PitchScale=Math.Clamp(MotorProfiles.GetPitchScale(peakAssetId, peakRpmRatio), 0.45f, 3.0f);
-		_driveSound.VolumeDb=Mathf.LinearToDb(_soundLevel)-11;
-		if (!_driveSound.Playing) _driveSound.Play();
+
+		// Highest-scoring vehicle drives surface rolling, dust, and brake audio.
+		ref readonly var primary = ref _motorCandidates[0];
+		var source = primary.Position;
+		var vehicleSpeed = primary.VehicleSpeed;
+		var sourceId = primary.MotorId;
+		if (!float.IsFinite(vehicleSpeed)) vehicleSpeed = 0f;
+		if (_audioMotorId != sourceId)
+		{
+			_prevSpeed = vehicleSpeed;
+			_brakeSound?.Stop();
+			_audioMotorId = sourceId;
+		}
 
 		// Surface-aware rolling audio and dust strictly gated by real movement speed (> 1.2 m/s)
 		if (_vehicleFxEnabled && vehicleSpeed > 1.2f)
@@ -299,7 +518,7 @@ public partial class MobileHud
 			if (_dustParticles is not null) _dustParticles.Emitting = false;
 		}
 
-		var decel = (_prevSpeed - vehicleSpeed) / 0.08f;
+		var decel = (_prevSpeed - vehicleSpeed) / Math.Max(sampleSeconds, 0.001f);
 		_prevSpeed = vehicleSpeed;
 		if (_vehicleFxEnabled && decel > 6.5f && vehicleSpeed > 0.8f)
 		{

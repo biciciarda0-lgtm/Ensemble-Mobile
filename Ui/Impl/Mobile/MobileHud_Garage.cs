@@ -30,6 +30,13 @@ public partial class MobileHud
 	private HBoxContainer? _dynamicAuxBar;
 	private readonly List<Button> _dynamicButtons = [];
 	private int _activeVehicleGroup = -1;
+	private readonly List<int> _driveAssetIdsBuffer = [];
+	private int _lastSpeedKmh = -1;
+	private bool _lastSpeedTurkish;
+	private int? _lastGear;
+	private bool _lastGearTurkish;
+	private ulong _driveCreationId;
+	private AssetHandle? _gearboxHandle;
 	private static Dictionary<string, CoreVariant>? _copiedPartSettings;
 	private static string? _copiedPartCategory;
 
@@ -82,14 +89,19 @@ public partial class MobileHud
 			if (IsInstanceValid(button)) button.SetPressedNoSignal(false);
 	}
 
+	private readonly List<int> _fingerRemovalBuffer = [];
+
 	private void ClearDynamicAuxButtons()
 	{
 		foreach (var btn in _dynamicButtons)
 		{
 			if (_pedals.Remove(btn, out var key))
 				TouchInput.HeldKeys.Remove(key);
-			foreach (var finger in _driveFingers.Where(kv => kv.Value == btn).Select(kv => kv.Key).ToArray())
-				_driveFingers.Remove(finger);
+			_fingerRemovalBuffer.Clear();
+			foreach (var kv in _driveFingers)
+				if (kv.Value == btn) _fingerRemovalBuffer.Add(kv.Key);
+			for (var i = 0; i < _fingerRemovalBuffer.Count; i++)
+				_driveFingers.Remove(_fingerRemovalBuffer[i]);
 			if (IsInstanceValid(btn)) btn.QueueFree();
 		}
 		_dynamicButtons.Clear();
@@ -257,47 +269,90 @@ public partial class MobileHud
 	private static bool IsLocalPlayerSeated() =>
 		GSessionManager.IsActive && PlayerManager.Instance?.LocalHandle?.Seat is not null;
 
+	// Cache positive results only; validate ownership, group and parent on each read.
+	private ITelemetrySource? FindGearboxSource(LiveCreation live, int group)
+	{
+		if (group < 0) return null;
+		if (IsInstanceValid(_gearboxHandle) && _gearboxHandle is ITelemetrySource cached &&
+		    _gearboxHandle.Assembly is { IsKilled: false } body && IsInstanceValid(body) &&
+		    body.Creation == live && body.ControlGroup == group && _gearboxHandle.GetParent() == body)
+			return cached;
+		_gearboxHandle = null;
+		foreach (var asm in live.Assemblies)
+		{
+			if (asm.IsKilled || asm.ControlGroup != group) continue;
+			var count = asm.GetChildCount();
+			for (var i = 0; i < count; i++)
+				if (asm.GetChild(i) is AssetHandle h && IsInstanceValid(h) && h.AssetId == 200 && h is ITelemetrySource source)
+				{
+					_gearboxHandle = h;
+					return source;
+				}
+		}
+		return null;
+	}
+
 	private void UpdateDriveMode()
 	{
 		var seated = IsLocalPlayerSeated() || TouchInput.RemoteActive && CanRemote;
 		SetDriving(seated);
+		var isTurkish = MobileLanguage.IsTurkish;
 		if (_speedometerLabel is not null)
 		{
-			_speedometerLabel.Visible = seated && !_hudEditorActive;
-			if (seated)
+			var showSpeed = seated && !_hudEditorActive;
+			if (_speedometerLabel.Visible != showSpeed)
+				_speedometerLabel.Visible = showSpeed;
+			if (showSpeed)
 			{
 				var vel = 0f;
-				if (PlayerManager.Instance?.LocalHandle?.Seat?.Handle.Assembly is { } asm)
+				if (PlayerManager.Instance?.LocalHandle?.Seat?.Handle.Assembly is { IsKilled: false } asm)
 					vel = asm.LinearVelocity.Length();
-				else if (ToolCommon.LocalHandle?.Creation is { RemoteGroup: >= 0 } live && live.RemoteGroup < live.Assemblies.Count)
-					vel = live.Assemblies[live.RemoteGroup].LinearVelocity.Length();
-				var kmh = vel * 3.6f;
-				_speedometerLabel.Text = MobileLanguage.IsTurkish ? $"{kmh:F0} km/sa" : $"{kmh:F0} km/h";
+				else if (ToolCommon.LocalHandle?.Creation is { RemoteGroup: >= 0 } live)
+				{
+					var maxMass = -1f;
+					for (var i = 0; i < live.Assemblies.Count; i++)
+					{
+						var candidate = live.Assemblies[i];
+						if (!candidate.IsKilled && candidate.ControlGroup == live.RemoteGroup && candidate.Mass > maxMass)
+						{
+							maxMass = candidate.Mass;
+							vel = candidate.LinearVelocity.Length();
+						}
+					}
+				}
+				var kmhInt = (int)MathF.Round(vel * 3.6f, MidpointRounding.AwayFromZero);
+				if (kmhInt != _lastSpeedKmh || isTurkish != _lastSpeedTurkish)
+				{
+					_lastSpeedKmh = kmhInt;
+					_lastSpeedTurkish = isTurkish;
+					_speedometerLabel.Text = isTurkish ? $"{kmhInt} km/sa" : $"{kmhInt} km/h";
+				}
 			}
 		}
 		if (_gearIndicatorLabel is not null)
 		{
 			var showGear = seated && !_hudEditorActive && _activeDriveCaps?.HasGearbox == true;
-			_gearIndicatorLabel.Visible = showGear;
+			var hasReading = false;
 			if (showGear && ToolCommon.LocalHandle?.Creation is { } liveGear)
 			{
-				foreach (var asm in liveGear.Assemblies)
+				var activeGroup = _activeVehicleGroup >= 0 ? _activeVehicleGroup : liveGear.RemoteGroup;
+				if (FindGearboxSource(liveGear, activeGroup) is { } ts)
 				{
-					if (asm.IsKilled) continue;
-					foreach (var child in asm.GetChildren())
+					hasReading = true;
+					TelemetrySample s = default;
+					ts.ReadTelemetry(ref s);
+					if (_lastGear != s.IntValue || _lastGearTurkish != isTurkish)
 					{
-						if (child is AssetHandle h && h.AssetId == 200 && child is ITelemetrySource ts)
-						{
-							TelemetrySample s = default;
-							ts.ReadTelemetry(ref s);
-							_gearIndicatorLabel.Text = L($"Vites {DynamicDrivingCapabilities.FormatGearIndicator(s.IntValue, true)}",
-								$"Gear {DynamicDrivingCapabilities.FormatGearIndicator(s.IntValue, false)}");
-							goto GearDone;
-						}
+						_lastGear = s.IntValue;
+						_lastGearTurkish = isTurkish;
+						var gearLabel = DynamicDrivingCapabilities.FormatGearIndicator(s.IntValue, isTurkish);
+						_gearIndicatorLabel.Text = isTurkish ? $"Vites {gearLabel}" : $"Gear {gearLabel}";
 					}
 				}
 			}
-		GearDone:;
+			if (!hasReading) _lastGear = null;
+			if (_gearIndicatorLabel.Visible != hasReading)
+				_gearIndicatorLabel.Visible = hasReading;
 		}
 	}
 
@@ -307,20 +362,27 @@ public partial class MobileHud
 		var currentGroup = seated && ToolCommon.LocalHandle?.Creation is { } curLive
 			? (PlayerManager.Instance?.LocalHandle?.Seat?.Handle.Assembly?.ControlGroup ?? curLive.RemoteGroup)
 			: -1;
-		if (_driving == seated && _activeVehicleGroup == currentGroup) return;
+		var creationId = seated ? ToolCommon.LocalHandle?.Creation?.GetInstanceId() ?? 0UL : 0UL;
+		if (_driving == seated && _activeVehicleGroup == currentGroup && _driveCreationId == creationId) return;
+		_driveCreationId = creationId;
+		_gearboxHandle = null;
 		_activeVehicleGroup = currentGroup;
+		_lastGear = null;
+		_lastSpeedKmh = -1;
 		ClearDynamicAuxButtons();
 		if (seated && IsLocalPlotSpawned is true && ToolCommon.LocalHandle?.Creation is { } live)
 		{
 			var activeGroup = currentGroup;
-			var assetIds = new List<int>();
-			foreach (var asm in live.Assemblies)
+			_driveAssetIdsBuffer.Clear();
+			for (var i = 0; i < live.Assemblies.Count; i++)
 			{
+				var asm = live.Assemblies[i];
 				if (asm.IsKilled || (activeGroup >= 0 && asm.ControlGroup != activeGroup)) continue;
-				foreach (var child in asm.GetChildren())
-					if (child is AssetHandle ah && IsInstanceValid(ah)) assetIds.Add(ah.AssetId);
+				var childCount = asm.GetChildCount();
+				for (var c = 0; c < childCount; c++)
+					if (asm.GetChild(c) is AssetHandle ah && IsInstanceValid(ah)) _driveAssetIdsBuffer.Add(ah.AssetId);
 			}
-			var caps = DynamicDrivingCapabilities.DetectFromAssetIds(assetIds);
+			var caps = DynamicDrivingCapabilities.DetectFromAssetIds(_driveAssetIdsBuffer);
 			_activeDriveCaps = caps;
 			long activeBus = PlayerManager.Instance?.LocalHandle?.Seat?.Handle is { } seatHandle ? Bus(seatHandle.Instance) : WiringHelper.RemoteBus;
 			if (activeBus != 0) RebuildDynamicAuxButtons(activeBus);
@@ -385,7 +447,12 @@ public partial class MobileHud
 
 	public override void _PhysicsProcess(double delta)
 	{
-		if (_layer is { Visible: true } && GSessionManager.IsActive) ContextInteractTick(delta);
+		if (_layer is { Visible: true } && GSessionManager.IsActive)
+		{
+			PlaceQueuedVehicle();
+			FieldPhysics();
+			ContextInteractTick(delta);
+		}
 		WorkshopPhysics();
 		if (!_garageRequested) return;
 		_garageRequested = false;

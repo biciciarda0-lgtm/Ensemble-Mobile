@@ -1,3 +1,5 @@
+using EnsembleRoot.Scripts.Assets;
+using Motor = EnsembleRoot.BuildAssets.Mechanics.Hinges.Motor;
 using Godot;
 
 namespace EnsembleRoot.Scripts.Creations;
@@ -6,6 +8,8 @@ public interface IDriveConstraint
 {
 	bool PrepareDrive(float dt);
 	void SolveDrive();
+	/// <summary>Magnitude of the torque impulse change (N·m) applied in the most recent SolveDrive call.</summary>
+	float LastTorqueDelta => float.PositiveInfinity;
 }
 
 public partial class Assembly
@@ -38,27 +42,56 @@ public partial class LiveCreation
 	internal bool DriveRequested { get; private set; }
 	private readonly List<IDriveConstraint> _driveRows = [];
 
+	// Membership is fixed for this LiveCreation. Liveness and input are evaluated every tick.
+	private readonly List<(AssetHandle Handle, Motor Motor)> _motors = [];
+	private readonly List<(AssetHandle Handle, IDriveConstraint Row)> _constraints = [];
+
+	private void IndexTicked(AssetHandle handle, ISimulationTicked item)
+	{
+		_ticked.Add((handle, item));
+		if (item is Motor motor) _motors.Add((handle, motor));
+		if (item is IDriveConstraint row) _constraints.Add((handle, row));
+	}
+
 	private void SolveDrivetrain(float dt)
 	{
 		if (!(dt > 0)) return;
 		_ = Assembly.NextDrivePrepStamp();
 		DriveRequested = false;
-		foreach (var (asset, item) in _ticked)
-			if (asset.IsIntact && item is EnsembleRoot.BuildAssets.Mechanics.Hinges.Motor { DriveRequested: true })
+		foreach (var (asset, motor) in _motors)
+			if (asset.IsIntact && motor.DriveRequested)
 			{
 				DriveRequested = true;
 				break;
 			}
-		foreach (var (handle, ticked) in _ticked)
-			if (ticked is IDriveConstraint row && handle.IsIntact && row.PrepareDrive(dt))
+		if (_constraints.Count == 0) return;
+		foreach (var (handle, row) in _constraints)
+			if (handle.IsIntact && row.PrepareDrive(dt))
 				_driveRows.Add(row);
 
 		// Symmetric sweeps propagate load both ways, independent of construction order.
 		// Each row clamps its accumulated torque, not each individual correction.
+		// Keep the 16-sweep ceiling untouched while allowing safe early exit once converged.
+		const float ConvergedTorqueDeltaNm = 0.005f;
 		for (var pass = 0; pass < 16 && _driveRows.Count > 0; pass++)
 		{
-			foreach (var row in _driveRows) row.SolveDrive();
-			for (var i = _driveRows.Count - 1; i >= 0; --i) _driveRows[i].SolveDrive();
+			var maxDelta = 0f;
+			for (var i = 0; i < _driveRows.Count; i++)
+			{
+				var row = _driveRows[i];
+				row.SolveDrive();
+				var d = row.LastTorqueDelta;
+				if (d > maxDelta) maxDelta = d;
+			}
+			for (var i = _driveRows.Count - 1; i >= 0; --i)
+			{
+				var row = _driveRows[i];
+				row.SolveDrive();
+				var d = row.LastTorqueDelta;
+				if (d > maxDelta) maxDelta = d;
+			}
+			if (pass >= 4 && maxDelta <= ConvergedTorqueDeltaNm)
+				break;
 		}
 		_driveRows.Clear();
 	}

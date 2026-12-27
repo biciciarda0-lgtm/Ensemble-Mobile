@@ -21,6 +21,8 @@ public readonly record struct ClearInstancesAction : INetworkAction<ClearInstanc
 		if (source.Plot is not { IsSpawned: false } plot)
 			return Reject("Plot not editable.");
 
+		if (GPlotManager.GetHandleOrNull(plot.Id)?.HasRetainedField == true) return Reject("Finish editing before clearing the plot.");
+
 		// The host has authority over every plot
 		return source.IsHost || source.Owns(plot) ? Accept : Reject("Player not the owner.");
 	}

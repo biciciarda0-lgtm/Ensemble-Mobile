@@ -66,6 +66,7 @@ public partial class PlotHandle
 
 	private void OnInstanceRemoved(GdInstance instance)
 	{
+		if (IsRetainedFieldInstance(instance.Id)) ForgetRetainedField();
 		InstanceBoxes.Remove(instance.Id);
 		OpenWorldZoneManager.Shared.UnregisterStructure(GetZoneStructureId(Id, instance.Id));
 

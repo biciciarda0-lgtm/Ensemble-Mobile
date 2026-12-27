@@ -50,6 +50,10 @@ public partial class ConstructTool : ToolBase
 	private AxialHighlight? _axialHighlight;
 	private Vector3 _gridPosition;
 	private Vector3 _lastHitNormal = Vector3.Up;
+	private Basis _attachmentFrame = Basis.Identity;
+	private Basis _batchFrame = Basis.Identity;
+	private Quaternion _batchRotation = Quaternion.Identity;
+	private Vector3 _batchNormal = Vector3.Up;
 	private bool _isActive;
 	private AssetHandle? _preview;
 	private Quaternion _rotation = Quaternion.Identity;
@@ -176,6 +180,12 @@ public partial class ConstructTool : ToolBase
 			return;
 
 		var current = preview.GlobalTransform;
+		if (current.IsEqualApprox(_targetTransform))
+		{
+			if (current != _targetTransform) preview.GlobalTransform = _targetTransform;
+			return;
+		}
+
 		var linearWeight = IsSnapping ? Smoothing.GetWeight(LinearSmoothingRate, delta) : 1f;
 		var angularWeight = Smoothing.GetWeight(AngularSmoothingRate, delta);
 
@@ -193,8 +203,8 @@ public partial class ConstructTool : ToolBase
 			UpdatePlacement();
 	}
 
-	public void RotateX() => Rotate(Vector3.Up, Vector3.Axis.X);
-	public void RotateY() => Rotate(Vector3.Right, Vector3.Axis.Y);
+	public void RotateX() => Rotate(Vector3.Right, Vector3.Axis.X);
+	public void RotateY() => Rotate(Vector3.Up, Vector3.Axis.Y);
 	public void RotateZ() => Rotate(Vector3.Back, Vector3.Axis.Z);
 
 	public void ResetRotation() => SetRotation(Quaternion.Identity);
@@ -267,50 +277,68 @@ public partial class ConstructTool : ToolBase
 
 		var toPlot = plot.OriginTransform.AffineInverse();
 		var normal = (toPlot.Basis * hit.Normal).Normalized();
-
-		if (IsSnapping)
-			normal = ToGridAxis(normal);
-
-		_lastHitNormal = normal;
+		var surface = toPlot * hit.Position;
+		var target = GetHitBox(plot, hit.Collider);
+		_attachmentFrame = Basis.Identity;
 		_placementRotation = _rotation;
-		if (!TrySnapWheel(hit, toPlot, out _gridPosition))
+		var terrain = target is null && PlotPlacement.OpenWorldFreeBuildEnabled && !PlotHandle.IsStreaming &&
+			hit.Collider is CollisionObject3D body && (body.CollisionLayer & PhysicsLayers.World) != 0;
+
+		if (TrySnapRotatingPort(hit, toPlot, out _gridPosition))
 		{
-			var surface = toPlot * hit.Position;
+			_attachmentFrame = new Basis(_placementRotation);
+		}
+		else if (IsSnapping && target is { } face)
+		{
+			// The clicked part owns the frame and the grid phase, including a fractional
+			// floor offset. Never round this contact back to the plot's world lattice.
+			_attachmentFrame = face.Basis.Orthonormalized();
+			var localNormal = ToGridAxis(_attachmentFrame.Transposed() * normal);
+			normal = _attachmentFrame * localNormal;
+			_placementRotation = (_attachmentFrame.GetRotationQuaternion() * _rotation).Normalized();
+			var localBox = PlotPlacement.GetBox(AssetId, Vector3.Zero, _rotation);
+			var center = PlacementSolver.FaceCenter(face.Extents, localBox.Envelope,
+				_attachmentFrame.Transposed() * (surface - face.Center), localNormal,
+				SnappingIncrementLinear!.Value * GridToWorldScale);
+			_gridPosition = (face.Center + _attachmentFrame * (center - localBox.Center)) / GridToWorldScale;
+		}
+		else
+		{
+			if (IsSnapping) normal = ToGridAxis(normal);
 			var box = PlotPlacement.GetBox(AssetId, surface / GridToWorldScale, _rotation);
 			var cellSize = IsSnapping ? SnappingIncrementLinear * GridToWorldScale : null;
-
-			box = _solver.Settle(
-				PlacementSolver.Contact(box, surface, normal, GetHitBox(plot, hit.Collider)), plot.InstanceBoxes,
+			box = _solver.Settle(PlacementSolver.Contact(box, surface, normal, target), plot.InstanceBoxes,
 				PlotPlacement.GetBounds(plot).Position.Y, normal, cellSize);
-
 			var origin = box.Center - box.Basis * GAssetManager.GetBoundary(AssetId).GetCenter();
-
 			if (cellSize is { } cell)
 				origin = PlacementSolver.SnapToLattice(origin, MathF.Min(cell, GridToWorldScale));
-
 			_gridPosition = origin / GridToWorldScale;
-		}
-
-		if (PlotPlacement.OpenWorldFreeBuildEnabled && !PlotHandle.IsStreaming &&
-		    hit.Collider is CollisionObject3D worldSurface && (worldSurface.CollisionLayer & PhysicsLayers.World) != 0)
-		{
-			if (!PlotPlacement.TrySnapGridPositionToTerrain(plot, _gridPosition, AssetId, _placementRotation, out var snapped))
+			if (terrain && normal.Y > 0f)
 			{
-				// Terrain tile collision not loaded yet — refuse safely instead of placing at 0f.
-				ClearPortIndicators();
-				_state = PlacementState.OutOfBounds;
-				_preview!.Visible = false;
-				HideExtraPreviews();
-				return;
+				if (!PlotPlacement.TrySnapGridPositionToTerrain(plot, _gridPosition, AssetId, _placementRotation, out var snapped))
+				{
+					HidePreview();
+					return;
+				}
+				_gridPosition = snapped;
 			}
-			_gridPosition = snapped;
 		}
+		if (_batchAnchor is { } start && _batchMode is BatchBuildMode.Line or BatchBuildMode.Rectangle)
+		{
+			var local = (_batchFrame.Transposed() * (_gridPosition - start)).Round();
+			if (_batchMode == BatchBuildMode.Rectangle)
+				local -= _batchNormal * local.Dot(_batchNormal);
+			_gridPosition = start + _batchFrame * local;
+			_placementRotation = _batchRotation;
+		}
+		_lastHitNormal = normal;
 
 		UpdateAlignmentFeedback(hit, plot);
 		_state = PlotPlacement.Evaluate(plot, AssetId, _gridPosition, _placementRotation);
 
 		if (_state is PlacementState.OutOfBounds)
 		{
+			ClearPortIndicators();
 			_preview!.Visible = false;
 			HideExtraPreviews();
 			return;
@@ -318,7 +346,7 @@ public partial class ConstructTool : ToolBase
 
 		_targetTransform = plot.GridToWorld(_gridPosition, _placementRotation);
 
-		if (!_preview!.Visible)
+		if (!_preview!.Visible || IsSnapping)
 			_preview.GlobalTransform = _targetTransform;
 
 		_preview.Visible = true;
@@ -341,46 +369,49 @@ public partial class ConstructTool : ToolBase
 			return;
 		}
 
-		var baseTransforms = new List<(Vector3 Position, Quaternion Rotation)>();
+		_previewBaseTransforms.Clear();
 
 		// 1. Batch cells (Line or Rectangle) if anchor is set
 		if (_batchMode is BatchBuildMode.Line or BatchBuildMode.Rectangle && _batchAnchor is { } anchor)
 		{
+			var end = _batchFrame.Transposed() * (_gridPosition - anchor);
 			var batch = _batchMode is BatchBuildMode.Line
-				? BatchPlacementHelper.ComputeLine(anchor, _gridPosition)
-				: BatchPlacementHelper.ComputeRectangle(anchor, _gridPosition, _lastHitNormal);
+				? BatchPlacementHelper.ComputeLine(Vector3.Zero, end)
+				: BatchPlacementHelper.ComputeRectangle(Vector3.Zero, end, _batchNormal);
 
 			LastBatchWasClamped = batch.WasClamped;
 			foreach (var cell in batch.Cells)
-				baseTransforms.Add((cell, _placementRotation));
+				_previewBaseTransforms.Add((anchor + _batchFrame * cell, _placementRotation));
 		}
 		else
 		{
-			baseTransforms.Add((_gridPosition, _placementRotation));
+			_previewBaseTransforms.Add((_gridPosition, _placementRotation));
 		}
 
 		// 2. Symmetry mirroring on top of base cells (respecting MaxBatchCount cap)
-		var allCandidates = new List<(Vector3 Position, Quaternion Rotation)>(baseTransforms.Count);
-		foreach (var (pos, rot) in baseTransforms)
+		_previewAllCandidates.Clear();
+		for (var b = 0; b < _previewBaseTransforms.Count; b++)
 		{
+			var (pos, rot) = _previewBaseTransforms[b];
 			var mirrored = SymmetryHelper.ComputePlacements(AssetId, pos, rot, _symmetryAxes, _symmetryPlaneOrigin);
 			foreach (var entry in mirrored)
 			{
-				if (allCandidates.Count >= BatchPlacementHelper.MaxBatchCount)
+				if (_previewAllCandidates.Count >= BatchPlacementHelper.MaxBatchCount)
 				{
 					LastBatchWasClamped = true;
 					break;
 				}
-				allCandidates.Add((entry.Position, entry.Rotation));
+				_previewAllCandidates.Add((entry.Position, entry.Rotation));
 			}
-			if (allCandidates.Count >= BatchPlacementHelper.MaxBatchCount)
+			if (_previewAllCandidates.Count >= BatchPlacementHelper.MaxBatchCount)
 				break;
 		}
 
 		// Filter out the primary preview position itself and validate bounds/collision
 		var extraIndex = 0;
-		foreach (var (pos, rot) in allCandidates)
+		for (var c = 0; c < _previewAllCandidates.Count; c++)
 		{
+			var (pos, rot) = _previewAllCandidates[c];
 			if (pos.DistanceSquaredTo(_gridPosition) < 0.0001f)
 				continue;
 
@@ -422,10 +453,7 @@ public partial class ConstructTool : ToolBase
 
 		AddChild(preview);
 
-		foreach (var wheel in preview.GetChildren().OfType<WheelVisual>())
-			wheel.Apply();
-		foreach (var paintable in preview.GetChildren().OfType<Paintable>())
-			paintable.PaintDefaults(preview);
+		ApplyPreviewVisuals(preview);
 
 		MakeTranslucent(preview);
 		_extraPreviews.Add(preview);
@@ -439,7 +467,22 @@ public partial class ConstructTool : ToolBase
 	private MeshInstance3D? _portIndicators;
 	private ImmediateMesh? _portMesh;
 	private StandardMaterial3D? _portMaterial;
+	private readonly List<(Vector3 Position, Quaternion Rotation)> _previewBaseTransforms = [];
+	private readonly List<(Vector3 Position, Quaternion Rotation)> _previewAllCandidates = [];
 	private readonly List<(Vector3 A, Vector3 B, Color Color)> _portLineSegments = [];
+
+	private static void ApplyPreviewVisuals(AssetHandle preview)
+	{
+		for (var i = 0; i < preview.GetChildCount(); i++)
+			if (preview.GetChild(i) is WheelVisual wheel)
+				wheel.Apply();
+		for (var i = 0; i < preview.GetChildCount(); i++)
+		{
+			var child = preview.GetChild(i);
+			if (child is Paintable paintable)
+				paintable.PaintDefaults(preview);
+		}
+	}
 	private bool _portMeshHasGeometry;
 	private ulong _lastPortTargetId;
 	private Transform3D _lastPortTargetTransform;
@@ -450,31 +493,45 @@ public partial class ConstructTool : ToolBase
 
 	// Wheel cylinders and bearings are centered on local Y. Supports all 6 orientations (including upside-down hubs),
 	// dual tires, varying widths, and optional auto-centering disable.
-	private bool TrySnapWheel(ToolRayHit hit, Transform3D toPlot, out Vector3 position)
+	private bool TrySnapRotatingPort(ToolRayHit hit, Transform3D toPlot, out Vector3 position)
 	{
 		position = default;
-		if (!IsSnapping || !AutoSnapMechanical || !WheelCatalog.IsWheelAsset(AssetId) ||
-		    ToolCommon.FindInHierarchy<AssetHandle>(hit.Collider) is not { } hub || (!MotorProfiles.IsMotorAsset(hub.AssetId) && hub.AssetId is not (15 or 16)) ||
-		    !ToolCommon.IsHandleLocal(hub) || hub.GetNodeOrNull<Node3D>("Head") != hit.Collider)
-			return false;
+		if (!IsSnapping || !AutoSnapMechanical ||
+		    (!WheelCatalog.IsWheelAsset(AssetId) && AssetId is not (200 or 201 or 202 or 203 or 204 or 205 or 206 or 207)) ||
+		    ToolCommon.FindInHierarchy<AssetHandle>(hit.Collider) is not { } hub ||
+		    !ToolCommon.IsHandleLocal(hub)) return false;
 
-		var hubUp = hub.GlobalBasis.Y.Normalized();
-		var normalDot = hit.Normal.Normalized().Dot(hubUp);
-		// Only snap onto the outward face of Head (works for all 6 orientations including upside-down hubs).
-		// Rejecting negative dot prevents snapping wheels onto the Base side and welding Base+Head together.
-		if (normalDot < 0.96f)
-			return false;
-
+		// Use the selected output's axis, even when the differential is tilted.
+		// The shaft is centred independently of the wheel's odd/even grid footprint.
 		var shaft = toPlot * hub.GlobalTransform;
-		var axis = shaft.Basis.Y.Normalized();
-		var wheel = GAssetManager.GetBoundary(AssetId);
-		var localUp = new Basis(_rotation).Y;
-		if (MathF.Abs(localUp.Dot(axis)) < 0.99999f)
-			_placementRotation = shaft.Basis.Orthonormalized().GetRotationQuaternion();
-
-		var end = GAssetManager.GetBoundary(hub.AssetId).End.Y;
-		var center = shaft.Origin + axis * (end + wheel.Size.Y * 0.5f);
-		position = (center - new Basis(_placementRotation) * wheel.GetCenter()) / GridToWorldScale;
+		var frame = shaft.Basis.Orthonormalized();
+		var hitNormal = (toPlot.Basis * hit.Normal).Normalized();
+		var localAxis = Vector3.Up;
+		if (MotorProfiles.IsMotorAsset(hub.AssetId) || hub.AssetId is 15 or 16)
+		{
+			if (hub.GetNodeOrNull<Node3D>("Head") != hit.Collider) return false;
+		}
+		else
+		{
+			if (hub.AssetId is not (200 or 201 or 202 or 203 or 204 or 205 or 207)) return false;
+			var port = MechanicalAlignment.FindNearestPort(hub.AssetId, hub.GlobalTransform, hit.Position);
+			if (port is not { Kind: MechanicalPortKind.RotatingOutput }) return false;
+			localAxis = port.LocalNormal;
+		}
+		var axis = frame * localAxis;
+		if (hitNormal.Dot(axis) < .96f) return false;
+		var output = GAssetManager.GetBoundary(hub.AssetId);
+		var input = GAssetManager.GetBoundary(AssetId);
+		var aligned = new Quaternion(Vector3.Up, localAxis);
+		// Retain manual roll about the shaft, without reversing the input face.
+		var roll = Mathf.Abs(_rotation.X) + Mathf.Abs(_rotation.Z) < .0001f ? _rotation : Quaternion.Identity;
+		_placementRotation = (frame.GetRotationQuaternion() * aligned * roll).Normalized();
+		var face = output.GetCenter() + localAxis * (.5f * output.Size.Dot(localAxis.Abs()));
+		var inputCenterOffset = MechanicalAlignment.TryGetPreferredInputPort(AssetId, out var inputPort)
+			? new Vector3(inputPort.LocalPosition.X, MathF.Min(inputPort.LocalPosition.Y, input.GetCenter().Y - .5f * input.Size.Y), inputPort.LocalPosition.Z)
+			: input.GetCenter() - Vector3.Up * (.5f * input.Size.Y);
+		position = MechanicalAlignment.ComputeShaftCenteredOrigin(
+			shaft, face, localAxis, _placementRotation, inputCenterOffset, GridToWorldScale);
 		return true;
 	}
 
@@ -491,6 +548,9 @@ public partial class ConstructTool : ToolBase
 				if (_preview is { Visible: true } || _batchMode is BatchBuildMode.BulkDelete)
 				{
 					_batchAnchor = _gridPosition;
+					_batchFrame = _attachmentFrame;
+					_batchRotation = _placementRotation;
+					_batchNormal = ToGridAxis(_batchFrame.Transposed() * _lastHitNormal);
 					ToolCommon.PlaySound(ToolCommon.AffirmSound);
 					BatchChanged?.Invoke();
 				}
@@ -603,11 +663,7 @@ public partial class ConstructTool : ToolBase
 
 		AddChild(_preview);
 
-		foreach (var wheel in _preview.GetChildren().OfType<WheelVisual>())
-			wheel.Apply();
-
-		foreach (var paintable in _preview.GetChildren().OfType<Paintable>())
-			paintable.PaintDefaults(_preview);
+		ApplyPreviewVisuals(_preview);
 
 		MakeTranslucent(_preview);
 

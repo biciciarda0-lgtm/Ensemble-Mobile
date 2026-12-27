@@ -23,10 +23,10 @@ public static class CreationSaves
 	///     Key derivation and compression take a while, so they run off the main thread.
 	/// </summary>
 	public static async Task<(int Count, string? BackupPath)> SaveAsync(
-		GdPlot plot, string path, SaveOptions options, SaveFormat? format, CancellationToken cancellationToken)
+		GdPlot plot, string path, SaveOptions options, SaveFormat? format, CancellationToken cancellationToken, bool useLivePose = false)
 	{
 		var serializer = SaveFile.GetSerializer(format ?? GetFormat(path));
-		var data = SaveConverter.ToSaveData(plot.Instances.Source, GTimeProvider);
+		var data = CaptureData(plot, useLivePose);
 		var backupPath = File.Exists(path) ? GetBackupPath(path) : null;
 
 		await Task.Run(
@@ -43,6 +43,32 @@ public static class CreationSaves
 			cancellationToken).ConfigureAwait(false);
 
 		return (data.Instances.Count, backupPath);
+	}
+
+	// Keep file format and identity stable. SaveConverter takes a synchronous value
+	// snapshot, before the off-thread writer starts. Restore even on conversion failure.
+	private static CreationSaveData CaptureData(GdPlot plot, bool useLivePose)
+	{
+		if (!useLivePose || PlotHandle.IsStreaming || (!plot.IsSpawned && GPlotManager.GetHandleOrNull(plot.Id)?.HasRetainedField != true))
+			return SaveConverter.ToSaveData(plot.Instances.Source, GTimeProvider);
+		if (GPlotManager.GetHandleOrNull(plot.Id) is not { } handle ||
+		    !handle.TryGetParkedPoses(out var poses, saving: true))
+			throw new InvalidDataException("Cannot capture current vehicle positions safely.");
+
+		var original = poses.Select(p => plot.Instances.GetInstance(p.Id)!)
+			.Select(item => (Item: item, Position: item.Position, Rotation: item.Rotation)).ToArray();
+		try
+		{
+			// SetFieldPose updates plain core fields only. No events, scene changes or awaits.
+			for (var i = 0; i < poses.Length; i++)
+				original[i].Item.SetFieldPose(poses[i].Position, poses[i].Rotation);
+			return SaveConverter.ToSaveData(plot.Instances.Source, GTimeProvider);
+		}
+		finally
+		{
+			foreach (var (item, position, rotation) in original)
+				item.SetFieldPose(position, rotation);
+		}
 	}
 
 	public static Task<CreationSaveData> LoadAsync(

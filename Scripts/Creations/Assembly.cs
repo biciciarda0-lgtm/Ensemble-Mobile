@@ -178,7 +178,8 @@ public partial class Assembly : RigidBody3D
 		if (state == null) return;
 		var grass = false;
 		var best = 0f;
-		for (var i = 0; i < state.GetContactCount(); i++)
+		var contacts = state.GetContactCount();
+		for (var i = 0; i < contacts; i++)
 		{
 			var up = state.GetContactLocalNormal(i).Y;
 			if (up <= best) continue;
@@ -238,9 +239,12 @@ public partial class Assembly : RigidBody3D
 	/// <summary>
 	///     Switches the assembly off (out of the physics space, hidden), as only despawning frees a creation.
 	/// </summary>
+	public override void _ExitTree() => RestoreRigidBlocks();
+
 	internal void Kill()
 	{
 		IsKilled = true;
+		RestoreRigidBlocks();
 		ProcessMode = ProcessModeEnum.Disabled;
 		Visible = false;
 	}

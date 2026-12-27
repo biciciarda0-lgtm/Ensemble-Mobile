@@ -26,7 +26,13 @@ public partial class Paintable : AssetComponent
 	// Reads the color as RRGGBBAA. Opt-in, as transparent rendering costs more.
 	[Export] public bool HasAlpha { get; set; }
 
-	public override void _ExitTree() => _properties?.Changed -= OnPropertyChanged;
+	public override void _ExitTree()
+	{
+		_properties?.Changed -= OnPropertyChanged;
+		var restore = RestoreIndividualMesh;
+		RestoreIndividualMesh = null;
+		restore?.Invoke();
+	}
 
 	/// <summary>Reads a color property's value, white if it isn't a color, and opaque unless it has alpha.</summary>
 	public static Color ReadColor(string hex, bool hasAlpha)
@@ -104,8 +110,11 @@ public partial class Paintable : AssetComponent
 
 	private void Apply() => Paint(_properties!.GetValue(ColorKey).AsString(), MaterialBank.Get(_properties));
 
+	internal Action? RestoreIndividualMesh { get; set; }
+
 	private void Paint(string hex, AssetMaterial? material)
 	{
+		RestoreIndividualMesh?.Invoke();
 		var color = ReadColor(hex, HasAlpha);
 
 		foreach (var (geometry, shading, texturedBase) in _geometries)

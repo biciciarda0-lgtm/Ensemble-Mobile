@@ -26,7 +26,7 @@ public sealed record DynamicDrivingCapabilities(
 
 		foreach (var id in assetIds)
 		{
-			if (id is 13 or >= 220 and <= 225) hasMotor = true;
+			if (id is 13 or >= 220 and <= 225 or >= 230 and <= 235) hasMotor = true;
 			else if (id is 15 or 210) hasSteer = true;
 			else if (id == 206) hasBrake = true;
 			else if (id == 200) hasGearbox = true;

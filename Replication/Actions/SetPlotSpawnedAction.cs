@@ -30,6 +30,9 @@ public readonly record struct SetPlotSpawnedAction(bool IsSpawned) : INetworkAct
 		if (plot.IsSpawned == IsSpawned)
 			return Reject(IsSpawned ? "Plot already spawned." : "Plot not spawned.");
 
+		if (IsSpawned && GPlotManager.GetHandleOrNull(plot.Id) is { } handle && !handle.CanReleaseLocalField())
+			return Reject("Live vehicle obstructs the build or is occupied.");
+
 		// The host has authority over every plot
 		return source.IsHost || source.Owns(plot) ? Accept : Reject("Player not the owner.");
 	}

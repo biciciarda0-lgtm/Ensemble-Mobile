@@ -11,6 +11,11 @@ public partial class MobileHud
 	private PanelContainer? _telemetryPanel;
 	private Label? _telemetryLabel;
 	private double _telemetryTimer;
+	private readonly HashSet<ulong> _telemetrySeenMassBuffer = [];
+	private readonly List<DiagnosticPartSnapshot> _diagSnapshotBuffer = [];
+	private readonly HashSet<ulong> _diagSeenAsmBuffer = [];
+	private readonly System.Text.StringBuilder _telemetryBuilder = new(256);
+	private string _lastTelemetryText = "";
 
 	private void BuildTelemetryPanel(Control parent)
 	{
@@ -85,43 +90,61 @@ public partial class MobileHud
 		_telemetryTimer = 0;
 
 		var snap = SampleLiveTelemetry();
+		var isTurkish = MobileLanguage.IsTurkish;
+		_telemetryBuilder.Clear();
 		if (snap is null)
 		{
-			var msg = L(
-				"Aktif araç yok. Simülasyonu başlat ve araca bin veya kumanda seç.",
-				"No active vehicle. Start simulation and sit in a seat or select remote.");
+			_telemetryBuilder.Append(isTurkish
+				? "Aktif araç yok. Koltuğa otur veya düzenlemeyi bitirip kumandayı seç."
+				: "No active vehicle. Sit in a seat or finish editing and select remote.");
 			var buildDiag = SampleWorkshopDiagnostics();
 			if (buildDiag.Count > 0)
 			{
-				msg += L("\n\nAtölye Kontrolleri:", "\n\nWorkshop Checks:");
-				foreach (var d in buildDiag.Take(5))
-					msg += "\n• " + (MobileLanguage.IsTurkish ? d.MessageTr : d.MessageEn);
+				_telemetryBuilder.Append(isTurkish ? "\n\nAtölye Kontrolleri:" : "\n\nWorkshop Checks:");
+				var count = Math.Min(buildDiag.Count, 5);
+				for (var i = 0; i < count; i++)
+				{
+					var d = buildDiag[i];
+					_telemetryBuilder.Append("\n• ").Append(isTurkish ? d.MessageTr : d.MessageEn);
+				}
 			}
 			if (GToolManager.Construct.LastAlignmentCheck is { IsValid: false } alignErr)
-				msg += "\n[!] " + (MobileLanguage.IsTurkish ? alignErr.ReasonTr : alignErr.ReasonEn);
-			_telemetryLabel.Text = msg;
+				_telemetryBuilder.Append("\n[!] ").Append(isTurkish ? alignErr.ReasonTr : alignErr.ReasonEn);
+			var msg = _telemetryBuilder.ToString();
+			if (_lastTelemetryText != msg)
+			{
+				_lastTelemetryText = msg;
+				_telemetryLabel.Text = msg;
+			}
 			return;
 		}
 
-		var text = TelemetryFormatter.Format(snap, MobileLanguage.IsTurkish);
+		_telemetryBuilder.Append(TelemetryFormatter.Format(snap, isTurkish));
 		var diag = SampleLiveDiagnostics();
 		if (diag.Count > 0)
 		{
-			text += L("\n\nMekanik Kontroller:", "\n\nMechanical Checks:");
-			foreach (var d in diag.Take(5))
+			_telemetryBuilder.Append(isTurkish ? "\n\nMekanik Kontroller:" : "\n\nMechanical Checks:");
+			var count = Math.Min(diag.Count, 5);
+			for (var i = 0; i < count; i++)
 			{
+				var d = diag[i];
 				var prefix = d.Severity switch
 				{
 					DiagnosticSeverity.Error => "[!] ",
 					DiagnosticSeverity.Warning => "[*] ",
 					_ => "[i] "
 				};
-				text += "\n" + prefix + (MobileLanguage.IsTurkish ? d.MessageTr : d.MessageEn);
+				_telemetryBuilder.Append('\n').Append(prefix).Append(isTurkish ? d.MessageTr : d.MessageEn);
 			}
 		}
 		if (GToolManager.Construct.LastAlignmentCheck is { IsValid: false } alignWarn)
-			text += "\n[!] " + (MobileLanguage.IsTurkish ? alignWarn.ReasonTr : alignWarn.ReasonEn);
-		_telemetryLabel.Text = text;
+			_telemetryBuilder.Append("\n[!] ").Append(isTurkish ? alignWarn.ReasonTr : alignWarn.ReasonEn);
+		var text = _telemetryBuilder.ToString();
+		if (_lastTelemetryText != text)
+		{
+			_lastTelemetryText = text;
+			_telemetryLabel.Text = text;
+		}
 	}
 
 	private TelemetrySnapshot? SampleLiveTelemetry()
@@ -144,7 +167,8 @@ public partial class MobileHud
 		if (group < 0)
 			return null;
 
-		var massSamples = new List<AssemblyMassSample>(live.Assemblies.Count);
+		_telemetrySeenMassBuffer.Clear();
+		var totalMass = 0f;
 		var speedMps = 0f;
 
 		int motorCount = 0;
@@ -166,13 +190,17 @@ public partial class MobileHud
 			if (asm.IsKilled || asm.ControlGroup != group)
 				continue;
 
-			massSamples.Add(new AssemblyMassSample(group, asm.GetInstanceId(), asm.Mass));
+			var mass = asm.Mass;
+			if (float.IsFinite(mass) && mass > 0f && _telemetrySeenMassBuffer.Add(asm.GetInstanceId()))
+				totalMass += mass;
 			var v = asm.LinearVelocity.Length();
 			if (v > speedMps)
 				speedMps = v;
 
-			foreach (var child in asm.GetChildren())
+			var childCount = asm.GetChildCount();
+			for (var c = 0; c < childCount; c++)
 			{
+				var child = asm.GetChild(c);
 				if (child is not AssetHandle handle || !IsInstanceValid(handle) || child is not ITelemetrySource source)
 					continue;
 
@@ -234,8 +262,6 @@ public partial class MobileHud
 			}
 		}
 
-		var totalMass = TelemetryFormatter.SumUniqueMassKg(massSamples, group);
-
 		return new TelemetrySnapshot(
 			speedMps,
 			totalMass,
@@ -266,21 +292,34 @@ public partial class MobileHud
 	{
 		if (ToolCommon.LocalHandle?.Creation is not { } live || live.Assemblies.Count == 0)
 			return [];
+		var singleGroup = -1;
+		if (live.Drives.Count == 1)
+		{
+			foreach (var k in live.Drives.Keys)
+			{
+				singleGroup = k;
+				break;
+			}
+		}
 		var group = PlayerManager.Instance?.LocalHandle?.Seat?.Handle.Assembly?.ControlGroup ??
-		            (live.RemoteGroup >= 0 ? live.RemoteGroup : (live.Drives.Count == 1 ? live.Drives.Keys.First() : -1));
+		            (live.RemoteGroup >= 0 ? live.RemoteGroup : singleGroup);
 		if (group < 0)
 			return [];
 
-		var snapshots = new List<DiagnosticPartSnapshot>();
+		_diagSnapshotBuffer.Clear();
+		_diagSeenAsmBuffer.Clear();
+		var snapshots = _diagSnapshotBuffer;
 		float totalMass = 0f;
-		var seenAsm = new HashSet<ulong>();
+		var seenAsm = _diagSeenAsmBuffer;
 		foreach (var asm in live.Assemblies)
 		{
 			if (asm.IsKilled || asm.ControlGroup != group) continue;
 			if (seenAsm.Add(asm.GetInstanceId()))
 				totalMass += asm.Mass;
-			foreach (var child in asm.GetChildren())
+			var childCount = asm.GetChildCount();
+			for (var c = 0; c < childCount; c++)
 			{
+				var child = asm.GetChild(c);
 				if (child is not AssetHandle h || !IsInstanceValid(h)) continue;
 				var id = h.AssetId;
 				var props = h.Instance.Properties.Source.All;
@@ -303,7 +342,8 @@ public partial class MobileHud
 	{
 		if (LocalPlot is not { } plot)
 			return [];
-		var snapshots = new List<DiagnosticPartSnapshot>();
+		_diagSnapshotBuffer.Clear();
+		var snapshots = _diagSnapshotBuffer;
 		float totalMass = 0f;
 		foreach (var inst in plot.Instances.GetAll())
 		{

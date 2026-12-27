@@ -1,4 +1,5 @@
 using System.Globalization;
+using EnsembleRoot.Common.Diagnostics;
 using EnsembleRoot.Autoloading;
 using EnsembleRoot.Common.Graphics;
 using EnsembleRoot.Common.Input;
@@ -199,6 +200,18 @@ public partial class MobileHud : Node, IAutoload
 		if (_layer is not { Visible: true } || _statsLabel is null)
 			return;
 
+		if (!PerfTelemetryRecorder.Shared.Enabled)
+		{
+			ProcessVisibleHud(delta);
+			return;
+		}
+		var start = System.Diagnostics.Stopwatch.GetTimestamp();
+		try { ProcessVisibleHud(delta); }
+		finally { PerfTelemetryRecorder.Shared.SetMobileUiMs(System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds); }
+	}
+
+	private void ProcessVisibleHud(double delta)
+	{
 		// Bake at most 1 queued 3D thumbnail per frame when inventory is visible
 		if (!Main.IsHeadlessServer) _thumbnailCache?.Tick();
 
@@ -230,9 +243,14 @@ public partial class MobileHud : Node, IAutoload
 			return;
 
 		_statsTimer = 0;
-		var fps = Engine.GetFramesPerSecond();
+		var fpsInt = (int)Math.Round(Engine.GetFramesPerSecond(), MidpointRounding.AwayFromZero);
 		var res = MobileLanguage.T(MobileGraphicsSettings.GetResolutionLabel(MobileGraphicsSettings.Resolution));
-		_statsLabel.Text = string.Create(CultureInfo.InvariantCulture, $"{fps:F0} FPS | {res}");
+		if (fpsInt != _lastStatsFps || !string.Equals(res, _lastStatsRes, StringComparison.Ordinal))
+		{
+			_lastStatsFps = fpsInt;
+			_lastStatsRes = res;
+			_statsLabel.Text = string.Create(CultureInfo.InvariantCulture, $"{fpsInt} FPS | {res}");
+		}
 		RefreshBuildAuxState();
 	}
 
@@ -251,7 +269,7 @@ public partial class MobileHud : Node, IAutoload
 		CleanupChat();
 		_liveLift.Clear();
 		ClearPendingVehicleRequests();
-		_driveSound?.Stop(); _jetSound?.Stop();
+		StopFeedbackAudio();
 		if (_guide != null) _guide.Visible=false;
 		CloseGarage();
 		ShowKit(false);
@@ -312,7 +330,10 @@ public partial class MobileHud : Node, IAutoload
 			show, GSessionManager.IsActive, _isEnabledOnPlatform, _playLayer?.Visible, _playLayer?.Modulate.A);
 
 		if (!show)
+		{
+			StopFeedbackAudio();
 			ResetControls();
+		}
 	}
 
 	private void OnSpawnStateChanged(bool? _)
@@ -464,12 +485,12 @@ public partial class MobileHud : Node, IAutoload
 		topBar.AddChild(menuBtn);
 
 		BuildWorldMenu(_root!, topBar);
-		_sim = MakeButton("play", 68, 68, AccentBg);
-		_sim.Pressed += () => _worldSimButton?.EmitSignal(BaseButton.SignalName.Pressed);
+		_sim = MakeButton("check", 68, 68, AccentBg);
+		_sim.Pressed += RequestFieldMode;
 		topBar.AddChild(_sim);
 		Glyph(menuBtn,"menu",68);
 		Glyph(_worldMenuButton!,"world",68);
-		Glyph(_sim,"play",68);
+		Glyph(_sim,"check",68);
 
 		_claimPlotButton = MakeButton("CLAIM PLOT", 150, 48, AccentBg);
 		_claimPlotButton.Pressed += OnClaimPlotPressed;
@@ -494,6 +515,8 @@ public partial class MobileHud : Node, IAutoload
 
 		var statsPanel = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
 		statsPanel.AddThemeStyleboxOverride("panel", MakeStyle(PanelBg, 8));
+		_lastStatsFps = -1;
+		_lastStatsRes = null;
 		_statsLabel = new Label
 		{
 			Text = "...",
@@ -757,6 +780,9 @@ public partial class MobileHud : Node, IAutoload
 
 	private void BuildBuildAuxBar(Control parent)
 	{
+		_lastSymmetryAxes = null;
+		_lastBatchMode = null;
+		_lastBuildAuxTurkish = null;
 		_buildAuxBar = new HBoxContainer
 		{
 			Name = "BuildAuxBar",
@@ -801,24 +827,47 @@ public partial class MobileHud : Node, IAutoload
 		_buildAuxBar.AddChild(plane);
 	}
 
+	private int _lastStatsFps = -1;
+	private string? _lastStatsRes;
+	private SymmetryAxes? _lastSymmetryAxes;
+	private BatchBuildMode? _lastBatchMode;
+	private bool? _lastBuildAuxTurkish;
+	private StyleBoxFlat? _buildAuxNormalStyle;
+	private StyleBoxFlat? _buildAuxActiveStyle;
+	private StyleBoxFlat? _buildAuxDangerStyle;
+
 	private void RefreshBuildAuxState()
 	{
 		if (_buildAuxBar is null || EnsembleRoot.Tooling.ToolManager.Instance?.Construct is not { } construct)
 			return;
 
 		var sym = construct.SymmetryAxes;
-		if (_symXButton is not null)
-			_symXButton.AddThemeStyleboxOverride("normal", MakeStyle((sym & SymmetryAxes.X) != 0 ? ActiveBg : ButtonBg, 6));
-		if (_symYButton is not null)
-			_symYButton.AddThemeStyleboxOverride("normal", MakeStyle((sym & SymmetryAxes.Y) != 0 ? ActiveBg : ButtonBg, 6));
-		if (_symZButton is not null)
-			_symZButton.AddThemeStyleboxOverride("normal", MakeStyle((sym & SymmetryAxes.Z) != 0 ? ActiveBg : ButtonBg, 6));
-		if (_batchModeButton is not null)
+		var mode = construct.BatchMode;
+		var isTurkish = MobileLanguage.IsTurkish;
+		if (sym == _lastSymmetryAxes && mode == _lastBatchMode && isTurkish == _lastBuildAuxTurkish)
+			return;
+
+		_buildAuxNormalStyle ??= MakeStyle(ButtonBg, 6);
+		_buildAuxActiveStyle ??= MakeStyle(ActiveBg, 6);
+		_buildAuxDangerStyle ??= MakeStyle(DangerBg, 6);
+
+		if (sym != _lastSymmetryAxes)
 		{
-			var mode = construct.BatchMode;
+			_lastSymmetryAxes = sym;
+			if (_symXButton is not null)
+				_symXButton.AddThemeStyleboxOverride("normal", (sym & SymmetryAxes.X) != 0 ? _buildAuxActiveStyle : _buildAuxNormalStyle);
+			if (_symYButton is not null)
+				_symYButton.AddThemeStyleboxOverride("normal", (sym & SymmetryAxes.Y) != 0 ? _buildAuxActiveStyle : _buildAuxNormalStyle);
+			if (_symZButton is not null)
+				_symZButton.AddThemeStyleboxOverride("normal", (sym & SymmetryAxes.Z) != 0 ? _buildAuxActiveStyle : _buildAuxNormalStyle);
+		}
+		if (_batchModeButton is not null && (mode != _lastBatchMode || isTurkish != _lastBuildAuxTurkish))
+		{
+			_lastBatchMode = mode;
+			_lastBuildAuxTurkish = isTurkish;
 			_batchModeButton.Text = MobileLanguage.T(BatchPlacementHelper.GetDisplayKey(mode));
 			_batchModeButton.AddThemeStyleboxOverride("normal",
-				MakeStyle(mode is BatchBuildMode.Single ? ButtonBg : mode is BatchBuildMode.BulkDelete ? DangerBg : ActiveBg, 6));
+				mode is BatchBuildMode.Single ? _buildAuxNormalStyle : mode is BatchBuildMode.BulkDelete ? _buildAuxDangerStyle : _buildAuxActiveStyle);
 		}
 	}
 
@@ -830,8 +879,9 @@ public partial class MobileHud : Node, IAutoload
 		_crouchButton.Visible = _jump.Visible = !seated;
 		_actionGrid!.Visible = inBuild && _workshopMode.Length == 0;
 		_inventoryKey.Visible = !seated && IsLocalPlotSpawned is not true;
-		_sim!.Visible = IsPlotOwner is true;
-		Glyph(_sim,IsLocalPlotSpawned is true ? "stop":"play",68);
+		_sim!.Visible = IsPlotOwner is true && !IsLocalPlayerSeated();
+		_sim.TooltipText = FieldButtonText();
+		Glyph(_sim,IsLocalPlotSpawned is true ? "tools":"check",68);
 		if (_playLayer?.GetNodeOrNull<Control>("Hotbar") is { } bar) bar.Visible = inBuild;
 		if (_buildAuxBar != null) _buildAuxBar.Visible = inBuild;
 		if (_rotateAxisBar != null) _rotateAxisBar.Visible = inBuild;
@@ -1224,6 +1274,10 @@ public partial class MobileHud : Node, IAutoload
 
 	public override void _Notification(int what)
 	{
+		if (what == NotificationApplicationPaused)
+			_thumbnailCache?.SetSuspended(true);
+		else if (what == NotificationApplicationResumed)
+			_thumbnailCache?.SetSuspended(false);
 		if (what == NotificationApplicationFocusOut || what == NotificationApplicationPaused)
 			ResetControls();
 	}

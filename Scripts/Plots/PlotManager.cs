@@ -17,6 +17,9 @@ public partial class PlotManager : Node
 
 	public Godot.Collections.Dictionary<int, PlotHandle> Handles { get; } = [];
 
+	// Read-only enumeration on the main thread; no Godot marshalling or network changes.
+	internal Dictionary<int, PlotHandle>.ValueCollection AudioHandles => _handlesById.Values;
+
 	[Export(PropertyHint.Range, "-1,0,1,or_greater,hide_slider")]
 	public int DefaultMaxOccupantCount { get; set; }
 
