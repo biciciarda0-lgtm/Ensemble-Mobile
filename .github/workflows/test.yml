@@ -85,18 +85,19 @@ jobs:
       - name: Four mirrored Jolt steering bearings
         run: |
           mkdir -p "$RUNNER_TEMP/rig"
-          cp .github/scripts/drivetrain.gd .github/scripts/hydraulics.gd .github/scripts/steering.gd "$RUNNER_TEMP/rig/"
+          cp .github/scripts/rev2_ratios.gd .github/scripts/drivetrain.gd .github/scripts/hydraulics.gd .github/scripts/steering.gd "$RUNNER_TEMP/rig/"
           cd "$RUNNER_TEMP/rig"
           printf '[physics]\n3d/physics_engine="Jolt Physics"\ncommon/physics_ticks_per_second=120\n3d/run_on_separate_thread=true\n' > project.godot
           timeout 30 "$GODOT" --headless --fixed-fps 120 -s steering.gd
           timeout 30 "$GODOT" --headless --fixed-fps 120 -s hydraulics.gd
           timeout 30 "$GODOT" --headless --fixed-fps 120 -s drivetrain.gd
+          timeout 30 "$GODOT" --headless --fixed-fps 120 -s rev2_ratios.gd
 
       - name: Smoke test
         run: .github/scripts/session-smoke.sh "${GODOT}" "${GODOT}"
 
       - name: Mobile controls in a headless session
-        if: startsWith(github.ref, 'refs/heads/alpha-0.4.') || github.ref == 'refs/heads/alpha-0.5.0-dev' || github.ref == 'refs/heads/alpha-0.5.2-dev'
+        if: startsWith(github.ref, 'refs/heads/alpha-0.4.') || github.ref == 'refs/heads/alpha-0.5.0-dev' || github.ref == 'refs/heads/alpha-0.5.3-rev3-test'
         run: |
           set -euo pipefail
           hud=Ui/Impl/Mobile/MobileHud
@@ -108,3 +109,132 @@ jobs:
           dotnet build EnsembleGame.csproj
           timeout 90 "$GODOT" --headless --resolution 1600x900 --quit-after 1100 -- --single-player 2>&1 | tee hud.log
           grep -q MOBILE_HUD_SMOKE_OK hud.log
+
+  apk:
+    needs: [test, session]
+    if: github.ref == 'refs/heads/alpha-0.5.3-rev3-test'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: Prepare Android debug export in temporary checkout
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo "GODOT_VERSION=$(sh .github/scripts/godot-version.sh)" >> "$GITHUB_ENV"
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.error, zipfile, io, pathlib, hashlib
+          url = "https://api.github.com/repos/TokisanGames/Terrain3D/releases/tags/v1.1.0-stable"
+          dest = pathlib.Path("addons/terrain_3d/bin/libterrain.android.debug.arm64.so")
+          req = urllib.request.Request(url, headers={"Authorization": "Bearer " + os.environ["GH_TOKEN"], "Accept": "application/vnd.github+json"})
+          try:
+              assets = json.load(urllib.request.urlopen(req))["assets"]
+          except urllib.error.HTTPError as exc:
+              if exc.code not in (403, 429):
+                  raise
+              # The release asset is pinned to the same tag and filename as the normal API lookup.
+              assets = [{"name": "Terrain3D_v1.1.0-stable.zip", "browser_download_url": "https://github.com/TokisanGames/Terrain3D/releases/download/v1.1.0-stable/Terrain3D_v1.1.0-stable.zip"}]
+          for asset in assets:
+              print(asset["name"])
+              if not asset["name"].endswith(".zip"): continue
+              data = urllib.request.urlopen(asset["browser_download_url"]).read()
+              if asset.get("digest"):
+                  assert asset["digest"] == "sha256:" + hashlib.sha256(data).hexdigest()
+              archive = zipfile.ZipFile(io.BytesIO(data))
+              matches = [p for p in archive.namelist() if p.endswith("/"+dest.name)]
+              if matches:
+                  binary = archive.read(matches[0])
+                  assert binary[:4] == b"\x7fELF" and binary[18:20] == b"\xb7\x00"
+                  dest.parent.mkdir(exist_ok=True)
+                  dest.write_bytes(binary)
+                  break
+          assert dest.is_file(), "Missing Terrain3D ARM64 library"
+          PY
+          mv addons/terrain_3d/plugin.cfg addons/terrain_3d/plugin.cfg.off
+          printf '\n[editor]\nimport/use_multiple_threads=false\n' >> project.godot
+          cat >> export_presets.cfg <<'CFG'
+
+          [preset.8]
+          name="Android ARM64"
+          platform="Android"
+          runnable=true
+          export_filter="all_resources"
+          include_filter=""
+          exclude_filter="addons/rider-plugin/*,global.json"
+          export_path="bin/android/Ensemble-Mobile.apk"
+
+          [preset.8.options]
+          gradle_build/use_gradle_build=true
+          architectures/armeabi-v7a=false
+          architectures/arm64-v8a=true
+          architectures/x86=false
+          architectures/x86_64=false
+          package/unique_name="io.github.biciciarda.ensemblemobile"
+          package/name="Ensemble Mobile Test"
+          package/signed=true
+          permissions/internet=true
+          dotnet/include_debug_symbols=false
+          CFG
+          dotnet build EnsembleGame.csproj
+      - name: Install verified editor and templates
+        run: .github/scripts/setup-godot.sh templates
+      - name: Configure SDK and ephemeral test signing
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.config/godot ~/.android bin/android
+          keytool -genkeypair -keystore "$HOME/.android/ensemble-test.keystore" -storepass android -keypass android -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 365
+          cat > "$HOME/.config/godot/editor_settings-4.8.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/debug_keystore = "$HOME/.android/ensemble-test.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+          "$GODOT" --headless --import
+      - name: Install Gradle project
+        run: |
+          mkdir -p android/build
+          touch android/build/.gdignore
+          echo "$GODOT_VERSION.stable.mono" > android/.build_version
+          unzip -qo "$HOME/.local/share/godot/export_templates/$GODOT_VERSION.stable.mono/android_source.zip" -d android/build
+          chmod +x android/build/gradlew
+      - name: Export and verify APK
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          "$GODOT" --headless --export-debug "Android ARM64" "$PWD/bin/android/Ensemble-Mobile.apk"
+          apk=bin/android/Ensemble-Mobile.apk
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          # The desktop dependency graph contributes a glibc build, which Android cannot load.
+          hb=harfbuzzsharp.nativeassets.android
+          curl -fsSL --retry 3 "https://api.nuget.org/v3-flatcontainer/$hb/8.3.1.5/$hb.8.3.1.5.nupkg" -o /tmp/hb.zip
+          unzip -q /tmp/hb.zip -d /tmp/hb
+          find /tmp/hb -iname '*.aar' -exec unzip -qo {} -d /tmp/hbnative \;
+          mkdir -p lib/arm64-v8a
+          native=lib/arm64-v8a/libHarfBuzzSharp.so
+          find /tmp/hb -iname '*.so' | head
+          mkdir -p /tmp/hbnative
+          cp "$(find /tmp/hb /tmp/hbnative -name libHarfBuzzSharp.so | grep -E '/(arm64-v8a|android-arm64)/' | head -1)" "$native"
+          readelf -d "$native" | grep -F '[libc.so]'
+          zip -q -d "$apk" "$native" 'META-INF/*.RSA' 'META-INF/*.SF' 'META-INF/MANIFEST.MF'
+          zip -q -0 "$apk" "$native"
+          "${tools%/*}/zipalign" -P 16 -f 4 "$apk" /tmp/aligned.apk
+          "$tools" sign --ks "$HOME/.android/ensemble-test.keystore" --ks-pass pass:android --out "$apk" /tmp/aligned.apk
+          "$tools" verify "$apk"
+          unzip -Z1 "$apk" | awk -F/ '$1=="lib"{print $2}' | sort -u > /tmp/abis
+          test "$(cat /tmp/abis)" = arm64-v8a
+          du -h "$apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ensemble-Mobile-arm64-test
+          path: bin/android/Ensemble-Mobile.apk
+          if-no-files-found: error
+          retention-days: 5

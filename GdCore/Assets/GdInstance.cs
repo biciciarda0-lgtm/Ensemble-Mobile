@@ -16,6 +16,10 @@ public partial class GdInstance : RefCounted
 	/// <inheritdoc cref="IInstance" />
 	public IInstance Source { get; private init; } = null!;
 
+	public bool SupportsFieldPose => Source is EnsembleCoreRoot.Assets.IFieldPose;
+	public void SetFieldPose(Vector3 p, Quaternion q) =>
+		((EnsembleCoreRoot.Assets.IFieldPose)Source).SetFieldPose(p.FromGodot(), q.FromGodot());
+
 	public int Id => Source.Id;
 
 	/// <inheritdoc cref="GdAsset" />

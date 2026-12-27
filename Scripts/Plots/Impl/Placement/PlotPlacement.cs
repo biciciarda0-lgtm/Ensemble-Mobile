@@ -21,6 +21,16 @@ public static class PlotPlacement
 		if (!IsWithin(box, GetBounds(plot)))
 			return PlacementState.OutOfBounds;
 
+		// The enclosing local AABB alone over-accepts corners of rotated plots.
+		if (OpenWorldFreeBuildEnabled && !PlotHandle.IsStreaming)
+		{
+			var world = plot.GridToWorld(gridPosition, rotation);
+			var worldBox = Obb.From(GAssetManager.GetBoundary(assetId), world);
+			if (!OpenWorldZoneManager.IsWithinOpenWorld(world.Origin) ||
+			    !IsWithin(worldBox, OpenWorldZoneManager.GetOpenWorldBounds()))
+				return PlacementState.OutOfBounds;
+		}
+
 		if (plot.InstanceBoxes.Overlaps(box))
 			return PlacementState.Overlapping;
 
@@ -46,7 +56,7 @@ public static class PlotPlacement
 	{
 		// Transform world-space open-world limits into the plot's local space so rotated or offset
 		// field frames validate accurately against terrain and world boundaries.
-		if (plot.InField && OpenWorldFreeBuildEnabled && !PlotHandle.IsStreaming)
+		if (OpenWorldFreeBuildEnabled && !PlotHandle.IsStreaming)
 			return TransformAabb(OpenWorldZoneManager.GetOpenWorldBounds(), plot.OriginTransform.AffineInverse());
 
 		var min = plot.OriginTransform.AffineInverse() * plot.BoundaryTransform.Origin - plot.BoundarySize / 2;
@@ -145,7 +155,7 @@ public static class PlotPlacement
 	{
 		var box = GetBox(assetId, Vector3.Zero, rotation);
 		float floor;
-		if (plot.InField && OpenWorldFreeBuildEnabled && !PlotHandle.IsStreaming)
+		if (OpenWorldFreeBuildEnabled && !PlotHandle.IsStreaming)
 		{
 			var sampleGrid = targetGridPosition;
 			if (!TryGetOpenWorldFloorLocalY(plot, sampleGrid, out floor))

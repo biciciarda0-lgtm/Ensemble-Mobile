@@ -219,6 +219,10 @@ public partial class LiveCreation
 			_ticked.Add((handle, component));
 	}
 
+	internal readonly Dictionary<int, Assembly> FieldBodies = [];
+	internal Transform3D FieldDelta(Assembly body) =>
+		(body.GlobalTransform * _home[body.Id].AffineInverse()).Orthonormalized();
+
 	private void AddAssembly(int id, WeldPart[] parts, Dictionary<int, AssetHandle> handles)
 	{
 		var assembly = new Assembly
@@ -247,6 +251,7 @@ public partial class LiveCreation
 					: 1f;
 				assembly.AddPiece(handle, transform, instance.Asset.Id, 0, material, wheelGrip);
 				handle.Assembly = assembly;
+				FieldBodies[instance.Id] = assembly;
 			}
 
 			if (piece is 0)

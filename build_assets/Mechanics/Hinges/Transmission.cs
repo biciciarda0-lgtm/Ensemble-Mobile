@@ -115,12 +115,26 @@ public partial class Transmission : AssetHandle, ISimulationTicked, IReplicatedS
 	}
 
 	private Vector3 _axisA, _axisB;
+	private float _outResponse, _caseCross, _caseOut;
 	private float _currentRatio, _dt, _bias, _splitGain, _capacity, _gain, _forwardGain, _reverseGain;
 
 	bool IDriveConstraint.PrepareDrive(float dt)
 	{
 		_gain = _bias = _splitGain = 0;
-		if (!_valid || AssetId == 206 || _currentRatio == 0 || _engagement <= 0) return false;
+		if (AssetId == 206) return false; // Tick already applied and recorded the brake.
+		if (!_valid || _currentRatio == 0 || _engagement <= 0)
+		{
+			InputTorqueNm = OutputTorqueNm = 0;
+			return false;
+		}
+		// Leave tiny idle shaft jitter to Jolt. Re-evaluate every tick.
+		if (MathF.Abs(InputRpm) < .1f && MathF.Abs(OutputRpm) < .1f &&
+		    MathF.Abs(SecondRpm) < .1f && _input.Torque == Vector3.Zero &&
+		    _output.Torque == Vector3.Zero && _case.Torque == Vector3.Zero &&
+		    (_second is null || _second.Torque == Vector3.Zero) &&
+		    !_input.Creation.DriveRequested) return false;
+		if (_input.Sleeping && _output.Sleeping && (_second is null || _second.Sleeping) && _case.Sleeping)
+			return false;
 		_dt = dt;
 		_capacity = _limit * _engagement;
 		_input.PrepareRotor();
@@ -139,6 +153,9 @@ public partial class Transmission : AssetHandle, ISimulationTicked, IReplicatedS
 		}
 		// Relative velocity uses the geometric ratio. Only the torque lever includes loss.
 		var r = _currentRatio;
+		_outResponse = ib;
+		_caseCross = _axisB.Dot(_case.Response(_axisA));
+		_caseOut = _axisB.Dot(_case.Response(_axisB));
 		var input = _axisA.Dot(_input.Response(_axisA));
 		var caseAxis = _axisA - r * _axisB;
 		float Gain(float lever)
@@ -162,7 +179,11 @@ public partial class Transmission : AssetHandle, ISimulationTicked, IReplicatedS
 		// Remove this row's previous contribution before choosing power flow.
 		// An engine driving a loaded shaft can already be at synchronous speed.
 		var freeSlip = slip - InputTorqueNm / _gain;
-		var reverse = freeSlip * _currentRatio * (b + c) < 0;
+		// Remove the previous row impulse from output speed too. Otherwise
+		// crossing zero during a sweep can flip the efficiency branch repeatedly.
+		var freeOutput = .5f * (b + c) - _dt *
+			((_outResponse + _caseOut) * OutputTorqueNm + _caseCross * InputTorqueNm);
+		var reverse = freeSlip * _currentRatio * freeOutput < 0;
 		_gain = reverse ? _reverseGain : _forwardGain;
 		if (_gain == 0) return;
 		var torque = Math.Clamp(freeSlip * _gain, -_capacity, _capacity);

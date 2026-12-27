@@ -80,6 +80,50 @@ public partial class PlotHandle
 		return 0L;
 	}
 
+	// Only the local single-player stop path calls this. Validate all poses before writing any.
+	internal bool CaptureParkedGroups()
+	{
+		if (IsStreaming || !IsSimulatedLocally || Creation is not { } live) return false;
+		var changes = new Dictionary<int, Transform3D>();
+		foreach (var group in live.Assemblies.GroupBy(b => b.ControlGroup))
+		{
+			if (group.Any(b => b.IsKilled)) return false;
+			var root = group.OrderByDescending(b => b.Mass).First();
+			if (root.LinearVelocity.LengthSquared() > 1f || root.AngularVelocity.LengthSquared() > .25f) return false;
+			var delta = live.FieldDelta(root);
+			if (!delta.IsFinite()) return false;
+			changes[group.Key] = OriginTransform.AffineInverse() * delta * OriginTransform;
+		}
+		var items = _plot.Instances.GetAll();
+		var poses = new Dictionary<int, Transform3D>();
+		var occupied = new ObbGrid();
+		foreach (var item in items)
+		{
+			if (!item.SupportsFieldPose || !live.FieldBodies.TryGetValue(item.Id, out var body) ||
+			    !_handlesByInstanceId.ContainsKey(item.Id)) return false;
+			var pose = (changes[body.ControlGroup] * GetInstanceTransform(item)).Orthonormalized();
+			var world = OriginTransform * pose;
+			var box = Obb.From(GAssetManager.GetBoundary(item.Asset.Id), pose);
+			if (!pose.IsFinite() || !OpenWorldZoneManager.IsWithinOpenWorld(world.Origin) ||
+			    !PlotPlacement.IsWithin(Obb.From(GAssetManager.GetBoundary(item.Asset.Id), world),
+			        OpenWorldZoneManager.GetOpenWorldBounds()) || occupied.Overlaps(box)) return false;
+			occupied.Add(item.Id, box);
+			poses.Add(item.Id, pose);
+		}
+		foreach (var item in items)
+		{
+			var pose = poses[item.Id];
+			item.SetFieldPose(pose.Origin / GridToWorldScale, pose.Basis.GetRotationQuaternion());
+			var handle = _handlesByInstanceId[item.Id];
+			handle.Transform = GetInstanceTransform(item);
+			handle.ResetPhysicsInterpolation();
+			InstanceBoxes.Remove(item.Id);
+			InstanceBoxes.Add(item.Id, Obb.From(GAssetManager.GetBoundary(item.Asset.Id), handle.Transform));
+		}
+		SyncWorldZonePositions();
+		return true;
+	}
+
 	internal bool BeginService(long controlBus = 0L)
 	{
 		if (IsStreaming || !IsSimulatedLocally || Creation is not { } live ||

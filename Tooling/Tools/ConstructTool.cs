@@ -291,11 +291,13 @@ public partial class ConstructTool : ToolBase
 			_gridPosition = origin / GridToWorldScale;
 		}
 
-		if (plot.InField && PlotPlacement.OpenWorldFreeBuildEnabled && hit.Collider is CollisionObject3D worldSurface && (worldSurface.CollisionLayer & PhysicsLayers.World) != 0)
+		if (PlotPlacement.OpenWorldFreeBuildEnabled && !PlotHandle.IsStreaming &&
+		    hit.Collider is CollisionObject3D worldSurface && (worldSurface.CollisionLayer & PhysicsLayers.World) != 0)
 		{
 			if (!PlotPlacement.TrySnapGridPositionToTerrain(plot, _gridPosition, AssetId, _placementRotation, out var snapped))
 			{
 				// Terrain tile collision not loaded yet — refuse safely instead of placing at 0f.
+				ClearPortIndicators();
 				_state = PlacementState.OutOfBounds;
 				_preview!.Visible = false;
 				HideExtraPreviews();
@@ -330,6 +332,14 @@ public partial class ConstructTool : ToolBase
 	{
 		_pendingExtraPlacements.Clear();
 		LastBatchWasClamped = false;
+
+		if (_batchMode is BatchBuildMode.Single && _symmetryAxes is SymmetryAxes.None)
+		{
+			for (var i = 0; i < _extraPreviews.Count; i++)
+				if (_extraPreviews[i].Visible)
+					_extraPreviews[i].Visible = false;
+			return;
+		}
 
 		var baseTransforms = new List<(Vector3 Position, Quaternion Rotation)>();
 
@@ -429,6 +439,14 @@ public partial class ConstructTool : ToolBase
 	private MeshInstance3D? _portIndicators;
 	private ImmediateMesh? _portMesh;
 	private StandardMaterial3D? _portMaterial;
+	private readonly List<(Vector3 A, Vector3 B, Color Color)> _portLineSegments = [];
+	private bool _portMeshHasGeometry;
+	private ulong _lastPortTargetId;
+	private Transform3D _lastPortTargetTransform;
+	private int _lastPortAssetId;
+	private Transform3D _lastPortPreviewTransform;
+	private Vector3 _lastPortHitPosition;
+	private bool _portCacheValid;
 
 	// Wheel cylinders and bearings are centered on local Y. Supports all 6 orientations (including upside-down hubs),
 	// dual tires, varying widths, and optional auto-centering disable.
@@ -699,15 +717,83 @@ public partial class ConstructTool : ToolBase
 	private void ClearPortIndicators()
 	{
 		LastAlignmentCheck = null;
-		if (_portMesh is not null)
+		_portCacheValid = false;
+		if (_portMeshHasGeometry && _portMesh is not null)
+		{
 			_portMesh.ClearSurfaces();
-		if (_portIndicators is not null && IsInstanceValid(_portIndicators))
+			_portMeshHasGeometry = false;
+		}
+		if (_portIndicators is not null && IsInstanceValid(_portIndicators) && _portIndicators.Visible)
 			_portIndicators.Visible = false;
+	}
+
+	private void AddPortLine(Vector3 a, Vector3 b, Color color)
+	{
+		if (a.IsFinite() && b.IsFinite())
+			_portLineSegments.Add((a, b, color));
+	}
+
+	private void AddPortCross(Vector3 center, Vector3 normal, Color color, float radius = 0.14f)
+	{
+		if (!center.IsFinite() || !normal.IsFinite() || !float.IsFinite(radius) || radius <= 0f)
+			return;
+		var n = normal.LengthSquared() > 1e-6f ? normal.Normalized() : Vector3.Up;
+		var refAxis = MathF.Abs(n.Dot(Vector3.Up)) < 0.9f ? Vector3.Up : Vector3.Right;
+		var u = n.Cross(refAxis).Normalized() * radius;
+		var v = n.Cross(u).Normalized() * radius;
+		AddPortLine(center - u, center + u, color);
+		AddPortLine(center - v, center + v, color);
+		AddPortLine(center, center + n * (radius * 1.4f), color);
+	}
+
+	private void EnsurePortIndicatorNode()
+	{
+		if (_portIndicators is not null && IsInstanceValid(_portIndicators))
+			return;
+
+		_portMesh = new ImmediateMesh();
+		_portMeshHasGeometry = false;
+		_portMaterial = new StandardMaterial3D
+		{
+			ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+			VertexColorUseAsAlbedo = true,
+			NoDepthTest = true
+		};
+		_portIndicators = new MeshInstance3D
+		{
+			Name = "MechanicalPortIndicators",
+			Mesh = _portMesh,
+			MaterialOverride = _portMaterial,
+			CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+		};
+		AddChild(_portIndicators);
+	}
+
+	private void CommitPortLines()
+	{
+		if (_portLineSegments.Count is 0)
+		{
+			ClearPortIndicators();
+			return;
+		}
+
+		EnsurePortIndicatorNode();
+		_portMesh!.ClearSurfaces();
+		_portMesh.SurfaceBegin(Mesh.PrimitiveType.Lines);
+		for (var i = 0; i < _portLineSegments.Count; i++)
+		{
+			var (a, b, color) = _portLineSegments[i];
+			_portMesh.SurfaceSetColor(color);
+			_portMesh.SurfaceAddVertex(a);
+			_portMesh.SurfaceAddVertex(b);
+		}
+		_portMesh.SurfaceEnd();
+		_portMeshHasGeometry = true;
+		_portIndicators!.Visible = true;
 	}
 
 	private void UpdateAlignmentFeedback(ToolRayHit hit, PlotHandle plot)
 	{
-		LastAlignmentCheck = null;
 		var target = ToolCommon.FindInHierarchy<AssetHandle>(hit.Collider);
 		if (target is null || !IsInstanceValid(target) || !ToolCommon.IsHandleLocal(target))
 		{
@@ -716,69 +802,43 @@ public partial class ConstructTool : ToolBase
 		}
 
 		var targetPorts = MechanicalAlignment.GetPorts(target.AssetId);
-		var previewPorts = MechanicalAlignment.GetPorts(AssetId);
-		if (targetPorts.Count == 0 && previewPorts.Count == 0)
+		if (targetPorts.Count is 0)
 		{
 			ClearPortIndicators();
 			return;
 		}
 
-		if (_portIndicators is null || !IsInstanceValid(_portIndicators))
-		{
-			_portMesh = new ImmediateMesh();
-			_portMaterial = new StandardMaterial3D
-			{
-				ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-				VertexColorUseAsAlbedo = true,
-				NoDepthTest = true
-			};
-			_portIndicators = new MeshInstance3D
-			{
-				Name = "MechanicalPortIndicators",
-				Mesh = _portMesh,
-				MaterialOverride = _portMaterial,
-				CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
-			};
-			AddChild(_portIndicators);
-		}
+		var targetId = target.GetInstanceId();
+		var targetTransform = target.GlobalTransform;
+		var worldPreview = plot.GridToWorld(_gridPosition, _placementRotation);
+		if (_portCacheValid &&
+		    _lastPortTargetId == targetId &&
+		    _lastPortAssetId == AssetId &&
+		    _lastPortTargetTransform.IsEqualApprox(targetTransform) &&
+		    _lastPortPreviewTransform.IsEqualApprox(worldPreview) &&
+		    _lastPortHitPosition.DistanceSquaredTo(hit.Position) < 1e-6f)
+			return;
 
-		_portMesh!.ClearSurfaces();
-		_portMesh.SurfaceBegin(Mesh.PrimitiveType.Lines);
-
-		void DrawCross(Vector3 center, Vector3 normal, Color color, float radius = 0.14f)
-		{
-			var n = normal.LengthSquared() > 1e-6f ? normal.Normalized() : Vector3.Up;
-			var refAxis = MathF.Abs(n.Dot(Vector3.Up)) < 0.9f ? Vector3.Up : Vector3.Right;
-			var u = n.Cross(refAxis).Normalized() * radius;
-			var v = n.Cross(u).Normalized() * radius;
-			_portMesh.SurfaceSetColor(color);
-			_portMesh.SurfaceAddVertex(center - u);
-			_portMesh.SurfaceAddVertex(center + u);
-			_portMesh.SurfaceSetColor(color);
-			_portMesh.SurfaceAddVertex(center - v);
-			_portMesh.SurfaceAddVertex(center + v);
-			_portMesh.SurfaceSetColor(color);
-			_portMesh.SurfaceAddVertex(center);
-			_portMesh.SurfaceAddVertex(center + n * (radius * 1.4f));
-		}
+		LastAlignmentCheck = null;
+		_portLineSegments.Clear();
 
 		// Render ports on the aimed mechanical part
-		foreach (var tp in targetPorts)
+		for (var i = 0; i < targetPorts.Count; i++)
 		{
-			var wp = target.GlobalTransform * tp.LocalPosition;
-			var wn = (target.GlobalBasis * tp.LocalNormal).Normalized();
-			DrawCross(wp, wn, MechanicalAlignment.GetPortColor(tp.Kind));
+			var tp = targetPorts[i];
+			var wp = targetTransform * tp.LocalPosition;
+			var wn = targetTransform.Basis * tp.LocalNormal;
+			AddPortCross(wp, wn, MechanicalAlignment.GetPortColor(tp.Kind));
 		}
 
-		// Evaluate pairing between nearest source & target port
-		if (targetPorts.Count > 0 && previewPorts.Count > 0)
+		var previewPorts = MechanicalAlignment.GetPorts(AssetId);
+		if (previewPorts.Count > 0)
 		{
-			var worldPreview = plot.GridToWorld(_gridPosition, _placementRotation);
-			var nearTarget = MechanicalAlignment.FindNearestPort(target.AssetId, target.GlobalTransform, hit.Position);
+			var nearTarget = MechanicalAlignment.FindNearestPort(target.AssetId, targetTransform, hit.Position);
 			if (nearTarget is not null)
 			{
-				var tpWorldPos = target.GlobalTransform * nearTarget.LocalPosition;
-				var tpWorldNormal = (target.GlobalBasis * nearTarget.LocalNormal).Normalized();
+				var tpWorldPos = targetTransform * nearTarget.LocalPosition;
+				var tpWorldNormal = (targetTransform.Basis * nearTarget.LocalNormal).Normalized();
 				var nearSource = MechanicalAlignment.FindNearestPort(AssetId, worldPreview, tpWorldPos);
 				if (nearSource is not null)
 				{
@@ -788,12 +848,17 @@ public partial class ConstructTool : ToolBase
 						AssetId, nearTarget, tpWorldPos, tpWorldNormal,
 						nearSource, spWorldPos, spWorldNormal);
 					LastAlignmentCheck = check;
-					DrawCross(spWorldPos, spWorldNormal, check.IndicatorColor, 0.16f);
+					AddPortCross(spWorldPos, spWorldNormal, check.IndicatorColor, 0.16f);
 				}
 			}
 		}
 
-		_portMesh.SurfaceEnd();
-		_portIndicators.Visible = true;
+		CommitPortLines();
+		_lastPortTargetId = targetId;
+		_lastPortTargetTransform = targetTransform;
+		_lastPortAssetId = AssetId;
+		_lastPortPreviewTransform = worldPreview;
+		_lastPortHitPosition = hit.Position;
+		_portCacheValid = _portMeshHasGeometry;
 	}
 }

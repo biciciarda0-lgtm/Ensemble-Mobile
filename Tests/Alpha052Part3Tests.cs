@@ -20,11 +20,15 @@ public class Alpha052Part3Tests
 	{
 		Assert.True(OpenWorldZoneManager.IsWithinOpenWorld(new Vector3(0f, 10f, 0f)));
 		Assert.True(OpenWorldZoneManager.IsWithinOpenWorld(new Vector3(1499f, 50f, -1499f)));
-		Assert.True(OpenWorldZoneManager.IsWithinOpenWorld(new Vector3(-1500f, 512f, 1500f)));
-		Assert.False(OpenWorldZoneManager.IsWithinOpenWorld(new Vector3(1501f, 0f, 0f)));
+		Assert.True(OpenWorldZoneManager.IsWithinOpenWorld(new Vector3(-1040f, 512f, 764f)));
+		Assert.False(OpenWorldZoneManager.IsWithinOpenWorld(new Vector3(1961f, 0f, 0f)));
 		Assert.False(OpenWorldZoneManager.IsWithinOpenWorld(new Vector3(0f, 513f, 0f)));
 		Assert.False(OpenWorldZoneManager.IsWithinOpenWorld(new Vector3(0f, -65f, 0f)));
 
+		Assert.True(OpenWorldZoneManager.IsWithinOpenWorld(new Vector3(1960, 80, -2236)));
+		Assert.False(OpenWorldZoneManager.IsWithinOpenWorld(new Vector3(-1041, 80, 0)));
+		Assert.False(OpenWorldZoneManager.IsWithinOpenWorld(new Vector3(460, 80, -2237)));
+		Assert.False(OpenWorldZoneManager.IsWithinOpenWorld(new Vector3(460, 80, 765)));
 		var aabb = OpenWorldZoneManager.GetOpenWorldBounds();
 		Assert.Equal(3000f, aabb.Size.X);
 		Assert.Equal(3000f, aabb.Size.Z);

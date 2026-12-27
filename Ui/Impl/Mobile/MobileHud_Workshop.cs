@@ -581,10 +581,26 @@ public partial class MobileHud
 				if (++count >= 128) break;
 			}
 		}
-		if (lines.Count == 0) return;
+		var validCount = 0;
+		for (var i = 0; i < lines.Count; i++)
+			if (lines[i].A.IsFinite() && lines[i].B.IsFinite())
+				validCount++;
+		if (validCount is 0)
+		{
+			_workshopLines!.Visible = false;
+			return;
+		}
 		mesh.SurfaceBegin(Mesh.PrimitiveType.Lines);
-		foreach (var (a,b,color) in lines) { mesh.SurfaceSetColor(color); mesh.SurfaceAddVertex(a); mesh.SurfaceAddVertex(b); }
+		for (var i = 0; i < lines.Count; i++)
+		{
+			var (a, b, color) = lines[i];
+			if (!a.IsFinite() || !b.IsFinite()) continue;
+			mesh.SurfaceSetColor(color);
+			mesh.SurfaceAddVertex(a);
+			mesh.SurfaceAddVertex(b);
+		}
 		mesh.SurfaceEnd();
+		_workshopLines!.Visible = true;
 	}
 
 	private void WorkshopTick(double delta)

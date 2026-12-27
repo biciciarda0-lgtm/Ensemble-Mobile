@@ -18,6 +18,8 @@ public readonly record struct OpenWorldZoneKey(int X, int Z)
 /// </summary>
 public sealed class OpenWorldZoneManager
 {
+	// scenes/map.tscn OpenWorld origin. Altitude limits remain absolute.
+	public const float CenterX = 460f, CenterZ = -736f;
 	public const float WorldHalfExtentMeters = 1500f;
 	public const float DefaultZoneSizeMeters = 128f;
 	public const float MaxBuildAltitudeMeters = 512f;
@@ -41,15 +43,15 @@ public sealed class OpenWorldZoneManager
 	/// <summary>Checks whether a world position sits inside the playable 3000 x 3000 m open world.</summary>
 	public static bool IsWithinOpenWorld(Vector3 worldPosition) =>
 		worldPosition.IsFinite() &&
-		MathF.Abs(worldPosition.X) <= WorldHalfExtentMeters &&
-		MathF.Abs(worldPosition.Z) <= WorldHalfExtentMeters &&
+		MathF.Abs(worldPosition.X - CenterX) <= WorldHalfExtentMeters &&
+		MathF.Abs(worldPosition.Z - CenterZ) <= WorldHalfExtentMeters &&
 		worldPosition.Y >= MinBuildAltitudeMeters &&
 		worldPosition.Y <= MaxBuildAltitudeMeters;
 
 	/// <summary>Builds the authoritative AABB covering the full 3000 x 3000 m open-world field.</summary>
 	public static Aabb GetOpenWorldBounds() =>
 		new(
-			new Vector3(-WorldHalfExtentMeters, MinBuildAltitudeMeters, -WorldHalfExtentMeters),
+			new Vector3(CenterX - WorldHalfExtentMeters, MinBuildAltitudeMeters, CenterZ - WorldHalfExtentMeters),
 			new Vector3(WorldHalfExtentMeters * 2f, MaxBuildAltitudeMeters - MinBuildAltitudeMeters, WorldHalfExtentMeters * 2f));
 
 	public OpenWorldZoneKey GetZoneForWorldPosition(Vector3 worldPosition) =>

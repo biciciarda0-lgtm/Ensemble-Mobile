@@ -103,12 +103,14 @@ public partial class Motor : DrivenHinge, ITelemetrySource, IDriveConstraint
 		var targetSpeed = Direction * Speed;
 		TargetRpm = targetSpeed * 60 / MathF.Tau;
 		MeasuredRpm = spin * 60 / MathF.Tau;
-		var brakeFirst = _brakeBeforeReverse && ShouldBrakeBeforeReverse(spin, targetSpeed, ReverseBrakeThresholdRadPerSec);
+		var brakeFirst = _brakeBeforeReverse &&
+		    (!Head.Assembly.IsDrivePort || isDirectionChanged || _isBrakingBeforeReverse) && ShouldBrakeBeforeReverse(spin, targetSpeed, ReverseBrakeThresholdRadPerSec);
 
 		if (Head.Assembly.IsDrivePort)
 		{
 			if (!_external) Hinge.SetFlag(HingeJoint3D.Flag.EnableMotor, false);
 			_external = true;
+			_isBrakingBeforeReverse = brakeFirst;
 			_driveAxis = axis;
 			_driveTarget = brakeFirst ? 0f : targetSpeed;
 		}
@@ -180,7 +182,7 @@ public partial class Motor : DrivenHinge, ITelemetrySource, IDriveConstraint
 
 		ContactSurface = null;
 		CurrentGroundSpeedMps = CurrentLateralSlip = CurrentLongitudinalSlip = 0;
-		if (head.TireRadius <= 0) return;
+		if (head.TireRadius <= 0 || (head.Sleeping && Direction == 0)) return;
 		var state = PhysicsServer3D.BodyGetDirectState(head.GetRid());
 		if (state == null) return;
 		var best = 0f;
@@ -260,6 +262,7 @@ public partial class Motor : DrivenHinge, ITelemetrySource, IDriveConstraint
 			Torque, _brakeMultiplier, brakeFirst, Direction is 0 && _brakesWhenIdle,
 			_hasTorqueFalloff && Direction is not 0, spin, Direction * Speed);
 
+	internal bool DriveRequested => _external && Direction != 0;
 	private bool _external;
 	private Vector3 _driveAxis;
 	private float _driveTarget, _applied, _step, _gain;
@@ -268,6 +271,9 @@ public partial class Motor : DrivenHinge, ITelemetrySource, IDriveConstraint
 	{
 		_gain = _applied = 0;
 		if (!_external || TorqueLimitNm <= 0 || Head.Assembly is not { } head || Base.Assembly is not { } body) return false;
+		if (Direction == 0 && ((head.Sleeping && body.Sleeping) ||
+		    (!head.Creation.DriveRequested && MathF.Abs(MeasuredRpm) < .1f &&
+		     head.Torque == Vector3.Zero && body.Torque == Vector3.Zero))) return false;
 		_step = dt;
 		head.PrepareRotor();
 		body.PrepareRotor();

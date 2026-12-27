@@ -2,6 +2,8 @@ using EnsembleCoreRoot.Api.Plots;
 using EnsembleRoot.Common.Input;
 using EnsembleRoot.GdCore.Players;
 using EnsembleRoot.GdCore.Plots;
+using EnsembleRoot.Scripts.Plots;
+using EnsembleRoot.Scripts.Plots.Placement;
 using EnsembleRoot.Scripts.Assets.Components;
 using EnsembleRoot.Scripts.Cameras;
 using Godot;
@@ -221,8 +223,17 @@ public partial class PlayerHandle : Node3D
 			return;
 
 		var handle = GPlotManager.GetHandle(_plot.Id);
+		if (handle.InField)
+			return;
 
-		if (!handle.InField && !IsInsideCuboid(Body.GlobalPosition, handle.BoundaryTransform, handle.BoundarySize))
+		if (PlotPlacement.OpenWorldFreeBuildEnabled && !PlotHandle.IsStreaming)
+		{
+			if (!OpenWorldZoneManager.IsWithinOpenWorld(Body.GlobalPosition))
+				Teleport(GetPlotSpawn(_plot));
+			return;
+		}
+
+		if (!IsInsideCuboid(Body.GlobalPosition, handle.BoundaryTransform, handle.BoundarySize))
 			Teleport(GetPlotSpawn(_plot));
 	}
 

@@ -55,7 +55,30 @@ public partial class MobileHud
 		{
 			if (LocalPlot is not null && IsPlotOwner is true)
 			{
-				if (IsLocalPlotSpawned is true) ToolCommon.LocalHandle?.ReturnToGarage();
+				if (IsLocalPlotSpawned is true && GSessionManager.Mode == SessionMode.SinglePlayer &&
+				    ToolCommon.LocalHandle is { Creation: { } live } plot && live.Assemblies.Count > 0)
+				{
+					// Capture the edit frame BEFORE despawn. Never move unrelated groups together.
+					if (IsLocalPlayerSeated() || !plot.CaptureParkedGroups())
+					{
+						var confirm = new ConfirmationDialog
+						{
+							DialogText = L("Yerinde düzenleme için araçları durdur ve in. Eski inşa konumlarına dönerek durdurulsun mu?",
+								"Stop all vehicles and exit for in-place editing. Stop and restore previous build positions?")
+						};
+						AddChild(confirm);
+						var epoch = plot.SimulationEpoch;
+						confirm.Confirmed += () =>
+						{
+							if (ToolCommon.LocalHandle == plot && IsPlotOwner is true &&
+							    IsLocalPlotSpawned is true && plot.SimulationEpoch == epoch)
+								new SetPlotSpawnedAction(false).Submit();
+						};
+						confirm.VisibilityChanged += () => { if (!confirm.Visible) confirm.QueueFree(); };
+						confirm.PopupCentered();
+						return;
+					}
+				}
 				new SetPlotSpawnedAction(IsLocalPlotSpawned is not true).Submit();
 			}
 			SetWorldMenuVisible(false);

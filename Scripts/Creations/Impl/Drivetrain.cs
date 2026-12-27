@@ -13,18 +13,42 @@ public partial class Assembly
 	// The native hinge motor is replaced only on rotors connected to a transmission.
 	internal bool IsDrivePort { get; set; }
 	private Basis _driveInverse;
-	internal void PrepareRotor() => _driveInverse = IsFree ? GetInverseInertiaTensor() : default;
+	private uint _rotorPrepStamp;
+	internal static uint CurrentDrivePrepStamp { get; private set; }
+	internal static uint NextDrivePrepStamp()
+	{
+		var next = unchecked(CurrentDrivePrepStamp + 1u);
+		CurrentDrivePrepStamp = next == 0u ? 1u : next;
+		return CurrentDrivePrepStamp;
+	}
+	internal void PrepareRotor()
+	{
+		var stamp = CurrentDrivePrepStamp;
+		if (stamp != 0u && _rotorPrepStamp == stamp)
+			return;
+		_rotorPrepStamp = stamp;
+		_driveInverse = IsFree ? GetInverseInertiaTensor() : default;
+	}
 	internal Vector3 Response(Vector3 axis) => _driveInverse * axis;
 	internal Vector3 PredictedSpin(float dt) => State.AngularVelocity + _driveInverse * Torque * dt;
 }
 
 public partial class LiveCreation
 {
+	internal bool DriveRequested { get; private set; }
 	private readonly List<IDriveConstraint> _driveRows = [];
 
 	private void SolveDrivetrain(float dt)
 	{
 		if (!(dt > 0)) return;
+		_ = Assembly.NextDrivePrepStamp();
+		DriveRequested = false;
+		foreach (var (asset, item) in _ticked)
+			if (asset.IsIntact && item is EnsembleRoot.BuildAssets.Mechanics.Hinges.Motor { DriveRequested: true })
+			{
+				DriveRequested = true;
+				break;
+			}
 		foreach (var (handle, ticked) in _ticked)
 			if (ticked is IDriveConstraint row && handle.IsIntact && row.PrepareDrive(dt))
 				_driveRows.Add(row);

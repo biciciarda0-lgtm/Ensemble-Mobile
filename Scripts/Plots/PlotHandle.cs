@@ -91,16 +91,25 @@ public partial class PlotHandle : Node3D
 			return;
 		}
 
-		if (!IsInstanceValid(_outline) || _outline.IsQueuedForDeletion())
+		var bounds = PlotPlacement.GetBounds(this);
+		var outlineTransform = GlobalTransform.AffineInverse() * OriginTransform;
+		if (!IsInstanceValid(_outline) || _outline.IsQueuedForDeletion() || !_outline.Bounds.IsEqualApprox(bounds))
 		{
+			if (IsInstanceValid(_outline) && !_outline.IsQueuedForDeletion())
+				_outline.QueueFree();
+
 			_outline = new PlotOutline
 			{
 				Name = "Outline",
-				Bounds = PlotPlacement.GetBounds(this),
-				Transform = GlobalTransform.AffineInverse() * OriginTransform
+				Bounds = bounds,
+				Transform = outlineTransform
 			};
 
 			AddChild(_outline);
+		}
+		else
+		{
+			_outline.Transform = outlineTransform;
 		}
 
 		_outline.Raise(tint, hasMarchingAnts);
