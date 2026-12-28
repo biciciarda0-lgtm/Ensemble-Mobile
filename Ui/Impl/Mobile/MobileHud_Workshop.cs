@@ -56,7 +56,7 @@ public partial class MobileHud
 	private bool _saving, _loading, _starterOffered;
 	private GdPlot? _workshopPlot;
 
-	private bool CanEditWorkshop => GSessionManager.IsActive && IsPlotOwner is true && IsLocalPlotSpawned is false && LocalPlot is not null;
+	private bool CanEditWorkshop => GSessionManager.IsActive && BuildMember && IsLocalPlotSpawned is false && LocalPlot is not null;
 	private bool CanRemote => GSessionManager.IsActive && IsPlotOwner is true && IsLocalPlotSpawned is true &&
 		PlayerManager.Instance?.LocalHandle is { Seat: null } && ToolCommon.LocalHandle?.Creation is { Drives.Count: > 0 };
 
@@ -82,6 +82,8 @@ public partial class MobileHud
 	private void SetWorkshopMode(string mode)
 	{
 		if (_workshopBar is null) return;
+		if (mode.Length != 0 && PrepareBuild(() => SetWorkshopMode(mode))) return;
+		if (_workshopMode.Length != 0 && mode.Length == 0 && CanEditWorkshop) _idleReleaseAt = Time.GetTicksMsec() + 800;
 		_workshopMode = mode;
 		RefreshHudModeVisibility();
 		_wireSource = 0;

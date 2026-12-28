@@ -63,7 +63,7 @@ public partial class MobileHud
 			if (job.Confirm is { } confirm) confirm(ok, reason);
 			else if (ok) WorkshopMessage(L("Araç yerleştirildi", "Vehicle placed"));
 			else ShowFieldError(reason ?? L("Alan yok", "No space"));
-			if (ok && job.AutoRelease && ReferenceEquals(ToolCommon.LocalHandle, job.Plot) && !PlotHandle.IsStreaming)
+			if (ok && job.AutoRelease && ReferenceEquals(ToolCommon.LocalHandle, job.Plot))
 				_releaseRequested = job.Plot;
 		}
 		if (!CanEditWorkshop || !ReferenceEquals(ToolCommon.LocalHandle, job.Plot))
@@ -97,7 +97,7 @@ public partial class MobileHud
 		}
 		if (!CanEditWorkshop || ToolCommon.LocalHandle is not { } handle || LocalPlot is not { } plot)
 		{
-			errorReason = L("Saha düzenleme modunda değilsin veya sahiplik yok.", "Plot is not editable or you do not own it.");
+			errorReason = L("Yapı hareketli veya inşa iznin yok.", "Plot is not editable or you do not own it.");
 			return false;
 		}
 		if (plot.Instances.MaxCount >= 0 && plot.Instances.Count + parts.Length > plot.Instances.MaxCount)
@@ -293,7 +293,7 @@ public partial class MobileHud
 			floor = MathF.Max(y, floor);
 			low = MathF.Min(y, low);
 		}
-		if (PlotHandle.IsStreaming || !PlotPlacement.OpenWorldFreeBuildEnabled)
+		if (!PlotPlacement.OpenWorldFreeBuildEnabled)
 			floor = MathF.Max(floor, (handle.OriginTransform * PlotPlacement.GetBounds(handle).Position).Y);
 		return floor - low <= Math.Clamp(MathF.Max(half.X, half.Z) * .45f, .3f, 1.2f);
 	}
@@ -512,7 +512,7 @@ public partial class MobileHud
 			CancelFieldRequest();
 			ShowFieldError(actionId == nameof(ParkPlotAction)
 				? L("Araçları durdur, tüm koltukları boşalt. Alan sınırlarını ve çakışmaları kontrol et.", reason)
-				: L("Düzenleme bitirilemedi. Alanı kontrol et.", reason));
+				: L("Fizik başlatılamadı. Çakışan parçaları kontrol et.", reason));
 			return;
 		}
 		if (!reason.StartsWith("[request:", StringComparison.Ordinal) || LocalPlot is not { } plot) return;

@@ -7,7 +7,7 @@ namespace EnsembleRoot.Ui.Mobile;
 public partial class MobileHud
 {
 	private PanelContainer? _kit;
-	private Button? _sim, _jump;
+	private Button? _jump;
 	private ulong _lastJump;
 	private bool PanelOpen => _worldMenuPopup?.Visible == true || _kit?.Visible == true;
 	private static bool Haptics => UserData.GetValue(Section,"haptic",false).AsBool();
@@ -65,7 +65,7 @@ public partial class MobileHud
 			if (c is HBoxContainer row) row.Alignment=BoxContainer.AlignmentMode.Center;
 		}
 		Move(_toolsKey);
-		_toolsKey.Pressed += () => { ShowKit(false); _garageRequested=true; };
+		_toolsKey.Pressed += () => { ShowKit(false); RequestGarage(); };
 		Move(_history);
 		Move(_buildAuxBar!);
 		foreach (var row in new Control[]{_history,_buildAuxBar!})
@@ -86,7 +86,7 @@ public partial class MobileHud
 		Item(_worldLift!,"lift"); Item(_worldWire!,"wire"); Item(_worldRemote!,"pad");
 		var library = MakeButton(L("Araçlarım","Blueprints"),290,70,ButtonBg);
 		grid.AddChild(library);
-		library.Pressed += () => { ShowKit(false); Templates(); };
+		library.Pressed += () => { ShowKit(false); if (!PrepareBuild(() => Templates())) Templates(); };
 		var pick = MakeButton(L("Parçayı al","Pick part"),290,70,ButtonBg);
 		grid.AddChild(pick);
 		pick.Pressed += () => { ShowKit(false); _pickPart = true; };

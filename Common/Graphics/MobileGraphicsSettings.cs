@@ -214,7 +214,7 @@ public static class MobileGraphicsSettings
 		root.Scaling3DScale = scale;
 
 		// Avoid stacking a software timer on an already synchronized Android display.
-		ApplyVsyncMode(_fpsLimit is 0 ? DisplayServer.VSyncMode.Disabled : DisplayServer.VSyncMode.Enabled);
+		ApplyVsyncMode(!SyncDisplay ? DisplayServer.VSyncMode.Disabled : DisplayServer.VSyncMode.Enabled);
 		ApplyFrameLimit();
 
 		ApplySceneEffects(root);
@@ -229,9 +229,24 @@ public static class MobileGraphicsSettings
 	public static int FrameLimit(int requested, double hz, bool synchronized) =>
 		synchronized && hz >= 20 && double.IsFinite(hz) && Math.Abs(hz - requested) < .51 ? 0 : requested;
 
+	public static bool SyncDisplay
+	{
+		get => UserData.GetValue(Section,"sync_display",false).AsBool();
+		set { UserData.SetValue(Section,"sync_display",value); SettingsChanged?.Invoke(); }
+	}
+
+	public static int ValidRate(int hz, bool network) => !network && hz is 60 or 90 ? hz : 120;
+	public static int SoloHz
+	{
+		get => ValidRate(UserData.GetValue(Section,"solo_physics",120).AsInt32(),false);
+		set => UserData.SetValue(Section,"solo_physics",ValidRate(value,false));
+	}
+
 	internal static void ApplyFrameLimit()
 	{
 		var android = OS.HasFeature("android");
+		if (android) ApplyVsyncMode(SyncDisplay ? DisplayServer.VSyncMode.Enabled : DisplayServer.VSyncMode.Disabled);
+		Engine.Singleton.SetMeta("requested_fps", FpsLimit);
 		var limit = android ? FrameLimit(FpsLimit, DisplayServer.ScreenGetRefreshRate(),
 			DisplayServer.WindowGetVsyncMode() == DisplayServer.VSyncMode.Enabled) : FpsLimit;
 		if (limit != Engine.MaxFps) Engine.MaxFps = limit;
@@ -239,7 +254,7 @@ public static class MobileGraphicsSettings
 
 	private static void ApplyVsyncMode(DisplayServer.VSyncMode desired)
 	{
-		if (desired is DisplayServer.VSyncMode.Disabled && (_vsyncDisableUnsupported || OS.HasFeature("android")))
+		if (desired is DisplayServer.VSyncMode.Disabled && _vsyncDisableUnsupported)
 			return;
 
 		var current = DisplayServer.WindowGetVsyncMode();

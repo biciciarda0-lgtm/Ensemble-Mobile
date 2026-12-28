@@ -31,7 +31,7 @@ public readonly record struct MoveStructureAction(IReadOnlyList<InstanceReferenc
 
 	public ActionValidation Validate(ActionSource source)
 	{
-		if (source.Plot is not { IsSpawned: false } plot || (!source.IsHost && !source.Owns(plot)))
+		if (source.Plot is not { IsSpawned: false } plot || (!source.IsHost && !source.CanModify(plot)))
 			return Reject("Only the owner can move an editable structure.");
 		if (Instances.Count is 0 or > MaxCount || !Delta.IsFinite() || Delta.LengthSquared() > 256 || Turns is < -3 or > 4 ||
 		    (Turns == 4 && (!Correction.IsFinite() || !Correction.IsNormalized())))

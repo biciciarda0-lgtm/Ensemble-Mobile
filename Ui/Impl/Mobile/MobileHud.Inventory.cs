@@ -273,7 +273,7 @@ public partial class MobileHud
 		foreach (var child in _partGrid.GetChildren())
 			child.QueueFree();
 
-		var entries = GAssets.GetAll()
+		var entries = GAssets.GetAll().Where(static a => a.Id != 200)
 			.Select(static asset =>
 			{
 				var rawCat = GAssetManager.GetCategory(asset.Id);

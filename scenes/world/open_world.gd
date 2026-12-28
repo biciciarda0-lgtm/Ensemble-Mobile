@@ -18,8 +18,8 @@ const LOD0_DIVS := 50   # 4.0m vertex spacing (near)
 const LOD1_DIVS := 20   # 10.0m vertex spacing (mid)
 const LOD2_DIVS := 8    # 25.0m vertex spacing (far)
 const SKIRT_DEPTH := 4.0
-const MAX_VISUAL_CHUNKS := 85
-const MAX_FOLIAGE_REGIONS := 48
+var MAX_VISUAL_CHUNKS := 85
+var MAX_FOLIAGE_REGIONS := 48
 const VISUAL_EVICT_MARGIN := 180.0
 const LOD_HYSTERESIS := 25.0
 const FOLIAGE_EVICT_MARGIN := 140.0
@@ -114,6 +114,11 @@ var _foliage_requeue_avoided := 0
 var _cached_phys_focuses: Array[Dictionary] = [] # {pos: Vector2, radius: float}
 
 func _ready() -> void:
+	if OS.has_feature("android"):
+		var memory := OS.get_memory_info()
+		if memory.get("available", 0) > 3000000000 and memory.get("physical", 0) >= 8000000000:
+			MAX_VISUAL_CHUNKS = 105
+			MAX_FOLIAGE_REGIONS = 60
 	WorldData.ensure_roads()
 	_init_shared_resources()
 

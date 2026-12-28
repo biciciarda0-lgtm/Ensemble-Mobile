@@ -281,7 +281,7 @@ public partial class ConstructTool : ToolBase
 		var target = GetHitBox(plot, hit.Collider);
 		_attachmentFrame = Basis.Identity;
 		_placementRotation = _rotation;
-		var terrain = target is null && PlotPlacement.OpenWorldFreeBuildEnabled && !PlotHandle.IsStreaming &&
+		var terrain = target is null && PlotPlacement.OpenWorldFreeBuildEnabled &&
 			hit.Collider is CollisionObject3D body && (body.CollisionLayer & PhysicsLayers.World) != 0;
 
 		if (TrySnapRotatingPort(hit, toPlot, out _gridPosition))
@@ -526,7 +526,8 @@ public partial class ConstructTool : ToolBase
 		var input = GAssetManager.GetBoundary(AssetId);
 		var aligned = new Quaternion(Vector3.Up, localAxis);
 		// Retain manual roll about the shaft, without reversing the input face.
-		var roll = Mathf.Abs(_rotation.X) + Mathf.Abs(_rotation.Z) < .0001f ? _rotation : Quaternion.Identity;
+		if (Mathf.Abs(_rotation.X) + Mathf.Abs(_rotation.Z) >= .0001f) return false;
+		var roll = _rotation;
 		_placementRotation = (frame.GetRotationQuaternion() * aligned * roll).Normalized();
 		var face = contact ?? (output.GetCenter() + localAxis * (.5f * output.Size.Dot(localAxis.Abs())));
 		var inputCenterOffset = MechanicalAlignment.TryGetPreferredInputPort(AssetId, out var inputPort)

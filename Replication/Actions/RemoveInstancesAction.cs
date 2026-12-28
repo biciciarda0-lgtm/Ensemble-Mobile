@@ -53,7 +53,7 @@ public readonly record struct RemoveInstancesAction(IReadOnlyList<InstanceRefere
 			return Reject("Plot not editable.");
 		}
 
-		if (!source.IsHost && !source.Owns(plot))
+		if (!source.IsHost && !source.CanModify(plot))
 		{
 			RemoveRejected?.Invoke(plot.Id, source.PlayerId, RequestId, "Player not the owner.");
 			return Reject("Player not the owner.");

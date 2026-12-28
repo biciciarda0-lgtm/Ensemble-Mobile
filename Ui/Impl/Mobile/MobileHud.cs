@@ -196,13 +196,38 @@ public partial class MobileHud : Node, IAutoload
 	}
 
 	private double _refreshCheck;
+	private System.Threading.Tasks.Task<string>? _memorySample;
+
+	private static string ProcessMemory()
+	{
+		try
+		{
+			string rss = "?", pss = "?";
+			foreach (var line in System.IO.File.ReadLines("/proc/self/smaps_rollup"))
+			{
+				if (!line.StartsWith("Rss:") && !line.StartsWith("Pss:")) continue;
+				var value = (long.Parse(line.Split(' ',StringSplitOptions.RemoveEmptyEntries)[1], CultureInfo.InvariantCulture)/1024).ToString();
+				if (line.StartsWith("Rss:")) rss = value;
+				else pss = value;
+			}
+			return rss + "/" + pss;
+		}
+		catch (Exception) { return "n/a"; }
+	}
 	public override void _Process(double delta)
 	{
 		_refreshCheck += delta;
 		if (_refreshCheck >= 2)
 		{
 			_refreshCheck = 0;
-			if (OS.HasFeature("android")) MobileGraphicsSettings.ApplyFrameLimit();
+			if (OS.HasFeature("android"))
+			{
+				MobileGraphicsSettings.ApplyFrameLimit();
+				if (_memorySample is { IsCompletedSuccessfully: true })
+					Engine.Singleton.SetMeta("process_mb",_memorySample.Result);
+				if (_memorySample == null || _memorySample.IsCompleted)
+					_memorySample = System.Threading.Tasks.Task.Run(ProcessMemory);
+			}
 		}
 		if (_layer is not { Visible: true } || _statsLabel is null)
 			return;
@@ -261,8 +286,15 @@ public partial class MobileHud : Node, IAutoload
 		RefreshBuildAuxState();
 	}
 
+	private static void ApplyTickRate()
+	{
+		Engine.PhysicsTicksPerSecond = MobileGraphicsSettings.ValidRate(MobileGraphicsSettings.SoloHz,
+			!GSessionManager.IsActive || EnsembleRoot.Scripts.Plots.PlotHandle.IsStreaming);
+	}
+
 	private void OnSessionStarted()
 	{
+		ApplyTickRate();
 		_assetsLoaded = false;
 		ResetControls();
 		TouchInput.IsEnabled = _isEnabledOnPlatform;
@@ -273,6 +305,8 @@ public partial class MobileHud : Node, IAutoload
 
 	private void OnSessionStopped()
 	{
+		Engine.PhysicsTicksPerSecond = 120;
+		CancelFieldRequest();
 		CleanupChat();
 		_liveLift.Clear();
 		ClearPendingVehicleRequests();
@@ -492,12 +526,10 @@ public partial class MobileHud : Node, IAutoload
 		topBar.AddChild(menuBtn);
 
 		BuildWorldMenu(_root!, topBar);
-		_sim = MakeButton("check", 68, 68, AccentBg);
-		_sim.Pressed += RequestFieldMode;
-		topBar.AddChild(_sim);
+
 		Glyph(menuBtn,"menu",68);
 		Glyph(_worldMenuButton!,"world",68);
-		Glyph(_sim,"check",68);
+
 
 		_claimPlotButton = MakeButton("CLAIM PLOT", 150, 48, AccentBg);
 		_claimPlotButton.Pressed += OnClaimPlotPressed;
@@ -881,14 +913,11 @@ public partial class MobileHud : Node, IAutoload
 	private void RefreshHudModeVisibility()
 	{
 		var seated = _driving == true;
-		var inBuild = !seated && IsLocalPlotSpawned is false;
+		var inBuild = !seated && LocalPlot != null;
 		if (_crouchButton is null || _jump is null) return;
 		_crouchButton.Visible = _jump.Visible = !seated;
 		_actionGrid!.Visible = inBuild && _workshopMode.Length == 0;
-		_inventoryKey.Visible = !seated && IsLocalPlotSpawned is not true;
-		_sim!.Visible = IsPlotOwner is true && !IsLocalPlayerSeated();
-		_sim.TooltipText = FieldButtonText();
-		Glyph(_sim,IsLocalPlotSpawned is true ? "tools":"check",68);
+		_inventoryKey.Visible = !seated;
 		if (_playLayer?.GetNodeOrNull<Control>("Hotbar") is { } bar) bar.Visible = inBuild;
 		if (_buildAuxBar != null) _buildAuxBar.Visible = inBuild;
 		if (_rotateAxisBar != null) _rotateAxisBar.Visible = inBuild;
@@ -1027,6 +1056,22 @@ public partial class MobileHud : Node, IAutoload
 			fpsRow.AddChild(btn);
 		}
 		vbox.AddChild(fpsRow);
+		var timing = new HFlowContainer();
+		vbox.AddChild(timing);
+		var sync = new CheckButton { Text = "VSync", ButtonPressed = MobileGraphicsSettings.SyncDisplay };
+		sync.Toggled += value => MobileGraphicsSettings.SyncDisplay = value;
+		timing.AddChild(sync);
+		timing.AddChild(new Label { Text = L("Tek oyuncu fiziği", "Solo physics") });
+		var rates = new ButtonGroup();
+		foreach (var hz in new[] {60,90,120})
+		{
+			var rate = MakeButton($"{hz} Hz",105,48,ButtonBg);
+			rate.ToggleMode = true;
+			rate.ButtonGroup = rates;
+			rate.ButtonPressed = hz == MobileGraphicsSettings.SoloHz;
+			rate.Pressed += () => { MobileGraphicsSettings.SoloHz = hz; ApplyTickRate(); };
+			timing.AddChild(rate);
+		}
 
 		(_sensitivitySlider, _sensitivityValueLabel) = AddSliderRow(
 			vbox, "Camera Sensitivity:", 0.25, 3.0, 0.05, PopperCam.MouseSensitivity,
@@ -1379,6 +1424,7 @@ public partial class MobileHud : Node, IAutoload
 
 	private void EquipAsset(int assetId)
 	{
+		if (assetId == 200 || PrepareBuild(() => EquipAsset(assetId))) return;
 		_isDestructMode = false;
 		if (LocalPlot is null)
 		{
@@ -1396,7 +1442,7 @@ public partial class MobileHud : Node, IAutoload
 	{
 		var freePlot = GPlots.GetAll()
 			.Where(static p => !p.IsSpawned)
-			.OrderBy(static p => p.Id == 2 ? -1 : p.Id)
+			.OrderBy(static p => p.Occupants.Count).ThenBy(static p => p.Id == 2 ? -1 : p.Id)
 			.FirstOrDefault(static p => p.Occupants.MaxCount < 0 || p.Occupants.Count < p.Occupants.MaxCount);
 
 		if (freePlot is null)
@@ -1411,6 +1457,7 @@ public partial class MobileHud : Node, IAutoload
 
 	private void OnPlacePressed()
 	{
+		if (PrepareBuild(OnPlacePressed)) return;
 		if (LocalPlot is null)
 		{
 			OnClaimPlotPressed();
@@ -1432,6 +1479,7 @@ public partial class MobileHud : Node, IAutoload
 
 	private void OnDeletePressed()
 	{
+		if (PrepareBuild(OnDeletePressed)) return;
 		if (LocalPlot is null)
 			return;
 

@@ -1,13 +1,17 @@
 using EnsembleRoot.Scripts.Cameras;
 using Godot;
+using EnsembleRoot.Replication.Actions;
+using EnsembleRoot.Sessions.Actions;
+using EnsembleRoot.Tooling.Tools;
 
 namespace EnsembleRoot.Ui.Mobile;
 
 public partial class MobileHud
 {
-	private Button? _worldMenuButton;
+	private Button? _worldMenuButton, _shareBuild, _joinBuild;
+	private bool _joinTarget;
 	private PanelContainer? _worldMenuPopup;
-	private Button? _worldSimButton;
+
 	private Button? _worldSaveButton;
 	private Button? _worldCamButton;
 	private Button? _worldSpawnVehicleButton;
@@ -44,10 +48,17 @@ public partial class MobileHud
 		var close = MakeButton(L("Kapat","Close"),0,58,ButtonBg);
 		close.Pressed += () => SetWorldMenuVisible(false);
 		vbox.AddChild(close);
-		_worldSimButton = MakeButton(FieldButtonText(), 0, 48, AccentBg);
-		_worldSimButton.Pressed += RequestFieldMode;
-		vbox.AddChild(_worldSimButton);
-
+		_shareBuild = MakeButton("",0,48,ButtonBg);
+		_shareBuild.Pressed += () =>
+		{
+			if (ToolCommon.LocalHandle is { } handle && IsPlotOwner == true)
+				new ShareBuildAction(handle.Id, !handle.Shared).Submit();
+			SetWorldMenuVisible(false);
+		};
+		vbox.AddChild(_shareBuild);
+		_joinBuild = MakeButton(L("Hedef yapının ekibine katıl","Join aimed build"),0,48,ButtonBg);
+		_joinBuild.Pressed += () => { _joinTarget = true; SetWorldMenuVisible(false); };
+		vbox.AddChild(_joinBuild);
 		_worldSaveButton = MakeButton("Save World", 0, 44, ButtonBg);
 		_worldSaveButton.Pressed += () =>
 		{
@@ -148,17 +159,20 @@ public partial class MobileHud
 
 	private void RefreshWorldMenuState()
 	{
-		if (_worldLift is not null) { _worldLift.Disabled = !CanEditWorkshop; _worldLift.Text = L("Kaldırıcı", "Lift tool"); }
-		if (_worldWire is not null) { _worldWire.Disabled = !CanEditWorkshop; _worldWire.Text = L("Kablolama", "Wiring"); }
+		if (_shareBuild != null && _joinBuild != null)
+		{
+			var multi = EnsembleRoot.Scripts.Plots.PlotHandle.IsStreaming;
+			_joinBuild.Visible = multi && !IsLocalPlayerSeated();
+			_shareBuild.Visible = multi && IsPlotOwner is true;
+			_shareBuild.Disabled = LocalPlot == null || LocalPlot.Occupants.Count < 2;
+			_shareBuild.Text = ToolCommon.LocalHandle?.Shared == true
+				? L("Ortak izni kaldır","Revoke editing") : L("Mevcut ekibe inşa izni ver","Allow current team to edit");
+		}
+		if (_worldLift is not null) { _worldLift.Disabled = !CanStartBuild; _worldLift.Text = L("Kaldırıcı", "Lift tool"); }
+		if (_worldWire is not null) { _worldWire.Disabled = !CanStartBuild; _worldWire.Text = L("Kablolama", "Wiring"); }
 		if (_worldRemote is not null) { _worldRemote.Disabled = !CanRemote || IsLocalPlayerSeated(); _worldRemote.Text = L("Kumanda", "Remote"); }
 		if (_worldLoad is not null) { _worldLoad.Disabled = !CanEditWorkshop || LocalPlot?.Instances.Count != 0; _worldLoad.Text = L("Kaydı yükle (boş alan)", "Load save (empty plot)"); }
 		if (_worldSaveButton is not null) _worldSaveButton.Disabled = IsPlotOwner is not true;
-		if (_worldSimButton is not null)
-		{
-			_worldSimButton.Disabled = LocalPlot is null || IsPlotOwner is not true || IsLocalPlayerSeated();
-			_worldSimButton.Text = FieldButtonText();
-		}
-
 		if (_worldCamButton is not null)
 		{
 			var modeKey = PopperCam.ActiveLocal is { } cam

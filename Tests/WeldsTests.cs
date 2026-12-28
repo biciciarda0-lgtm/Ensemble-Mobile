@@ -35,6 +35,9 @@ public sealed class WeldsTests
 		parts.Add((9, [Cube(new Vector3(1, 1, 0))]));
 
 		Assert.Equal([[0, 1, 2, 3]], Welds.Group(parts));
+		var moving = Welds.Group(parts, protectMovingPieces: true);
+		Assert.Equal(2, moving.Count);
+		Assert.DoesNotContain(moving, g => g.Contains(0) && g.Contains(1));
 	}
 
 	[Fact]

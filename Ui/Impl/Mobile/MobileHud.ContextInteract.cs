@@ -68,7 +68,7 @@ public partial class MobileHud
 			return;
 		}
 
-		if (ContextualInteractionHelper.RequiresEditPermission(action) && (!isLocal || !CanEditWorkshop))
+		if (ContextualInteractionHelper.RequiresEditPermission(action) && (!isLocal || !CanStartBuild))
 		{
 			ClearContextInteract();
 			return;
@@ -119,11 +119,11 @@ public partial class MobileHud
 		switch (_contextAction)
 		{
 			case ContextActionKind.Tune:
-				if (!target.IsLive && CanEditWorkshop && ToolCommon.IsHandleLocal(target))
-					_garageRequested = true;
+				if (CanStartBuild && ToolCommon.IsHandleLocal(target))
+					RequestGarage();
 				break;
 			case ContextActionKind.Use:
-				if (!target.IsLive && CanEditWorkshop && ToolCommon.IsHandleLocal(target))
+				if (CanStartBuild && ToolCommon.IsHandleLocal(target))
 					SetWorkshopMode("lift");
 				break;
 			case ContextActionKind.Sit:

@@ -22,7 +22,7 @@ public static class PlotPlacement
 			return PlacementState.OutOfBounds;
 
 		// The enclosing local AABB alone over-accepts corners of rotated plots.
-		if (OpenWorldFreeBuildEnabled && !PlotHandle.IsStreaming)
+		if (OpenWorldFreeBuildEnabled)
 		{
 			var world = plot.GridToWorld(gridPosition, rotation);
 			var worldBox = Obb.From(GAssetManager.GetBoundary(assetId), world);
@@ -56,7 +56,7 @@ public static class PlotPlacement
 	{
 		// Transform world-space open-world limits into the plot's local space so rotated or offset
 		// field frames validate accurately against terrain and world boundaries.
-		if (OpenWorldFreeBuildEnabled && !PlotHandle.IsStreaming)
+		if (OpenWorldFreeBuildEnabled)
 			return TransformAabb(OpenWorldZoneManager.GetOpenWorldBounds(), plot.OriginTransform.AffineInverse());
 
 		var min = plot.OriginTransform.AffineInverse() * plot.BoundaryTransform.Origin - plot.BoundarySize / 2;
@@ -155,7 +155,7 @@ public static class PlotPlacement
 	{
 		var box = GetBox(assetId, Vector3.Zero, rotation);
 		float floor;
-		if (OpenWorldFreeBuildEnabled && !PlotHandle.IsStreaming)
+		if (OpenWorldFreeBuildEnabled)
 		{
 			var sampleGrid = targetGridPosition;
 			if (!TryGetOpenWorldFloorLocalY(plot, sampleGrid, out floor))

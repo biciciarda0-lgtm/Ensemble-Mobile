@@ -114,14 +114,13 @@ public partial class Transmission : AssetHandle, ISimulationTicked, IReplicatedS
 		_seedOutput = OutputTorqueNm;
 		_seedReverse = _lastGain == _reverseGain;
 		InputTorqueNm = OutputTorqueNm = 0;
-		if (AssetId == 200 && !tick.IsResuming)
-			Gear = Math.Clamp(Gear + (tick.IsJustPressed(_plus) ? 1 : 0) - (tick.IsJustPressed(_minus) ? 1 : 0), -1, 4);
+		// Legacy gearboxes retain their housing and work as fixed reducers.
 		if (AssetId == 205)
 			_engagement = Math.Clamp(_engagement + dt * 2 * ((tick.Input.IsPressed(_plus) ? 1 : 0) - (tick.Input.IsPressed(_minus) ? 1 : 0)), 0, 1);
 		_currentRatio = AssetId switch
 		{
 			203 or 205 or 207 => 1f,
-			200 => GearRatio(_ratio, Gear),
+			200 => _ratio,
 			_ => _ratio
 		};
 	}

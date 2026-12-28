@@ -16,10 +16,32 @@ public partial class MobileHud
 	private EnsembleRoot.Scripts.Assets.AssetHandle? _lastDrivenSeat;
 	private ulong _seatSeenAt;
 
-	private string FieldButtonText() => IsLocalPlotSpawned is true
-		? (PlotHandle.IsStreaming
-			? L("Tüm araçları park et ve düzenle", "Park all vehicles and edit")
-			: L("Nişan aldığını düzenle / yeni yapı", "Edit aimed vehicle / new build")) : L("Düzenlemeyi bitir", "Finish editing");
+	private bool BuildMember => IsPlotOwner is true ||
+		(PlayerManager.Instance?.LocalHandle is { } member && ToolCommon.LocalHandle?.CanEdit(member.Id) == true);
+	private bool CanStartBuild => GSessionManager.IsActive && BuildMember && LocalPlot != null && !IsLocalPlayerSeated();
+	private Action? _pendingBuild;
+	private int? _buildTarget;
+	private ulong _idleReleaseAt;
+	private int _waitPreview;
+
+	private void RequestGarage()
+	{
+		if (!PrepareBuild(RequestGarage)) _garageRequested = true;
+	}
+
+	// Defer a tool gesture across the server confirmation and the first static preview.
+	private bool PrepareBuild(Action action)
+	{
+		if (_awaitingField != null || _editRequested != null || _pendingBuild != null) return true;
+		_idleReleaseAt = Time.GetTicksMsec() + 6000;
+		if (IsLocalPlotSpawned is not true) return false;
+		if (!CanStartBuild || IsPlotOwner is not true || ToolCommon.LocalHandle is not { } plot) return true;
+		_pendingBuild = action;
+		_editRequested = plot;
+		_editEpoch = plot.SimulationEpoch;
+		_releaseRequested = null;
+		return true;
+	}
 
 	private void ShowFieldError(string message)
 	{
@@ -31,34 +53,41 @@ public partial class MobileHud
 	{
 		_releaseRequested = _editRequested = _awaitingField = null;
 		_requestedSeat = _editEpoch = null;
-	}
-
-	private void RequestFieldMode()
-	{
-		if (_awaitingField != null || _loading || _queuedVehicle != null ||
-		    IsPlotOwner is not true || IsLocalPlayerSeated() || ToolCommon.LocalHandle is not { } plot) return;
-		if (IsLocalPlotSpawned is true)
-		{
-			_editRequested = plot;
-			_editEpoch = plot.SimulationEpoch;
-		}
-		else if (LocalPlot is { Instances.Count: > 0 }) _releaseRequested = plot;
-		else
-		{
-			ShowFieldError(L("Önce bir parça yerleştir.", "Place a part first."));
-			return;
-		}
-		SetWorldMenuVisible(false);
+		_pendingBuild = null;
+		_buildTarget = null;
+		_waitPreview = 0;
+		_idleReleaseAt = 0;
 	}
 
 	// The HUD never writes physics bodies or uses the old reset-to-garage path.
 	// Wait for the confirmed transition before resolving a rebuilt seat by ID.
 	private void FieldPhysics()
 	{
+		if (_joinTarget)
+		{
+			_joinTarget = false;
+			if (!IsLocalPlayerSeated() && AimAtInteractivePart() is { } part && !ToolCommon.IsHandleLocal(part))
+				new SetPlotAction(part.Plot.Id, true).Submit();
+		}
 		if (PlayerManager.Instance?.LocalHandle?.Seat?.Handle is { } seatHandle && ToolCommon.IsHandleLocal(seatHandle))
 		{
 			_lastDrivenSeat = seatHandle;
 			_seatSeenAt = Time.GetTicksMsec();
+		}
+		if (_waitPreview > 0 && --_waitPreview == 0)
+		{
+			var gesture = _pendingBuild;
+			_pendingBuild = null;
+			if (CanEditWorkshop && (_buildTarget == null || AimAtInteractivePart() is { } aimed &&
+			    aimed.InstanceId == _buildTarget && ToolCommon.IsHandleLocal(aimed))) gesture?.Invoke();
+			_buildTarget = null;
+		}
+		if (_idleReleaseAt != 0 && Time.GetTicksMsec() >= _idleReleaseAt && IsPlotOwner is true && CanEditWorkshop &&
+		    _workshopMode.Length == 0 && _garage?.Visible != true && !PanelOpen && !_loading &&
+		    _queuedVehicle == null && _pendingBuild == null && _awaitingField == null && LocalPlot is { Instances.Count: > 0 })
+		{
+			_idleReleaseAt = 0;
+			_releaseRequested = ToolCommon.LocalHandle;
 		}
 		var plot = _awaitingField ?? _editRequested ?? _releaseRequested;
 		if (plot is null) return;
@@ -88,6 +117,8 @@ public partial class MobileHud
 			_releaseRequested = _editRequested = null;
 			_awaitingField = plot;
 			_fieldDeadline = Time.GetTicksMsec() + 5000;
+			if (!_awaitingLive && AimAtInteractivePart() is { IsLive: true } hit && ToolCommon.IsHandleLocal(hit))
+				_buildTarget = hit.InstanceId;
 			if (_awaitingLive) new SetPlotSpawnedAction(true).Submit();
 			else if (!PlotHandle.IsStreaming)
 			{
@@ -127,7 +158,21 @@ public partial class MobileHud
 			return;
 		}
 		var seatId = _requestedSeat;
+		var pending = _pendingBuild;
+		var targetId = _buildTarget;
 		CancelFieldRequest();
+		if (!_awaitingLive && pending != null)
+		{
+			_pendingBuild = pending;
+			_buildTarget = targetId;
+			_waitPreview = 3;
+			_idleReleaseAt = Time.GetTicksMsec() + 6000;
+			if (_hotbarAssetIds[_selectedHotbarSlot] is >= 0 and not 200 && !GToolManager.IsEnabled<ConstructTool>())
+			{
+				GToolManager.Construct.SetAsset(_hotbarAssetIds[_selectedHotbarSlot]);
+				GToolManager.Toggle<ConstructTool>();
+			}
+		}
 		ClearContextInteract();
 		if (_awaitingLive && seatId is int id && plot.Creation?.GetSeat(id) is { Occupant: null } seat &&
 		    PlayerManager.Instance?.LocalHandle is { Seat: null, CanSit: true } player &&

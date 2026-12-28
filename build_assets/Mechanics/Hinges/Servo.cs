@@ -197,7 +197,7 @@ public partial class Servo : DrivenHinge, ITelemetrySource
 		SetVelocity(velocity);
 		var lag = _reference - ReferenceRate * dt - _angle;
 		var deficit = (velocity - MeasuredRate) * MathF.Sign(velocity);
-		SetTorque(ServoMath.TrackingTorque(Torque, lag, deficit), tick.Delta);
+		SetTorque(ServoMath.TrackingTorque(MathF.Max(4500f, Torque), lag, deficit), tick.Delta);
 	}
 
 	// Counted past a half turn, as a full circle's two ends are the same pose, and only the way there tells them apart

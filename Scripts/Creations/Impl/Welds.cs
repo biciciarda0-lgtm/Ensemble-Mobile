@@ -13,7 +13,7 @@ public static class Welds
 	///     pieces) never weld to each other, though others may join them into one group, and a part without boxes is a
 	///     group of its own.
 	/// </summary>
-	public static IReadOnlyList<int[]> Group(IReadOnlyList<(int Owner, Obb[] Boxes)> parts)
+	public static IReadOnlyList<int[]> Group(IReadOnlyList<(int Owner, Obb[] Boxes)> parts, bool protectMovingPieces = false)
 	{
 		var grid = new ObbGrid();
 		var boxes = new List<Obb>();
@@ -29,6 +29,12 @@ public static class Welds
 
 		var parents = Enumerable.Range(0, parts.Count).ToArray();
 		var candidates = new List<int>();
+		// Only multipart owners need an exclusion set. A third block can bridge a joint indirectly.
+		var owners = new HashSet<int>?[parts.Count];
+		if (protectMovingPieces)
+			foreach (var repeated in Enumerable.Range(0, parts.Count).GroupBy(i => parts[i].Owner))
+				if (repeated.Count() > 1)
+					foreach (var i in repeated) owners[i] = [repeated.Key];
 
 		for (var key = 0; key < boxes.Count; key++)
 		{
@@ -48,7 +54,14 @@ public static class Welds
 				var otherRoot = UnionFind.Find(parents, partsByBox[other]);
 
 				if (root != otherRoot && box.Abuts(boxes[other]))
+					{
+					var a = owners[root];
+					var b = owners[otherRoot];
+					if (a != null && b != null && a.Overlaps(b)) continue;
+					if (a == null) owners[root] = b;
+					else if (b != null) a.UnionWith(b);
 					parents[otherRoot] = root;
+				}
 			}
 		}
 

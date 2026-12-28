@@ -42,9 +42,25 @@ public partial class PlotHandle : Node3D
 
 	public static string GetZoneStructureId(int plotId, int instanceId) => $"p{plotId}:{instanceId}";
 
+	private readonly HashSet<string> _editors = [];
+	internal bool Shared => _editors.Count > 0;
+	internal bool CanEdit(string playerId) => _editors.Contains(playerId);
+	private void Revoke(GdOccupant member) => _editors.Remove(member.Player.Id);
+	private void ResetEditors(GdOccupant? _) => _editors.Clear();
+
+	internal void ShareCurrentMembers(bool enable)
+	{
+		_editors.Clear();
+		if (enable)
+			foreach (var member in _plot.Occupants.GetAll())
+				if (member.Player.Id != _plot.Occupants.Owner?.Player.Id) _editors.Add(member.Player.Id);
+	}
+
 	public override void _Ready()
 	{
 		_plot = GPlots.GetPlot(Id)!;
+		_plot.Occupants.OwnerChanged += ResetEditors;
+		_plot.Occupants.Removed += Revoke;
 
 		var boundary = GetNode<CollisionShape3D>(BoundaryPath);
 		BoundaryTransform = boundary.GlobalTransform;
@@ -58,6 +74,8 @@ public partial class PlotHandle : Node3D
 
 	public override void _ExitTree()
 	{
+		_plot.Occupants.OwnerChanged -= ResetEditors;
+		_plot.Occupants.Removed -= Revoke;
 		ExitSpawning();
 		ExitSimulation();
 		ExitInstances();

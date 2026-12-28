@@ -62,7 +62,7 @@ public readonly record struct AddInstancesAction(IReadOnlyList<InstanceSpec> Ins
 		if (source.Plot is not { IsSpawned: false } plot)
 			return Reject("Plot not editable.");
 
-		if (!source.IsHost && !source.Owns(plot))
+		if (!source.IsHost && !source.CanModify(plot))
 			return Reject("Player not the owner.");
 
 		if (Instances.Count is 0 or > MaxCount)

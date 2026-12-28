@@ -22,6 +22,7 @@ public partial class Seat : AssetComponent
 	[Export] public Area3D Area { get; set; } = null!;
 
 	public bool HasControls { get; private set; }
+	internal void AsPassenger() => HasControls = false;
 
 	/// <summary>0 = +Z (front), 1 = +X (right), 2 = -Z (back), 3 = -X (left) in seat local space.</summary>
 	public int ForwardDirection { get; private set; }

@@ -31,6 +31,7 @@ public partial class MobileHud
 		foreach (var tpl in VehicleTemplateLibrary.All)
 		{
 			var specs = tpl.Build(Vector3.Zero);
+			Require(specs.All(s => s.AssetId != 200), "gearbox disabled");
 			Require(specs.Count is >= 12 and <= 128, tpl.Id);
 			var seat = specs.Single(s => s.AssetId == 14);
 			Require(VehicleControlGroupStore.TryDeserializeProfile(seat.Properties[VehicleControlGroupStore.SeatPropertyName].AsString(), out var profile, out _) && profile!.Groups.Count > 0, "valid seat controls");
@@ -45,7 +46,7 @@ public partial class MobileHud
 		}
 
 		var trainerIds = VehicleTemplateLibrary.CreateMechanicalTrainer(Vector3.Zero).Select(s => s.AssetId).ToHashSet();
-		for (var id = 200; id <= 210; id++)
+		for (var id = 201; id <= 210; id++)
 			Require(trainerIds.Contains(id), "asset coverage");
 		var loader = VehicleTemplateLibrary.CreateHydraulicLoader(Vector3.Zero);
 		var servos = loader.Where(s => s.AssetId == 15).ToArray();
@@ -68,13 +69,10 @@ public partial class MobileHud
 		var gearboxCar = VehicleTemplateLibrary.CreateGearboxCar(Vector3.Zero);
 		Require(gearboxCar.Count(s => MotorProfiles.IsMotorAsset(s.AssetId)) == 1, "gearbox chain");
 		Require(gearboxCar.Count(s => s.AssetId == 205) == 1, "gearbox chain");
-		Require(gearboxCar.Count(s => s.AssetId == 200) == 1, "gearbox chain");
+		Require(gearboxCar.Count(s => s.AssetId == 202) == 1, "gearbox chain");
 		Require(gearboxCar.Count(s => s.AssetId == 203) == 1, "gearbox chain");
 		Require(gearboxCar.Count(s => s.AssetId == 201) == 1, "gearbox chain");
-		// Clutch and Gearbox use separate key pairs
-		var clutch = gearboxCar.Single(s => s.AssetId == 205);
-		var gearbox = gearboxCar.Single(s => s.AssetId == 200);
-		Require(clutch.Properties["forwardKey"].AsInt64() != gearbox.Properties["forwardKey"].AsInt64(), "control conflict");
+		Require(gearboxCar.Single(s => s.AssetId == 202).Properties["ratio"].AsDouble() > 0, "fixed reduction");
 	}
 
 	private async Task CheckHudAsync()

@@ -67,11 +67,13 @@ func _refresh_metrics() -> void:
 	var draws := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 	var mem_mb := Performance.get_monitor(Performance.MEMORY_STATIC) / (1024.0 * 1024.0)
 
-	var text := "PERF | %.1f Hz | cap %d | VS %d\n" % [DisplayServer.screen_get_refresh_rate(), Engine.max_fps, DisplayServer.window_get_vsync_mode()]
+	var text := "%.1f Hz | req %d | cap %d | VS %d\n" % [DisplayServer.screen_get_refresh_rate(), Engine.get_meta("requested_fps", -1), Engine.max_fps, DisplayServer.window_get_vsync_mode()]
 	text += "FPS: %d | Process: %.2f ms\n" % [fps, frame_ms]
-	text += "Physics: %.2f ms (120 Hz)\n" % phys_ms
-	text += "Draw Calls: %d | RAM: %.1f MB\n" % [draws, mem_mb]
+	text += "Physics: %.2f ms (%d Hz)\n" % [phys_ms, Engine.physics_ticks_per_second]
+	text += "Draw Calls: %d | Static: %.1f MB\n" % [draws, mem_mb]
 
+	if OS.has_feature("android"):
+		text += "RSS/PSS MB: %s | GPU est: %.0f MB\n" % [Engine.get_meta("process_mb", "-"), Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0]
 	if _open_world and _open_world.has_method("get_perf_stats"):
 		var s: Dictionary = _open_world.call("get_perf_stats")
 		text += "Vis Chunks: %d / %d\n" % [s["vis_chunks"], s["max_vis_chunks"]]

@@ -12,6 +12,15 @@ namespace EnsembleRoot.Tests;
 public class Dev54Tests
 {
 	[Theory]
+	[InlineData(60,false,60)]
+	[InlineData(90,false,90)]
+	[InlineData(15,false,120)]
+	[InlineData(60,true,120)]
+	[InlineData(90,true,120)]
+	public void Dev6Clock(int hz, bool multi, int target) =>
+		Assert.Equal(target, MobileGraphicsSettings.ValidRate(hz,multi));
+
+	[Theory]
 	[InlineData(60, 120, true, 60)]
 	[InlineData(120, 119.99, true, 0)]
 	[InlineData(60, 60, false, 60)]

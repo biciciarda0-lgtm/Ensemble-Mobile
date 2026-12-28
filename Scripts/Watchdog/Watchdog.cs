@@ -77,7 +77,7 @@ public partial class Watchdog : Node, IAutoload
 	public override void _Process(double delta)
 	{
 		Heartbeat();
-		if (Volatile.Read(ref _resumeUntil) != 0) Volatile.Write(ref _resumeUntil, 0);
+		// Keep the bounded grace through the first present, which follows _Process.
 	}
 
 	private static void Heartbeat() => Volatile.Write(ref _heartbeatFlag, 1);

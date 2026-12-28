@@ -27,10 +27,10 @@ public static class VehicleTemplateLibrary
 	[
 		new(
 			"gearbox_car",
-			"Şanzımanlı Otomobil",
-			"Gearbox Car",
-			"Gerçek aktarma: Motor → Debriyaj (R/F) → 4 vites Şanzıman (T/G) → Şaft → Diferansiyel → arka tekerlekler.",
-			"Real drivetrain: Motor → Clutch (R/F) → 4-speed Gearbox (T/G) → Driveshaft → Differential → rear wheels.",
+			"Sabit Oranlı Otomobil",
+			"Fixed Drive Car",
+			"Gerçek aktarma: Motor → Debriyaj (R/F) → Redüktör → Şaft → Diferansiyel → arka tekerlekler.",
+			"Real drivetrain: Motor → Clutch (R/F) → Reducer → Driveshaft → Differential → rear wheels.",
 			false,
 			o => AttachDefaultControlGroups("gearbox_car", CreateGearboxCar(o))),
 		new(
@@ -53,8 +53,8 @@ public static class VehicleTemplateLibrary
 			"truck_6x6",
 			"6x6 Ağır Kamyon",
 			"6x6 Heavy Truck",
-			"3 akslı kamyon: orta aks Motor→Şanzıman(T/G)→Diferansiyel, arka aks Motor→Redüktör→Diferansiyel.",
-			"3-axle truck: mid axle Motor→Gearbox(T/G)→Differential, rear axle Motor→Reducer→Differential.",
+			"3 akslı kamyon: orta aks Motor→Redüktör→Diferansiyel, arka aks Motor→Redüktör→Diferansiyel.",
+			"3-axle truck: mid axle Motor→Reducer→Differential, rear axle Motor→Reducer→Differential.",
 			false,
 			o => AttachDefaultControlGroups("truck_6x6", CreateTruck6x6(o))),
 		new(
@@ -77,8 +77,8 @@ public static class VehicleTemplateLibrary
 			"mechanical_trainer",
 			"Mekanik Eğitim Aracı",
 			"Mechanical Trainer",
-			"Alpha 0.5.0 parçalarının tamamını (200–210) çalışan örneklerle gösteren açık şasi. Gaz W/S, Vites T/G, Debriyaj R/F, Fren Space.",
-			"Open chassis demonstrating all Alpha 0.5.0 parts (200–210). Drive W/S, Shift T/G, Clutch R/F, Brake Space.",
+			"Alpha 0.5.0 parçalarının tamamını (201–210) çalışan örneklerle gösteren açık şasi. Gaz W/S, Debriyaj R/F, Fren Space.",
+			"Open chassis demonstrating all Alpha 0.5.0 parts (201–210). Drive W/S, Clutch R/F, Brake Space.",
 			false,
 			o => AttachDefaultControlGroups("mechanical_trainer", CreateMechanicalTrainer(o)))
 	];
@@ -191,7 +191,7 @@ public static class VehicleTemplateLibrary
 		["retractKey"] = retKey
 	};
 
-	/// <summary>1. Gearbox Car — Motor → Clutch (R/F) → Gearbox (T/G) → Driveshaft → Differential → rear wheels.</summary>
+	/// <summary>1. Fixed Drive Car — Motor → Clutch (R/F) → Gearbox (T/G) → Driveshaft → Differential → rear wheels.</summary>
 	public static IReadOnlyList<InstanceSpec> CreateGearboxCar(Vector3 origin)
 	{
 		var list = new List<InstanceSpec>();
@@ -204,7 +204,7 @@ public static class VehicleTemplateLibrary
 		// Central RWD drivetrain (no motors on rear wheels)
 		list.Add(Part(origin, 221, new Vector3(0, yD, -1.50f), rwd, MotorProps(450.0, 1400.0, tcs: false)));
 		list.Add(Part(origin, 205, new Vector3(0, yD, -1.00f), rwd, ClutchProps()));
-		list.Add(Part(origin, 200, new Vector3(0, yD, -0.50f), rwd, GearboxProps(3.0, 4500.0)));
+		list.Add(Part(origin, 202, new Vector3(0, yD, -0.50f), rwd, ReducerProps(3.0, 4500.0)));
 		list.Add(Part(origin, 203, new Vector3(0, yD, 0.25f), rwd));
 		list.Add(Part(origin, 201, new Vector3(0, yD, 1.00f), rwd, DiffProps(0.15)));
 		foreach (var side in new[] { -1, 1 })
@@ -312,7 +312,7 @@ public static class VehicleTemplateLibrary
 		return list;
 	}
 
-	/// <summary>4. 6x6 Heavy Truck — Mid Motor→Gearbox(T/G)→Diff, rear Motor→Reducer→Diff, front steered axle.</summary>
+	/// <summary>4. 6x6 Heavy Truck — Mid Motor→Reducer→Diff, rear Motor→Reducer→Diff, front steered axle.</summary>
 	public static IReadOnlyList<InstanceSpec> CreateTruck6x6(Vector3 origin)
 	{
 		var list = new List<InstanceSpec>();
@@ -324,7 +324,7 @@ public static class VehicleTemplateLibrary
 
 		// Mid axle: Motor → Gearbox (T/G) → Differential → dual tires
 		list.Add(Part(origin, 224, new Vector3(0, yW, -0.75f), rwd, MotorProps(145.0, 6000.0, tcs: false)));
-		list.Add(Part(origin, 200, new Vector3(0, yW, -0.25f), rwd, GearboxProps(3.2, 6500.0)));
+		list.Add(Part(origin, 202, new Vector3(0, yW, -0.25f), rwd, ReducerProps(3.2, 6500.0)));
 		list.Add(Part(origin, 201, new Vector3(0, yW, 0.25f), rwd, DiffProps(0.35, 6500.0)));
 		foreach (var side in new[] { -1, 1 })
 		{
@@ -467,7 +467,7 @@ public static class VehicleTemplateLibrary
 		return list;
 	}
 
-	/// <summary>7. Mechanical Trainer — Open chassis containing working, non-shorted examples of all Alpha 0.5.0 parts (200–210).</summary>
+	/// <summary>7. Mechanical Trainer — Open chassis containing working, non-shorted examples of all Alpha 0.5.0 parts (201–210).</summary>
 	public static IReadOnlyList<InstanceSpec> CreateMechanicalTrainer(Vector3 origin)
 	{
 		var list = new List<InstanceSpec>();
@@ -481,7 +481,7 @@ public static class VehicleTemplateLibrary
 		// Primary RWD drivetrain: Motor → Clutch (205, R/F) → Gearbox (200, T/G) → Driveshaft (203) → Differential (201)
 		list.Add(Part(origin, 221, new Vector3(0, yD, -1.50f), rwd, MotorProps(450.0, 1400.0, tcs: false)));
 		list.Add(Part(origin, 205, new Vector3(0, yD, -1.00f), rwd, ClutchProps()));
-		list.Add(Part(origin, 200, new Vector3(0, yD, -0.50f), rwd, GearboxProps(3.0, 4500.0)));
+		list.Add(Part(origin, 202, new Vector3(0, yD, -0.50f), rwd, ReducerProps(3.0, 4500.0)));
 		list.Add(Part(origin, 203, new Vector3(0, yD, 0.25f), rwd));
 		list.Add(Part(origin, 201, new Vector3(0, yD, 1.00f), rwd, DiffProps(0.20)));
 		foreach (var side in new[] { -1, 1 })

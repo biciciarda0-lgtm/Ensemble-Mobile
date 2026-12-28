@@ -55,7 +55,7 @@ public readonly record struct SetPropertiesAction(IReadOnlyList<PropertyEdit> Ed
 			return Reject("Plot not editable.");
 		}
 
-		if (!source.IsHost && !source.Owns(plot))
+		if (!source.IsHost && !source.CanModify(plot))
 		{
 			PropertiesRejected?.Invoke(plot.Id, source.PlayerId, RequestId, "Player not the owner.");
 			return Reject("Player not the owner.");

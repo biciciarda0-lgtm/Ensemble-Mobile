@@ -41,7 +41,7 @@ public partial class LiveCreation
 				.Select((piece, order) => new WeldPart(instance, piece, order is 0)))
 			.ToList();
 
-		var groups = Welds.Group([.. parts.Select(static part => (part.Instance.Id, GetColliderBoxes(part)))]);
+		var groups = Welds.Group([.. parts.Select(static part => (part.Instance.Id, GetColliderBoxes(part)))], protectMovingPieces: true);
 
 		for (var id = 0; id < groups.Count; id++)
 			AddAssembly(id, [.. groups[id].Select(index => parts[index])], handles);
@@ -58,7 +58,6 @@ public partial class LiveCreation
 		var links = GetLinks(handles.Values);
 		ScaleLightInertias(links);
 		AddMechanisms(links);
-
 		foreach (var instance in instances)
 		{
 			var handle = handles[instance.Id];
@@ -77,6 +76,11 @@ public partial class LiveCreation
 				Buses[handle] = instance.Properties.GetValue("controlBus").AsInt64();
 			}
 		}
+
+		var drivers = new HashSet<int>();
+		foreach (var seat in Seats.OrderBy(s => s.Handle.InstanceId))
+			if (seat.HasControls && seat.Handle.Assembly is { } body && !drivers.Add(body.ControlGroup))
+				seat.AsPassenger();
 
 		if (!Main.IsHeadlessServer && ProjectSettings.GetSetting("ensemble/mobile/block_batches", OS.HasFeature("android")).AsBool())
 			foreach (var assembly in _assemblies)

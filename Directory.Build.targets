@@ -1,0 +1,4 @@
+<Project>
+  <!-- Do not submit project metadata to the Avalonia build statistics service. -->
+  <Target Name="AvaloniaStats" />
+</Project>

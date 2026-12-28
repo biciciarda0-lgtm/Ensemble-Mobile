@@ -145,7 +145,7 @@ public partial class PlotHandle
 			    !pose.Position.IsFinite() || !pose.Rotation.IsNormalized()) return false;
 			var box = PlotPlacement.GetBox(item.Asset.Id, pose.Position, pose.Rotation);
 			if (!PlotPlacement.IsWithin(box, bounds) || occupied.Overlaps(box)) return false;
-			if (PlotPlacement.OpenWorldFreeBuildEnabled && !IsStreaming)
+			if (PlotPlacement.OpenWorldFreeBuildEnabled)
 			{
 				var world = GridToWorld(pose.Position, pose.Rotation);
 				if (!OpenWorldZoneManager.IsWithinOpenWorld(world.Origin) ||

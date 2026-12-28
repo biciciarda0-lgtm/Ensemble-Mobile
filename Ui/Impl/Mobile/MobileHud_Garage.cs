@@ -419,8 +419,8 @@ public partial class MobileHud
 			_exitKey.Visible = seated;
 			_exitKey.Text = "";
 		}
-		if (_drive is not null) _drive.Visible = seated;
-		_steering.Visible = seated;
+		if (_drive is not null) _drive.Visible = seated && PlayerManager.Instance?.LocalHandle?.Seat?.HasControls != false;
+		_steering.Visible = seated && PlayerManager.Instance?.LocalHandle?.Seat?.HasControls != false;
 		if (_joystickArea is not null) _joystickArea.Visible = !seated;
 		if (_inventoryKey is not null) _inventoryKey.Visible = !seated;
 		if (_toolsKey is not null) _toolsKey.Visible = !seated;
@@ -616,30 +616,8 @@ public partial class MobileHud
 					Slider(L("Sol açı", "Left angle") + " °", leftDeg, 0, 180, 1).ValueChanged += v => { leftDeg = v; changes["useAsymmetricAngles"] = true; changes["leftAngle"] = v; changes["rightAngle"] = rightDeg; changes["maxAngle"] = Math.Max(v, rightDeg); };
 					Slider(L("Sağ açı", "Right angle") + " °", rightDeg, 0, 180, 1).ValueChanged += v => { rightDeg = v; changes["useAsymmetricAngles"] = true; changes["rightAngle"] = v; changes["leftAngle"] = leftDeg; changes["maxAngle"] = Math.Max(leftDeg, v); };
 					Slider(L("Dönüş süresi", "Turn time") + " (s)", turnTime, 0, 10, 0.05).ValueChanged += v => changes["fullTurnTime"] = v;
-					Slider(L("Merkez hız çarpanı", "Center speed"), Number("centerFactor"), 0.1, 3, 0.1).ValueChanged += v => changes["centerFactor"] = v;
-					advancedStart = rows.GetChildCount();
-					Slider(L("Hız duyarlılığı", "Speed sensitivity"), Number("speedFade"), 0, 1, 0.05).ValueChanged += v => changes["speedFade"] = v;
-					Slider(L("Dingil arası m", "Wheelbase m"), Number("wheelBaseM"), 0.25, 20, 0.05).ValueChanged += v => changes["wheelBaseM"] = v;
-					Slider(L("İz genişliği m", "Track m"), Number("trackM"), 0.1, 10, 0.05).ValueChanged += v => changes["trackM"] = v;
-					Slider(L("Ackermann sol −1 / kapalı 0 / sağ 1", "Ackermann left −1 / off 0 / right 1"), Number("steerSide"), -1, 1, 1).ValueChanged += v => changes["steerSide"] = v;
-					var autoCheck = new CheckButton { Text = L("Otomatik yön hizalama (ters montaj)", "Auto-align direction (upside-down mounts)"),
-						ButtonPressed = !Has("autoAlignDirection") || props.GetValue("autoAlignDirection").AsBool(), CustomMinimumSize = new Vector2(0, 54) };
-					autoCheck.Toggled += on => changes["autoAlignDirection"] = on;
-					rows.AddChild(autoCheck);
-					var invCheck = new CheckButton { Text = L("Manuel ters yön", "Manual invert direction"),
-						ButtonPressed = Has("invertDirection") && props.GetValue("invertDirection").AsBool(), CustomMinimumSize = new Vector2(0, 54) };
-					invCheck.Toggled += on => changes["invertDirection"] = on;
-					rows.AddChild(invCheck);
-					var brkCheck = new CheckButton { Text = L("Boştayken frenle", "Brake when idle"),
-						ButtonPressed = !Has("brakesWhenIdle") || props.GetValue("brakesWhenIdle").AsBool(), CustomMinimumSize = new Vector2(0, 54) };
-					brkCheck.Toggled += on => changes["brakesWhenIdle"] = on;
-					rows.AddChild(brkCheck);
-					CollapseFrom(advancedStart);
-					var details = new CheckButton { Text = L("Gelişmiş servo ayarları", "Advanced servo settings") };
-					details.Toggled += on => { foreach (var row in advanced) row.Visible = on; };
-					rows.AddChild(details);
+					// Direction bindings are retained from the asset or saved vehicle.
 				}
-				Toggle("returnsToCenter", L("Otomatik merkeze dön", "Auto-return to center"));
 				if (!isServo)
 				{
 					Toggle("brakesWhenIdle", L("Boştayken frenle", "Brake when idle"));
@@ -706,7 +684,7 @@ public partial class MobileHud
 					i => { changes[f] = (long)plus[i]; changes[r] = (long)minus[i]; });
 				Toggle("toggles", L("Tek basışla aç / kapat", "Toggle on press"));
 			}
-			Toggle("hasControls", L("Sürücü koltuğu", "Driver seat"));
+			Toggle("hasControls", L("Sürücü (kapalı = yolcu)", "Driver (off = passenger)"));
 			if (Has("hasControls"))
 			{
 				rows.AddChild(new Label { Text = L("  Araç ön yönü (yeşil ok)", "  Vehicle forward direction (green arrow)") });
