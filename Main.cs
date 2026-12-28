@@ -48,6 +48,8 @@ public partial class Main : Node
 		if (enabled)
 		{
 			recorder.Reset();
+			_ = Scripts.Creations.LiveCreation.TakeDriveReport();
+			_lastGcPause = GC.GetTotalPauseDuration();
 			_cpuPeak = _gpuPeak = _streamPeak = _previousReportMs = 0;
 			_gpuSamples = 0;
 			_discardStreamPeak = true;
@@ -68,11 +70,15 @@ public partial class Main : Node
 		}
 	}
 
+	private TimeSpan _lastGcPause;
+
 	private void FlushPerfReport(string reason)
 	{
 		var start = Stopwatch.GetTimestamp();
+		var gcPause = GC.GetTotalPauseDuration();
 		var metrics = string.Create(CultureInfo.InvariantCulture,
-			$"PERF_DEV51 viewport_cpu_peak_ms={_cpuPeak:F2} viewport_gpu_peak_ms={(_gpuSamples == 0 ? -1 : _gpuPeak):F2} gpu_samples={_gpuSamples} stream_peak_ms={_streamPeak:F2} heap_bytes={GC.GetTotalMemory(false)} previous_report_ms={_previousReportMs:F2}");
+			$"PERF_DEV51 gc_pause_ms={(gcPause - _lastGcPause).TotalMilliseconds:F2} requested={MobileGraphicsSettings.FpsLimit} cap={Engine.MaxFps} vsync={DisplayServer.WindowGetVsyncMode()} hz={DisplayServer.ScreenGetRefreshRate():F2} {Scripts.Creations.LiveCreation.TakeDriveReport()} viewport_cpu_peak_ms={_cpuPeak:F2} viewport_gpu_peak_ms={(_gpuSamples == 0 ? -1 : _gpuPeak):F2} gpu_samples={_gpuSamples} stream_peak_ms={_streamPeak:F2} heap_bytes={GC.GetTotalMemory(false)} previous_report_ms={_previousReportMs:F2}");
+		_lastGcPause = gcPause;
 		Log.Information("PERF_DEV1 {Reason}: {Report} | {World} | {Metrics}", reason, PerfTelemetryRecorder.Shared.FlushReportBatch(), _perfWorldStats, metrics);
 		_cpuPeak = _gpuPeak = _streamPeak = 0;
 		_gpuSamples = 0;
@@ -200,6 +206,8 @@ public partial class Main : Node
 
 	public override void _Notification(int what)
 	{
+		if (what == NotificationApplicationResumed && !IsHeadlessServer && OS.HasFeature("android"))
+			Callable.From(MobileGraphicsSettings.ApplyFrameLimit).CallDeferred();
 		if (what == NotificationApplicationPaused && IsPerfRecording)
 		{
 			PerfTelemetryRecorder.Shared.RecordPause();

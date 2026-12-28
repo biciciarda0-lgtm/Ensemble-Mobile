@@ -507,6 +507,7 @@ public partial class ConstructTool : ToolBase
 		var frame = shaft.Basis.Orthonormalized();
 		var hitNormal = (toPlot.Basis * hit.Normal).Normalized();
 		var localAxis = Vector3.Up;
+		Vector3? contact = null;
 		if (MotorProfiles.IsMotorAsset(hub.AssetId) || hub.AssetId is 15 or 16)
 		{
 			if (hub.GetNodeOrNull<Node3D>("Head") != hit.Collider) return false;
@@ -517,6 +518,7 @@ public partial class ConstructTool : ToolBase
 			var port = MechanicalAlignment.FindNearestPort(hub.AssetId, hub.GlobalTransform, hit.Position);
 			if (port is not { Kind: MechanicalPortKind.RotatingOutput }) return false;
 			localAxis = port.LocalNormal;
+			contact = port.LocalPosition;
 		}
 		var axis = frame * localAxis;
 		if (hitNormal.Dot(axis) < .96f) return false;
@@ -526,7 +528,7 @@ public partial class ConstructTool : ToolBase
 		// Retain manual roll about the shaft, without reversing the input face.
 		var roll = Mathf.Abs(_rotation.X) + Mathf.Abs(_rotation.Z) < .0001f ? _rotation : Quaternion.Identity;
 		_placementRotation = (frame.GetRotationQuaternion() * aligned * roll).Normalized();
-		var face = output.GetCenter() + localAxis * (.5f * output.Size.Dot(localAxis.Abs()));
+		var face = contact ?? (output.GetCenter() + localAxis * (.5f * output.Size.Dot(localAxis.Abs())));
 		var inputCenterOffset = MechanicalAlignment.TryGetPreferredInputPort(AssetId, out var inputPort)
 			? new Vector3(inputPort.LocalPosition.X, MathF.Min(inputPort.LocalPosition.Y, input.GetCenter().Y - .5f * input.Size.Y), inputPort.LocalPosition.Z)
 			: input.GetCenter() - Vector3.Up * (.5f * input.Size.Y);

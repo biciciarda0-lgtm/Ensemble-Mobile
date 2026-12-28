@@ -13,6 +13,8 @@ public partial class MobileHud
 	private int? _requestedSeat, _editEpoch;
 	private ulong _fieldDeadline;
 	private bool _awaitingLive;
+	private EnsembleRoot.Scripts.Assets.AssetHandle? _lastDrivenSeat;
+	private ulong _seatSeenAt;
 
 	private string FieldButtonText() => IsLocalPlotSpawned is true
 		? (PlotHandle.IsStreaming
@@ -53,6 +55,11 @@ public partial class MobileHud
 	// Wait for the confirmed transition before resolving a rebuilt seat by ID.
 	private void FieldPhysics()
 	{
+		if (PlayerManager.Instance?.LocalHandle?.Seat?.Handle is { } seatHandle && ToolCommon.IsHandleLocal(seatHandle))
+		{
+			_lastDrivenSeat = seatHandle;
+			_seatSeenAt = Time.GetTicksMsec();
+		}
 		var plot = _awaitingField ?? _editRequested ?? _releaseRequested;
 		if (plot is null) return;
 		if (!IsInstanceValid(plot) || !ReferenceEquals(ToolCommon.LocalHandle, plot) ||
@@ -85,6 +92,12 @@ public partial class MobileHud
 			else if (!PlotHandle.IsStreaming)
 			{
 				var target = AimAtInteractivePart();
+				if (target == null && Time.GetTicksMsec() - _seatSeenAt < 3000 &&
+				    IsInstanceValid(_lastDrivenSeat) && _lastDrivenSeat is { IsLive: true } recent &&
+				    !recent.IsQueuedForDeletion() && ToolCommon.IsHandleLocal(recent) &&
+				    PlayerManager.Instance?.LocalHandle is { } local && local.Body.GlobalPosition.DistanceSquaredTo(recent.GlobalPosition) < 25)
+					target = recent;
+				_lastDrivenSeat = null;
 				var selected = target != null && target.IsLive && ToolCommon.IsHandleLocal(target)
 					? (int?)target.InstanceId : null;
 				if (!plot.TryEditLocalGroup(selected))

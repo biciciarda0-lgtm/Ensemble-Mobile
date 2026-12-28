@@ -100,6 +100,7 @@ public partial class Motor : DrivenHinge, ITelemetrySource, IDriveConstraint
 		var spin = ReadRelativeSpin(axis);
 		UpdateSlipTelemetry(axis, spin);
 
+		if (tick.IsResuming || isDirectionChanged) _applied = 0;
 		var targetSpeed = Direction * Speed;
 		TargetRpm = targetSpeed * 60 / MathF.Tau;
 		MeasuredRpm = spin * 60 / MathF.Tau;
@@ -262,6 +263,7 @@ public partial class Motor : DrivenHinge, ITelemetrySource, IDriveConstraint
 			Torque, _brakeMultiplier, brakeFirst, Direction is 0 && _brakesWhenIdle,
 			_hasTorqueFalloff && Direction is not 0, spin, Direction * Speed);
 
+	internal bool HasPowerCommand => Direction != 0 && SpeedRpm != 0 && Torque > 0;
 	internal bool DriveRequested => _external && Direction != 0;
 	private bool _external;
 	private Vector3 _driveAxis;
@@ -270,6 +272,7 @@ public partial class Motor : DrivenHinge, ITelemetrySource, IDriveConstraint
 
 	bool IDriveConstraint.PrepareDrive(float dt)
 	{
+		var seed = _applied;
 		_gain = _applied = _lastTorqueDelta = 0;
 		if (!_external || TorqueLimitNm <= 0 || Head.Assembly is not { } head || Base.Assembly is not { } body) return false;
 		if (Direction == 0 && ((head.Sleeping && body.Sleeping) ||
@@ -280,6 +283,12 @@ public partial class Motor : DrivenHinge, ITelemetrySource, IDriveConstraint
 		body.PrepareRotor();
 		var response = _driveAxis.Dot(head.Response(_driveAxis) + body.Response(_driveAxis));
 		if (response > 1e-7f) _gain = 1f / (dt * response);
+		if (_gain > 0 && _driveTarget * seed > 0)
+		{
+			_applied = Math.Clamp(seed * .8f, -TorqueLimitNm, TorqueLimitNm);
+			head.AddTorque(_driveAxis * _applied);
+			body.AddTorque(-_driveAxis * _applied);
+		}
 		return _gain > 0;
 	}
 

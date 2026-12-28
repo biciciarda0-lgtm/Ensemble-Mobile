@@ -47,42 +47,42 @@ public static class MechanicalAlignment
 	[
 		new("CaseFront", MechanicalPortKind.FixedMount, new Vector3(0, 0, -0.25f), Vector3.Forward),
 		new("CaseRear", MechanicalPortKind.FixedMount, new Vector3(0, 0, 0.25f), Vector3.Back),
-		new("Input", MechanicalPortKind.RotatingInput, new Vector3(0, -0.20f, 0), Vector3.Down),
-		new("Output", MechanicalPortKind.RotatingOutput, new Vector3(0, 0.20f, 0), Vector3.Up)
+		new("Input", MechanicalPortKind.RotatingInput, new Vector3(0, -0.25f, 0), Vector3.Down),
+		new("Output", MechanicalPortKind.RotatingOutput, new Vector3(0, 0.25f, 0), Vector3.Up)
 	];
 
 	private static readonly MechanicalPort[] DifferentialPorts =
 	[
 		new("CaseFront", MechanicalPortKind.FixedMount, new Vector3(0, 0, -0.25f), Vector3.Forward),
 		new("CaseRear", MechanicalPortKind.FixedMount, new Vector3(0, 0, 0.25f), Vector3.Back),
-		new("Input", MechanicalPortKind.RotatingInput, new Vector3(0, -0.20f, 0), Vector3.Down),
-		new("Right", MechanicalPortKind.RotatingOutput, new Vector3(0.20f, 0, 0), Vector3.Right),
-		new("Left", MechanicalPortKind.RotatingOutput, new Vector3(-0.20f, 0, 0), Vector3.Left)
+		new("Input", MechanicalPortKind.RotatingInput, new Vector3(0, -0.25f, 0), Vector3.Down),
+		new("Right", MechanicalPortKind.RotatingOutput, new Vector3(0.25f, 0, 0), Vector3.Right),
+		new("Left", MechanicalPortKind.RotatingOutput, new Vector3(-0.25f, 0, 0), Vector3.Left)
 	];
 
 	private static readonly MechanicalPort[] DiscBrakePorts =
 	[
 		new("CaseFront", MechanicalPortKind.FixedMount, new Vector3(0, 0, -0.25f), Vector3.Forward),
 		new("CaseRear", MechanicalPortKind.FixedMount, new Vector3(0, 0, 0.25f), Vector3.Back),
-		new("Input", MechanicalPortKind.RotatingInput, new Vector3(0, -0.20f, 0), Vector3.Down)
+		new("Input", MechanicalPortKind.RotatingInput, new Vector3(0, -0.25f, 0), Vector3.Down)
 	];
 
 	private static readonly MechanicalPort[] DriveshaftPorts =
 	[
-		new("Input", MechanicalPortKind.RotatingInput, new Vector3(0, -0.45f, 0), Vector3.Down),
-		new("Output", MechanicalPortKind.RotatingOutput, new Vector3(0, 0.45f, 0), Vector3.Up)
+		new("Input", MechanicalPortKind.RotatingInput, new Vector3(0, -0.50f, 0), Vector3.Down),
+		new("Output", MechanicalPortKind.RotatingOutput, new Vector3(0, 0.50f, 0), Vector3.Up)
 	];
 
 	private static readonly MechanicalPort[] LongshaftPorts =
 	[
-		new("Input", MechanicalPortKind.RotatingInput, new Vector3(0, -0.95f, 0), Vector3.Down),
-		new("Output", MechanicalPortKind.RotatingOutput, new Vector3(0, 0.95f, 0), Vector3.Up)
+		new("Input", MechanicalPortKind.RotatingInput, new Vector3(0, -1.00f, 0), Vector3.Down),
+		new("Output", MechanicalPortKind.RotatingOutput, new Vector3(0, 1.00f, 0), Vector3.Up)
 	];
 
 	private static readonly MechanicalPort[] AngleDrivePorts =
 	[
-		new("Input", MechanicalPortKind.RotatingInput, new Vector3(0, -0.20f, 0), Vector3.Down),
-		new("Output", MechanicalPortKind.RotatingOutput, new Vector3(0.20f, 0.20f, 0), new Vector3(1, 1, 0).Normalized())
+		new("Input", MechanicalPortKind.RotatingInput, new Vector3(0, -0.25f, 0), Vector3.Down),
+		new("Output", MechanicalPortKind.RotatingOutput, new Vector3(0.20f, 0.20f, 0) + new Vector3(1, 1, 0).Normalized() * .05f, new Vector3(1, 1, 0).Normalized())
 	];
 
 	private static readonly Dictionary<int, MechanicalPort[]> TirePorts =

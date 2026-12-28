@@ -213,8 +213,9 @@ public static class MobileGraphicsSettings
 		root.Scaling3DMode = Viewport.Scaling3DModeEnum.Bilinear;
 		root.Scaling3DScale = scale;
 
-		Engine.MaxFps = _fpsLimit;
+		// Avoid stacking a software timer on an already synchronized Android display.
 		ApplyVsyncMode(_fpsLimit is 0 ? DisplayServer.VSyncMode.Disabled : DisplayServer.VSyncMode.Enabled);
+		ApplyFrameLimit();
 
 		ApplySceneEffects(root);
 
@@ -223,6 +224,17 @@ public static class MobileGraphicsSettings
 			"MaxFps={MaxFps}, Shadows={Shadows}, Glow={Glow}",
 			_profile, GetResolutionLabel(_resolution), scale, size.X, size.Y,
 			GetFpsLimitLabel(_fpsLimit), _shadowsEnabled, _glowEnabled);
+	}
+
+	public static int FrameLimit(int requested, double hz, bool synchronized) =>
+		synchronized && hz >= 20 && double.IsFinite(hz) && Math.Abs(hz - requested) < .51 ? 0 : requested;
+
+	internal static void ApplyFrameLimit()
+	{
+		var android = OS.HasFeature("android");
+		var limit = android ? FrameLimit(FpsLimit, DisplayServer.ScreenGetRefreshRate(),
+			DisplayServer.WindowGetVsyncMode() == DisplayServer.VSyncMode.Enabled) : FpsLimit;
+		if (limit != Engine.MaxFps) Engine.MaxFps = limit;
 	}
 
 	private static void ApplyVsyncMode(DisplayServer.VSyncMode desired)

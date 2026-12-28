@@ -67,7 +67,7 @@ func _refresh_metrics() -> void:
 	var draws := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 	var mem_mb := Performance.get_monitor(Performance.MEMORY_STATIC) / (1024.0 * 1024.0)
 
-	var text := "PERF (F3)\n"
+	var text := "PERF | %.1f Hz | cap %d | VS %d\n" % [DisplayServer.screen_get_refresh_rate(), Engine.max_fps, DisplayServer.window_get_vsync_mode()]
 	text += "FPS: %d | Process: %.2f ms\n" % [fps, frame_ms]
 	text += "Physics: %.2f ms (120 Hz)\n" % phys_ms
 	text += "Draw Calls: %d | RAM: %.1f MB\n" % [draws, mem_mb]
@@ -78,6 +78,7 @@ func _refresh_metrics() -> void:
 		text += "Phys Tiles (1m): %d\n" % s["phys_tiles"]
 		text += "Foliage Regions: %d / %d\n" % [s["foliage_regions"], s["max_foliage"]]
 		text += "Jobs (run/ready): %d / %d\n" % [s["inflight_jobs"], s["ready_jobs"]]
+		text += "Active: %d | Sleep: %d\n" % [s.get("active_vehicle_bodies", 0), s.get("sleeping_vehicle_bodies", 0)]
 		text += "Last Build: %.2f ms" % s["last_build_ms"]
 
 	_label.text = text

@@ -388,6 +388,8 @@ public partial class MobileHud
 			if (activeBus != 0) RebuildDynamicAuxButtons(activeBus);
 			foreach (var (b, k) in _pedals)
 			{
+				if (k is Key.T or Key.G && !_dynamicButtons.Contains(b))
+					b.Text = caps.HasGearbox ? (k == Key.T ? L("Vites +", "Gear +") : L("Vites −", "Gear −")) : (k == Key.T ? "1 +" : "1 −");
 				if (_dynamicButtons.Contains(b))
 				{
 					b.Visible = true;
@@ -570,6 +572,7 @@ public partial class MobileHud
 				rows.AddChild(new Label { Text = isServo
 					? L("  Direksiyon rulmanı ayarları", "  Steering bearing settings")
 					: L("  Mil ucundan bakınca • ileri komutu", "  Looking at shaft • forward input") });
+				var advancedStart = rows.GetChildCount();
 				var rpm = Slider(L("Dönüş hızı", "Speed") + " RPM", Math.Abs(speed), 0, 1000, 1);
 				rpm.ValueChanged += v => changes["speed"] = sign * v;
 				Options([L("Saat yönü", "Clockwise"), L("Saat yönünün tersi", "Counterclockwise")], sign < 0 ? 0 : 1,
@@ -598,15 +601,23 @@ public partial class MobileHud
 				}
 				if (isServo)
 				{
+					var advanced = new List<Control>();
+					void CollapseFrom(int first)
+					{
+						for (var i = first; i < rows.GetChildCount(); i++)
+							if (rows.GetChild(i) is Control row) { row.Hide(); advanced.Add(row); }
+					}
+					CollapseFrom(advancedStart);
 					var fallbackDeg = Number("maxAngle");
 					var useAsym = Has("useAsymmetricAngles") && props.GetValue("useAsymmetricAngles").AsBool();
 					var leftDeg = useAsym && Has("leftAngle") ? Number("leftAngle") : fallbackDeg;
 					var rightDeg = useAsym && Has("rightAngle") ? Number("rightAngle") : fallbackDeg;
 					var turnTime = Has("fullTurnTime") ? Number("fullTurnTime") : 0.0;
-					Slider(L("Sol açı", "Left angle") + " °", leftDeg, 0, 180, 1).ValueChanged += v => { leftDeg = v; changes["useAsymmetricAngles"] = true; changes["leftAngle"] = v; changes["maxAngle"] = Math.Max(v, rightDeg); };
-					Slider(L("Sağ açı", "Right angle") + " °", rightDeg, 0, 180, 1).ValueChanged += v => { rightDeg = v; changes["useAsymmetricAngles"] = true; changes["rightAngle"] = v; changes["maxAngle"] = Math.Max(leftDeg, v); };
+					Slider(L("Sol açı", "Left angle") + " °", leftDeg, 0, 180, 1).ValueChanged += v => { leftDeg = v; changes["useAsymmetricAngles"] = true; changes["leftAngle"] = v; changes["rightAngle"] = rightDeg; changes["maxAngle"] = Math.Max(v, rightDeg); };
+					Slider(L("Sağ açı", "Right angle") + " °", rightDeg, 0, 180, 1).ValueChanged += v => { rightDeg = v; changes["useAsymmetricAngles"] = true; changes["rightAngle"] = v; changes["leftAngle"] = leftDeg; changes["maxAngle"] = Math.Max(leftDeg, v); };
 					Slider(L("Dönüş süresi", "Turn time") + " (s)", turnTime, 0, 10, 0.05).ValueChanged += v => changes["fullTurnTime"] = v;
 					Slider(L("Merkez hız çarpanı", "Center speed"), Number("centerFactor"), 0.1, 3, 0.1).ValueChanged += v => changes["centerFactor"] = v;
+					advancedStart = rows.GetChildCount();
 					Slider(L("Hız duyarlılığı", "Speed sensitivity"), Number("speedFade"), 0, 1, 0.05).ValueChanged += v => changes["speedFade"] = v;
 					Slider(L("Dingil arası m", "Wheelbase m"), Number("wheelBaseM"), 0.25, 20, 0.05).ValueChanged += v => changes["wheelBaseM"] = v;
 					Slider(L("İz genişliği m", "Track m"), Number("trackM"), 0.1, 10, 0.05).ValueChanged += v => changes["trackM"] = v;
@@ -623,6 +634,10 @@ public partial class MobileHud
 						ButtonPressed = !Has("brakesWhenIdle") || props.GetValue("brakesWhenIdle").AsBool(), CustomMinimumSize = new Vector2(0, 54) };
 					brkCheck.Toggled += on => changes["brakesWhenIdle"] = on;
 					rows.AddChild(brkCheck);
+					CollapseFrom(advancedStart);
+					var details = new CheckButton { Text = L("Gelişmiş servo ayarları", "Advanced servo settings") };
+					details.Toggled += on => { foreach (var row in advanced) row.Visible = on; };
+					rows.AddChild(details);
 				}
 				Toggle("returnsToCenter", L("Otomatik merkeze dön", "Auto-return to center"));
 				if (!isServo)

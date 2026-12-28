@@ -3,6 +3,7 @@ name: Create Source Release
 on:
   push:
     branches-ignore:
+      - alpha-0.6.0-dev54-test
       - alpha-0.5.0-dev
       - 'dependabot/**'
 

@@ -76,27 +76,31 @@ public sealed class PlacementSolver
 	// All values are in the hit part's orthonormal frame (metres). The normal
 	// coordinate is exact. Only tangent coordinates may be quantized. Pin the
 	// centre for equal or smaller support faces instead of jumping a full cell.
-	internal static Vector3 FaceCenter(Vector3 support, Vector3 part, Vector3 hit, Vector3 normal, float step)
+	public static Vector3 FaceCenter(Vector3 support, Vector3 part, Vector3 hit, Vector3 normal, float step)
 	{
 		var center = Vector3.Zero;
 		for (var i = 0; i < 3; i++)
 		{
-			var a = GetSnapExtent(support[i], step);
-			var b = GetSnapExtent(part[i], step);
+			var a = GetSnapExtent(support[i], step * .5f);
+			var b = GetSnapExtent(part[i], step * .5f);
 			if (normal[i] != 0)
 			{
 				// Insets can be filled, but never compress a real collider.
-				center[i] = normal[i] * MathF.Max(support[i] + part[i], a + b);
+				var contact = support[i] + part[i];
+				var nominal = a + b;
+				// Preserve intentional anti-weld insets. Larger rounding gaps break welds.
+				center[i] = normal[i] * (nominal > contact && nominal - contact <= LatticeTolerance ? nominal : contact);
 				continue;
 			}
 			var span = MathF.Abs(a - b);
 			// Preserve a central attachment option even when opposite edge
 			// lattices differ by half a cell (e.g. a narrow shaft on a wide hub).
 			if (span < Epsilon || MathF.Abs(hit[i]) < MathF.Min(step * .24f, MathF.Max(support[i] * .5f, step * .12f))) continue;
-			var count = (int)MathF.Round(2f * span / step);
+			var pitch = step * .5f;
+			var count = (int)MathF.Round(2f * span / pitch);
 			if (count < 1) continue;
-			var offset = Math.Clamp(MathF.Round((hit[i] + span) / step), 0f, count);
-			center[i] = Math.Clamp(offset * step - span, -span, span);
+			var offset = Math.Clamp(MathF.Round((hit[i] + span) / pitch), 0f, count);
+			center[i] = Math.Clamp(offset * pitch - span, -span, span);
 		}
 		return center;
 	}

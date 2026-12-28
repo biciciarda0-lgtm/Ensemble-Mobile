@@ -50,7 +50,7 @@ public readonly record struct PerfSummary(
 	long TotalAllocatedBytesDelta,
 	int PauseCount,
 	int ResumeCount,
-	int WarningCount);
+	int WarningCount, double PointOnePercentLowFps = 0);
 
 /// <summary>
 ///     Optional, bounded-memory, zero-personal-data performance telemetry recorder.
@@ -366,7 +366,7 @@ public sealed class PerfTelemetryRecorder
 			var summary = GetSummaryLocked();
 			var sb = new StringBuilder(512);
 			sb.Append(CultureInfo.InvariantCulture,
-				$"frames={summary.SampleCount} fps_avg={summary.AvgFps:F1} fps_1pct_low={summary.OnePercentLowFps:F1} ");
+				$"frames={summary.SampleCount} fps_avg={summary.AvgFps:F1} fps_1pct_low={summary.OnePercentLowFps:F1} fps_0_1pct_low={summary.PointOnePercentLowFps:F1} ");
 			sb.Append(CultureInfo.InvariantCulture,
 				$"p50_ms={summary.P50Ms:F2} p95_ms={summary.P95Ms:F2} p99_ms={summary.P99Ms:F2} ");
 			sb.Append(CultureInfo.InvariantCulture,
@@ -479,6 +479,9 @@ public sealed class PerfTelemetryRecorder
 		for (var i = _frameCount - slowCount; i < _frameCount; i++)
 			slowSum += _sortBuffer[i];
 		var slowMeanMs = slowSum / slowCount;
+		var tailCount = Math.Max(1, (int)Math.Ceiling(_frameCount * .001));
+		double tailSum = 0;
+		for (var i = _frameCount - tailCount; i < _frameCount; i++) tailSum += _sortBuffer[i];
 
 		var avgFrameMs = sumFrame / _frameCount;
 		var last = _frames[(_frameHead - 1 + _frames.Length) % _frames.Length];
@@ -506,7 +509,7 @@ public sealed class PerfTelemetryRecorder
 			totalAlloc,
 			_pauseCount,
 			_resumeCount,
-			_warningCount);
+			_warningCount, tailSum > 0 ? 1000 * tailCount / tailSum : 0);
 	}
 
 	private void AddEventLocked(long ts, string kind, string detail)

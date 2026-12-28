@@ -53,6 +53,15 @@ public partial class LiveCreation
 		if (item is IDriveConstraint row) _constraints.Add((handle, row));
 	}
 
+	private static long _driveTicks, _peakTicks, _samples, _sweeps;
+	internal static string TakeDriveReport()
+	{
+		var ms = 1000d / System.Diagnostics.Stopwatch.Frequency;
+		var result = FormattableString.Invariant($"drive_samples={_samples} drive_mean_ms={_driveTicks * ms / Math.Max(1,_samples):F4} drive_peak_ms={_peakTicks * ms:F4} drive_sweeps={_sweeps}");
+		_driveTicks = _peakTicks = _samples = _sweeps = 0;
+		return result;
+	}
+
 	private void SolveDrivetrain(float dt)
 	{
 		if (!(dt > 0)) return;
@@ -65,6 +74,8 @@ public partial class LiveCreation
 				break;
 			}
 		if (_constraints.Count == 0) return;
+		var timed = Main.Instance?.IsPerfRecording == true;
+		var start = timed ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
 		foreach (var (handle, row) in _constraints)
 			if (handle.IsIntact && row.PrepareDrive(dt))
 				_driveRows.Add(row);
@@ -75,6 +86,7 @@ public partial class LiveCreation
 		const float ConvergedTorqueDeltaNm = 0.005f;
 		for (var pass = 0; pass < 16 && _driveRows.Count > 0; pass++)
 		{
+			if (timed) _sweeps++;
 			var maxDelta = 0f;
 			for (var i = 0; i < _driveRows.Count; i++)
 			{
@@ -90,9 +102,16 @@ public partial class LiveCreation
 				var d = row.LastTorqueDelta;
 				if (d > maxDelta) maxDelta = d;
 			}
-			if (pass >= 4 && maxDelta <= ConvergedTorqueDeltaNm)
+			if (maxDelta == 0f || (pass >= 4 && maxDelta <= ConvergedTorqueDeltaNm))
 				break;
 		}
 		_driveRows.Clear();
+		if (timed)
+		{
+			var elapsed = System.Diagnostics.Stopwatch.GetTimestamp() - start;
+			_peakTicks = Math.Max(_peakTicks, elapsed);
+			_driveTicks += elapsed;
+			_samples++;
+		}
 	}
 }

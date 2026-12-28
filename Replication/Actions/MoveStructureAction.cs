@@ -10,19 +10,22 @@ using static EnsembleRoot.Sessions.Actions.ActionValidation;
 namespace EnsembleRoot.Replication.Actions;
 
 /// <summary>Moves one bounded selection as an atomic edit, preserving properties and IDs.</summary>
-public readonly record struct MoveStructureAction(IReadOnlyList<InstanceReference> Instances, Vector3 Delta, int Turns)
+public readonly record struct MoveStructureAction(IReadOnlyList<InstanceReference> Instances, Vector3 Delta, int Turns, Quaternion Correction = default)
 	: INetworkAction<MoveStructureAction>
 {
 	public const int MaxCount = 128;
 	public static int GetTokenCost(Array<Variant> payload, ActionSource source) => 8 + payload.Count / 8;
 	public static MoveStructureAction FromPayload(Array<Variant> payload) =>
-		new([.. payload.Skip(2).Select(static x => InstanceReference.FromPayload(x.AsGodotArray<Variant>()))],
-			payload[0].AsVector3(), payload[1].AsInt32());
-	public Array<Variant> ToPayload() => [Delta, Turns, .. Instances.Select(static x => (Variant)x.ToPayload())];
+		new([.. payload.Skip(payload[1].AsInt32() == 4 ? 3 : 2).Select(static x => InstanceReference.FromPayload(x.AsGodotArray<Variant>()))],
+			payload[0].AsVector3(), payload[1].AsInt32(), payload[1].AsInt32() == 4 ? payload[2].AsQuaternion() : default);
+	public Array<Variant> ToPayload() => Turns == 4
+		? [Delta, Turns, Correction, .. Instances.Select(static x => (Variant)x.ToPayload())]
+		: [Delta, Turns, .. Instances.Select(static x => (Variant)x.ToPayload())];
 
-	public static (Vector3 Position, Quaternion Rotation) Destination(InstanceReference reference, Vector3 pivot, Vector3 delta, int turns)
+	public static (Vector3 Position, Quaternion Rotation) Destination(InstanceReference reference, Vector3 pivot, Vector3 delta, int turns, Quaternion correction = default)
 	{
-		var rotation = new Quaternion(Vector3.Up, turns * Mathf.Pi / 2);
+		var axis = turns switch { 2 or -2 => Vector3.Right, 3 or -3 => Vector3.Back, _ => Vector3.Up };
+		var rotation = turns == 4 ? correction.Normalized() : new Quaternion(axis, Math.Sign(turns) * Mathf.Pi / 2);
 		return (pivot + rotation * (reference.Position - pivot) + delta, (rotation * reference.Rotation).Normalized());
 	}
 
@@ -30,7 +33,8 @@ public readonly record struct MoveStructureAction(IReadOnlyList<InstanceReferenc
 	{
 		if (source.Plot is not { IsSpawned: false } plot || (!source.IsHost && !source.Owns(plot)))
 			return Reject("Only the owner can move an editable structure.");
-		if (Instances.Count is 0 or > MaxCount || !Delta.IsFinite() || Delta.LengthSquared() > 256 || Turns is < -1 or > 1)
+		if (Instances.Count is 0 or > MaxCount || !Delta.IsFinite() || Delta.LengthSquared() > 256 || Turns is < -3 or > 4 ||
+		    (Turns == 4 && (!Correction.IsFinite() || !Correction.IsNormalized())))
 			return Reject("Invalid move.");
 		if (GPlotManager.GetHandleOrNull(plot.Id) is not { } handle)
 			return Reject("Plot not found.");
@@ -42,10 +46,11 @@ public readonly record struct MoveStructureAction(IReadOnlyList<InstanceReferenc
 		var pivot = Instances[0].Position;
 		foreach (var item in Instances)
 		{
-			var (position, rotation) = Destination(item, pivot, Delta, Turns);
+			var (position, rotation) = Destination(item, pivot, Delta, Turns, Correction);
 			var box = PlotPlacement.GetBox(item.AssetId, position, rotation);
 			if (!PlotPlacement.IsWithin(box, PlotPlacement.GetBounds(handle)) || !handle.CanBuildAgainstRetained(box))
 				return Reject("Move outside plot.");
+			candidates.Clear();
 			handle.InstanceBoxes.Query(box, candidates);
 			foreach (var id in candidates)
 				if (!ids.Contains(id) && handle.InstanceBoxes.TryGet(id, out var obstacle) && box.Overlaps(obstacle))
@@ -63,7 +68,7 @@ public readonly record struct MoveStructureAction(IReadOnlyList<InstanceReferenc
 		foreach (var spec in specs) plot.Instances.Remove(spec.Reference.Id);
 		foreach (var (reference, properties) in specs)
 		{
-			var (position, rotation) = Destination(reference, Instances[0].Position, Delta, Turns);
+			var (position, rotation) = Destination(reference, Instances[0].Position, Delta, Turns, Correction);
 			plot.Instances.AddAt(reference.AssetId, position, rotation, reference.Id).Properties.UpdateAll(properties);
 			if (GPlotManager.GetHandleOrNull(plot.Id) is { } handle)
 				OpenWorldZoneManager.Shared.MoveStructure(

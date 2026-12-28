@@ -25,6 +25,12 @@ public partial class Transmission : AssetHandle, ISimulationTicked, IReplicatedS
 	private float _limit, _ratio, _efficiency, _engagement, _lock;
 	private Key _plus, _minus;
 	private bool _valid;
+	private float _seedInput, _seedOutput, _seedRatio;
+	private bool _seedReverse;
+	public static float GearRatio(float first, int gear) => first * (gear switch
+	{
+		-1 => -1f, 0 => 0f, 1 => 1f, 2 => .65f, 3 => .45f, 4 => .32f, _ => 0f
+	});
 	public int Gear { get; private set; }
 	int IReplicatedState.State
 	{
@@ -101,6 +107,12 @@ public partial class Transmission : AssetHandle, ISimulationTicked, IReplicatedS
 		InputRpm = a * 60 / MathF.Tau;
 		OutputRpm = b * 60 / MathF.Tau;
 		SecondRpm = c * 60 / MathF.Tau;
+		// Warm start only consecutive powered ticks. Carry both sides, including the
+		// loss direction, so a saturated row can remove its own contribution exactly.
+		_seedRatio = tick.IsResuming ? 0 : _currentRatio;
+		_seedInput = InputTorqueNm;
+		_seedOutput = OutputTorqueNm;
+		_seedReverse = _lastGain == _reverseGain;
 		InputTorqueNm = OutputTorqueNm = 0;
 		if (AssetId == 200 && !tick.IsResuming)
 			Gear = Math.Clamp(Gear + (tick.IsJustPressed(_plus) ? 1 : 0) - (tick.IsJustPressed(_minus) ? 1 : 0), -1, 4);
@@ -109,7 +121,7 @@ public partial class Transmission : AssetHandle, ISimulationTicked, IReplicatedS
 		_currentRatio = AssetId switch
 		{
 			203 or 205 or 207 => 1f,
-			200 => _ratio * (Gear switch { -1 => -1f, 0 => 0f, 2 => .65f, 3 => .45f, 4 => .32f, _ => 1f }),
+			200 => GearRatio(_ratio, Gear),
 			_ => _ratio
 		};
 	}
@@ -166,6 +178,19 @@ public partial class Transmission : AssetHandle, ISimulationTicked, IReplicatedS
 		}
 		_gain = _lastGain = _forwardGain = Gain(r * _efficiency);
 		_reverseGain = Gain(r / _efficiency);
+		if (_input.Creation.DriveRequested && _seedRatio == r && _seedInput != 0 &&
+		    _forwardGain > 0 && _reverseGain > 0 && _capacity > 0)
+		{
+			var fraction = MathF.Min(.8f, _capacity / MathF.Abs(_seedInput));
+			InputTorqueNm = _seedInput * fraction;
+			OutputTorqueNm = _seedOutput * fraction;
+			_gain = _lastGain = _seedReverse ? _reverseGain : _forwardGain;
+			_input.AddTorque(_axisA * InputTorqueNm);
+			_case.AddTorque(-_axisA * InputTorqueNm - _axisB * OutputTorqueNm);
+			var output = _axisB * OutputTorqueNm;
+			if (_second == null) _output.AddTorque(output);
+			else { _output.AddTorque(output * .5f); _second.AddTorque(output * .5f); }
+		}
 		return _gain > 0;
 	}
 

@@ -387,6 +387,10 @@ public partial class MobileHud
 					    !IsInstanceValid(motor.Base) || !IsInstanceValid(motor.Head) || !IsInstanceValid(motor.Hinge) ||
 					    motor.Head.Assembly is not { } head || motor.Base.Assembly is not { } body ||
 					    !IsInstanceValid(head) || !IsInstanceValid(body) || ReferenceEquals(head, body)) continue;
+					// A free-rolling shaft is not ignition. Proxy vehicles can lack local throttle telemetry.
+					if (!motor.HasPowerCommand && (plot.IsSimulatedLocally ||
+					    !live.Seats.Any(s => s.Occupant != null && s.Handle.Assembly?.ControlGroup == body.ControlGroup)
+					    && live.RemoteGroup != body.ControlGroup)) continue;
 					var pos = body.GlobalPosition;
 					var distanceSquared = pos.DistanceSquaredTo(playerPos);
 					if (!float.IsFinite(distanceSquared) || distanceSquared > MaxMotorAudioDistanceSq) continue;

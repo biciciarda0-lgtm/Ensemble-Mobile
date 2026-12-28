@@ -195,8 +195,15 @@ public partial class MobileHud : Node, IAutoload
 		TouchInput.IsEnabled = false;
 	}
 
+	private double _refreshCheck;
 	public override void _Process(double delta)
 	{
+		_refreshCheck += delta;
+		if (_refreshCheck >= 2)
+		{
+			_refreshCheck = 0;
+			if (OS.HasFeature("android")) MobileGraphicsSettings.ApplyFrameLimit();
+		}
 		if (_layer is not { Visible: true } || _statsLabel is null)
 			return;
 

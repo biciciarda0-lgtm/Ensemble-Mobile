@@ -102,6 +102,21 @@ public partial class MobileHud
 			    _joystickArea?.Visible != true || _steering.Visible)
 				throw new InvalidOperationException("Build controls missing after session start");
 
+			var checkedIds = new HashSet<int>();
+			foreach (var entry in GAssets.GetAll())
+			{
+				var bounds = GAssetManager.GetBoundary(entry.Id);
+				if (!checkedIds.Add(entry.Id) || !bounds.Size.IsFinite() || !bounds.Position.IsFinite())
+					throw new InvalidOperationException($"Invalid catalog geometry {entry.Id}");
+				var remainder = bounds.Size - (bounds.Size * 4f).Round() * .25f;
+				if (remainder.Abs()[(int)remainder.Abs().MaxAxisIndex()] > .004f)
+					GD.Print($"DEV54_DIM {entry.Id} {entry.Name} {bounds.Size}");
+				foreach (var port in MechanicalAlignment.GetPorts(entry.Id))
+					if (!port.LocalPosition.IsFinite() || !port.LocalNormal.IsNormalized())
+						throw new InvalidOperationException($"Invalid drive port {entry.Id}");
+			}
+			if (checkedIds.Count == 0) throw new InvalidOperationException("Empty catalog");
+			GD.Print($"DEV54_CATALOG_OK {checkedIds.Count}");
 			_toolsKey.EmitSignal(BaseButton.SignalName.Pressed);
 			for (int i = 0; i < 3; i++) await ToSignal(tree, SceneTree.SignalName.PhysicsFrame);
 			if (_garage?.IsVisibleInTree() != true) throw new InvalidOperationException("Tune did not open");

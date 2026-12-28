@@ -5,6 +5,16 @@ namespace EnsembleRoot.BuildAssets.Mechanics.Hinges;
 /// </summary>
 public static class ServoMath
 {
+	// Increase available impulse only when a loaded drive falls behind its reference.
+	public static float TrackingTorque(float configured, float error, float rateDeficit)
+	{
+		if (!float.IsFinite(configured) || configured <= 0) return 0;
+		if (!float.IsFinite(error) || !float.IsFinite(rateDeficit)) return Math.Min(configured, MaxTorqueNm);
+		var lag = Math.Clamp((MathF.Abs(error) - .008f) * 14f, 0, 1);
+		var demand = Math.Clamp(lag + MathF.Max(0, rateDeficit) * lag * .2f, 0, 1);
+		return MathF.Min(MaxTorqueNm, configured + demand * (MaxTorqueNm - configured));
+	}
+
 	public const float MaxAngleDegrees = 180f;
 	public const float MaxTorqueNm = 20_000f;
 	public const float MinTurnTimeSeconds = 0.025f;

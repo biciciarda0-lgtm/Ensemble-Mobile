@@ -176,7 +176,8 @@ public partial class Servo : DrivenHinge, ITelemetrySource
 		var rate = _maxSpeedRadPerSec * (Direction == 0 ? _centerFactor : 1);
 		if (tick.IsResuming || isDirectionChanged || _goal != _target || isHolding)
 		{
-			_start = _reference;
+			_reference = _angle;
+			_start = _angle;
 			_goal = _target;
 			_elapsed = 0;
 			ArrivalSeconds = null;
@@ -194,7 +195,9 @@ public partial class Servo : DrivenHinge, ITelemetrySource
 		var velocity = Math.Clamp(ReferenceRate + Gain * (_reference - ReferenceRate * dt - _angle), -cap, cap);
 		if (u >= 1 && MathF.Abs(TrackingError) < SettledAngle) velocity = 0;
 		SetVelocity(velocity);
-		SetTorque(Torque, tick.Delta);
+		var lag = _reference - ReferenceRate * dt - _angle;
+		var deficit = (velocity - MeasuredRate) * MathF.Sign(velocity);
+		SetTorque(ServoMath.TrackingTorque(Torque, lag, deficit), tick.Delta);
 	}
 
 	// Counted past a half turn, as a full circle's two ends are the same pose, and only the way there tells them apart

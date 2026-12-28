@@ -109,11 +109,15 @@ public partial class MobileHud
 			Button("↓", () => MoveLift(Vector3.Down, 0));
 			Button("←X", () => MoveLift(Vector3.Left, 0));
 			Button("X→", () => MoveLift(Vector3.Right, 0));
-			Button("↶90°", () => MoveLift(Vector3.Zero, 1));
-			Button("↷90°", () => MoveLift(Vector3.Zero, -1));
+			var axis = 1;
+			var axisButton = MakeButton("Y", 54, 66, AccentBg);
+			axisButton.Pressed += () => { axis = axis % 3 + 1; axisButton.Text = axis == 1 ? "Y" : axis == 2 ? "X" : "Z"; };
+			_workshopBar.AddChild(axisButton);
+			Button("↶90°", () => MoveLift(Vector3.Zero, axis));
+			Button("↷90°", () => MoveLift(Vector3.Zero, -axis));
 			Button(L("Kopya", "Copy"), () => WorkshopMessage(PasteVehicle(SelectedParts(), _liftIds, null, out var copyErr) ? L("Yerleştirme bekleniyor", "Placement pending") : (copyErr ?? L("Alan yok", "No space"))));
 			Button(L("Sabitle", "Pin"), ToggleLivePin);
-			Button(L("Düzelt", "Right"), RightSelectedVehicle);
+			Button(L("Düzelt", "Right"), () => _rightRequested = true);
 			Button(L("Dünya", "World"), () => _ = SaveOpenWorldAsync());
 			Button(L("Yükle", "Load"), () => _ = LoadOpenWorldAsync());
 			Button(L("Kaydet", "Save"), Templates);
@@ -316,10 +320,17 @@ public partial class MobileHud
 
 	private static (Key Forward, Key Reverse) ChannelKeys(int channel) => WiringHelper.GetKeys(channel);
 
+	private bool _rightRequested;
+
 	private void WorkshopPhysics()
 	{
 		if (ToolCommon.LocalHandle is { } localHandle) localHandle.BindControlGroups(_controlGroups);
 		_liveFieldEditor?.FlushTickBoundary();
+		if (_rightRequested)
+		{
+			_rightRequested = false;
+			if (_workshopMode == "lift") RightSelectedVehicle();
+		}
 		if (_resetVehicle)
 		{
 			_resetVehicle = false;
@@ -338,8 +349,18 @@ public partial class MobileHud
 		if (!_selectWorkshopRequested) return;
 		_selectWorkshopRequested = false;
 		if (!CanEditWorkshop || LocalPlot is not { } plot || ToolCommon.LocalHandle is not { } handle) return;
-		var hit = ToolCommon.CastCursorRay(GetViewport());
-		var asset = ToolCommon.FindInHierarchy<AssetHandle>(hit?.Collider);
+		var asset = _workshopMode == "lift" ? AimAtInteractivePart() :
+			ToolCommon.FindInHierarchy<AssetHandle>(ToolCommon.CastCursorRay(GetViewport())?.Collider);
+		if (_workshopMode == "lift")
+		{
+			_liftIds = [];
+			if (asset == null || !ToolCommon.IsHandleLocal(asset) || asset.IsQueuedForDeletion() ||
+			    handle.IsRetainedFieldInstance(asset.InstanceId))
+			{
+				WorkshopMessage(L("Düzenlenen yapıya nişan al", "Aim at the editable structure"));
+				return;
+			}
+		}
 		if (asset is null || !ToolCommon.IsHandleLocal(asset) || asset.IsQueuedForDeletion()) return;
 		if (_workshopMode == "wire")
 		{
@@ -436,6 +457,8 @@ public partial class MobileHud
 		}
 		if (_workshopMode != "lift") return;
 		_liftIds = EnsembleRoot.Scripts.Creations.LiveCreation.ConnectedParts(plot.Instances.GetAll(),asset.InstanceId);
+		if (_liftIds.Length == 0 && plot.Instances.GetInstance(asset.InstanceId) != null)
+			_liftIds = [asset.InstanceId];
 		if (_liftIds.Length > MoveStructureAction.MaxCount)
 		{
 			_liftIds = [];
@@ -451,14 +474,35 @@ public partial class MobileHud
 		if (!CanEditWorkshop || LocalPlot is not { } plot || _liftIds.Length == 0) return;
 		var list = _liftIds.Select(plot.Instances.GetInstance).OfType<GdInstance>().Select(InstanceReference.From).ToArray();
 		if (list.Length != _liftIds.Length) { _liftIds = []; return; }
-		var action = new MoveStructureAction(list, delta, turns);
+		var correction = Quaternion.Identity;
+		if (turns == 4 && ToolCommon.LocalHandle is { } handle)
+		{
+			// Prefer the driver's seat over a wheel or shaft with a perpendicular local axis.
+			var anchor = list.FirstOrDefault(x => x.AssetId == 14);
+			if (anchor.AssetId != 14) anchor = list[0];
+			correction = UprightCorrection(anchor.Rotation);
+			var rise = float.NegativeInfinity;
+			foreach (var item in list)
+			{
+				var (pos, rot) = MoveStructureAction.Destination(item, list[0].Position, Vector3.Zero, turns, correction);
+				if (PlotPlacement.GetRestingHeight(handle, item.AssetId, rot, pos) is not float floor)
+				{
+					WorkshopMessage(L("Zemin yüklenmedi", "Terrain unavailable"));
+					return;
+				}
+				rise = MathF.Max(rise, floor - pos.Y);
+			}
+			delta = Vector3.Up * MathF.Max(0, rise + .1f);
+			if (delta.Y > 16) { WorkshopMessage(L("Önce yapıyı yükselt", "Lift the structure first")); return; }
+		}
+		var action = new MoveStructureAction(list, delta, turns, correction);
 		// Undo uses the exact IDs and new transforms, not a new ray selection.
 		var moved = list.Select(item =>
 		{
-			var (pos, rot) = MoveStructureAction.Destination(item, list[0].Position, delta, turns);
+			var (pos, rot) = MoveStructureAction.Destination(item, list[0].Position, delta, turns, correction);
 			return item with { Position = pos, Rotation = rot };
 		}).ToArray();
-		GToolManager.UndoRedo.Do(() => action.Submit(), () => new MoveStructureAction(moved, -delta, -turns).Submit());
+		GToolManager.UndoRedo.Do(() => action.Submit(), () => new MoveStructureAction(moved, -delta, turns == 4 ? 4 : -turns, correction.Inverse()).Submit());
 	}
 
 	private void ApplyRegionSelection()
@@ -812,8 +856,17 @@ public partial class MobileHud
 			WorkshopMessage(L("Araç düzeltildi (fizik gövdeleri)", "Vehicle righted (physics bodies)"));
 			return;
 		}
-		MoveLift(Vector3.Up * 1.0f, 0);
-		WorkshopMessage(L("Araç düzeltildi (yukarı alındı)", "Vehicle righted and lifted"));
+		MoveLift(Vector3.Zero, 4);
+	}
+
+	public static Quaternion UprightCorrection(Quaternion orientation)
+	{
+		var forward = orientation * Vector3.Forward;
+		forward.Y = 0;
+		if (forward.LengthSquared() < .00001f)
+			forward = Vector3.Up.Cross(orientation * Vector3.Right);
+		var level = Basis.LookingAt(forward.Normalized(), Vector3.Up).GetRotationQuaternion();
+		return (level * orientation.Inverse()).Normalized();
 	}
 
 	private static string OpenWorldSavePath =>
