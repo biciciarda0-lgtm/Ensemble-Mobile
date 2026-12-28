@@ -706,24 +706,92 @@ public partial class MobileHud
 
 	private async Task SaveWorkshopAsync(bool automatic)
 	{
-		if (_saving || !GSessionManager.IsActive || IsPlotOwner is not true || LocalPlot is not { } plot) return;
+		if (_saving || _loading || _worldLoadInFlight || !GSessionManager.IsActive || IsPlotOwner is not true || LocalPlot is not { } plot) return;
 		_saving = true;
 		try
 		{
+			var controlJson = _controlGroups.SaveToJson();
 			await CreationSaves.SaveAsync(plot, WorkshopSavePath(plot.Id, automatic), SaveOptions.Optimal(plot.Instances.Count), null, CancellationToken.None, useLivePose: true).ConfigureAwait(true);
 			if (!GSessionManager.IsActive || !ReferenceEquals(LocalPlot, plot) || IsPlotOwner is not true) return;
 			var ctrlPath = ControlGroupsSavePath(plot.Id, automatic);
 			Directory.CreateDirectory(Path.GetDirectoryName(ctrlPath)!);
-			await File.WriteAllTextAsync(ctrlPath, _controlGroups.SaveToJson()).ConfigureAwait(true);
+			var temp = ctrlPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+			try
+			{
+				await File.WriteAllTextAsync(temp, controlJson).ConfigureAwait(true);
+				File.Move(temp, ctrlPath, true);
+			}
+			finally { File.Delete(temp); }
 			if (!automatic) WorkshopMessage(L("Yapı ve kontrol grupları kaydedildi", "Build & control groups saved"));
 		}
 		catch (Exception ex) { Log.Warning(ex, "Workshop save failed"); WorkshopMessage(L("Kayıt başarısız", "Save failed")); }
 		finally { _saving = false; }
 	}
 
+	private async Task<(bool Failed, List<int> Created, List<(int GlobalIndex, int CreatedId)> Mapped)>
+		PlaceSaveBatchesAsync(GdPlot plot, List<InstanceSpec> specs)
+	{
+		// Load ALL parts in bounded batches (never truncate large vehicles with .Take(MaxCount)).
+		var allCreatedIds = new List<int>(specs.Count);
+		var allCreatedMapped = new List<(int GlobalIndex, int CreatedId)>(specs.Count);
+		var structureFailed = false;
+
+		for (var offset = 0; offset < specs.Count; offset += AddInstancesAction.MaxCount)
+		{
+			if (!CanEditWorkshop || !ReferenceEquals(LocalPlot, plot)) return (true, allCreatedIds, allCreatedMapped);
+			var count = Math.Min(AddInstancesAction.MaxCount, specs.Count - offset);
+			var batch = specs.GetRange(offset, count);
+			var reqId = $"veh_load_{Guid.NewGuid():N}";
+			var tcs = new TaskCompletionSource<(bool Accepted, IReadOnlyList<(int SourceIndex, InstanceSpec Spec, int CreatedId)> Created)>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+			void OnApplied(int pId, string playerId, string rId, IReadOnlyList<(int SourceIndex, InstanceSpec Spec, int CreatedId)> created)
+			{
+				if (pId == plot.Id && string.Equals(rId, reqId, StringComparison.Ordinal))
+					tcs.TrySetResult((true, created));
+			}
+			void OnRejected(int pId, string playerId, string rId, string reason)
+			{
+				if (pId == plot.Id && string.Equals(rId, reqId, StringComparison.Ordinal))
+					tcs.TrySetResult((false, []));
+			}
+
+			AddInstancesAction.BatchApplied += OnApplied;
+			AddInstancesAction.BatchRejected += OnRejected;
+			try
+			{
+				new AddInstancesAction(batch, reqId).Submit();
+				var completed = await Task.WhenAny(tcs.Task, Task.Delay(5000)).ConfigureAwait(true);
+				if (completed != tcs.Task)
+				{
+					TrackTimedOutWorldLoadRequest(reqId);
+					structureFailed = true;
+					break;
+				}
+				var batchResult = await tcs.Task.ConfigureAwait(true);
+				if (!batchResult.Accepted || batchResult.Created.Count != count)
+				{
+					foreach (var (_, _, cid) in batchResult.Created) allCreatedIds.Add(cid);
+					structureFailed = true;
+					break;
+				}
+				foreach (var (srcIdx, _, cid) in batchResult.Created)
+				{
+					allCreatedIds.Add(cid);
+					allCreatedMapped.Add((offset + srcIdx, cid));
+				}
+			}
+			finally
+			{
+				AddInstancesAction.BatchApplied -= OnApplied;
+				AddInstancesAction.BatchRejected -= OnRejected;
+			}
+		}
+		return (structureFailed, allCreatedIds, allCreatedMapped);
+	}
+
 	private async Task LoadWorkshopAsync()
 	{
-		if (_loading || !CanEditWorkshop || LocalPlot is not { Instances.Count: 0 } plot) return;
+		if (_loading || _worldLoadInFlight || _saving || !CanEditWorkshop || LocalPlot is not { Instances.Count: 0 } plot) return;
 		var path = WorkshopSavePath(plot.Id, false);
 		if (!File.Exists(path)) path = WorkshopSavePath(plot.Id, true);
 		if (!File.Exists(path)) { WorkshopMessage(L("Kayıt bulunamadı", "No saved build")); return; }
@@ -739,8 +807,16 @@ public partial class MobileHud
 			}
 			var specs = save.Instances
 				.Select(x => new InstanceSpec(x.AssetId, x.Position.ToGodot(), x.Rotation.ToGodot(),
-					x.Properties is null ? new Godot.Collections.Dictionary() : Converter.ToGodotProperties(x.Properties))).ToArray();
-			foreach (var chunk in specs.Chunk(AddInstancesAction.MaxCount)) new AddInstancesAction(chunk).Submit();
+					x.Properties is null ? new Godot.Collections.Dictionary() : Converter.ToGodotProperties(x.Properties))).ToList();
+			var (failed, ids, _) = await PlaceSaveBatchesAsync(plot, specs).ConfigureAwait(true);
+			if (!CanEditWorkshop || !ReferenceEquals(LocalPlot, plot)) return;
+			if (failed)
+			{
+				var clean = await RollbackCreatedInstancesAsync(plot, ids).ConfigureAwait(true);
+				ShowFieldError(clean ? L("Yükleme iptal edildi.", "Load cancelled.") :
+					L("Yükleme yarım kaldı. Parçaları kontrol et.", "Incomplete rollback. Check the parts."));
+				return;
+			}
 			var ctrlPath = ControlGroupsSavePath(plot.Id, path.EndsWith("-auto.ensb", StringComparison.OrdinalIgnoreCase));
 			if (File.Exists(ctrlPath))
 			{
@@ -751,7 +827,7 @@ public partial class MobileHud
 			}
 			if (!CanEditWorkshop || !ReferenceEquals(plot, LocalPlot)) return;
 			HydrateControlGroupsFromPlot(plot);
-			if (!PlotHandle.IsStreaming && specs.Length > 0 && plot.Instances.Count == specs.Length)
+			if (!PlotHandle.IsStreaming && specs.Count > 0 && plot.Instances.Count == specs.Count)
 				_releaseRequested = ToolCommon.LocalHandle;
 		}
 		catch (Exception ex) { Log.Warning(ex, "Workshop load failed"); }
@@ -1134,6 +1210,7 @@ public partial class MobileHud
 	/// </summary>
 	private static async Task<bool> RollbackCreatedInstancesAsync(GdPlot plot, IReadOnlyList<int> createdIds)
 	{
+		if (!GSessionManager.IsActive || !ReferenceEquals(LocalPlot, plot)) return false;
 		var refs = new List<InstanceReference>(createdIds.Count);
 		foreach (var cid in createdIds)
 		{
@@ -1180,7 +1257,7 @@ public partial class MobileHud
 
 	private async Task LoadOpenWorldAsync()
 	{
-		if (_worldLoadInFlight)
+		if (_worldLoadInFlight || _loading || _saving)
 		{
 			WorkshopMessage(L("Dünya yükleme zaten sürüyor", "World load already in progress"));
 			return;
@@ -1290,61 +1367,8 @@ public partial class MobileHud
 
 				if (specs.Count == 0) continue;
 
-				// Load ALL parts in bounded batches (never truncate large vehicles with .Take(MaxCount)).
-				var allCreatedIds = new List<int>(specs.Count);
-				var allCreatedMapped = new List<(int GlobalIndex, int CreatedId)>(specs.Count);
-				var structureFailed = false;
-
-				for (var offset = 0; offset < specs.Count; offset += AddInstancesAction.MaxCount)
-				{
-					var count = Math.Min(AddInstancesAction.MaxCount, specs.Count - offset);
-					var batch = specs.GetRange(offset, count);
-					var reqId = $"owload_{Guid.NewGuid():N}";
-					var tcs = new TaskCompletionSource<(bool Accepted, IReadOnlyList<(int SourceIndex, InstanceSpec Spec, int CreatedId)> Created)>(TaskCreationOptions.RunContinuationsAsynchronously);
-
-					void OnApplied(int pId, string playerId, string rId, IReadOnlyList<(int SourceIndex, InstanceSpec Spec, int CreatedId)> created)
-					{
-						if (pId == plot.Id && string.Equals(rId, reqId, StringComparison.Ordinal))
-							tcs.TrySetResult((true, created));
-					}
-					void OnRejected(int pId, string playerId, string rId, string reason)
-					{
-						if (pId == plot.Id && string.Equals(rId, reqId, StringComparison.Ordinal))
-							tcs.TrySetResult((false, []));
-					}
-
-					AddInstancesAction.BatchApplied += OnApplied;
-					AddInstancesAction.BatchRejected += OnRejected;
-					try
-					{
-						new AddInstancesAction(batch, reqId).Submit();
-						var completed = await Task.WhenAny(tcs.Task, Task.Delay(5000)).ConfigureAwait(true);
-						if (completed != tcs.Task)
-						{
-							TrackTimedOutWorldLoadRequest(reqId);
-							structureFailed = true;
-							break;
-						}
-						var batchResult = await tcs.Task.ConfigureAwait(true);
-						if (!batchResult.Accepted || batchResult.Created.Count != count)
-						{
-							foreach (var (_, _, cid) in batchResult.Created) allCreatedIds.Add(cid);
-							structureFailed = true;
-							break;
-						}
-						foreach (var (srcIdx, _, cid) in batchResult.Created)
-						{
-							allCreatedIds.Add(cid);
-							allCreatedMapped.Add((offset + srcIdx, cid));
-						}
-					}
-					finally
-					{
-						AddInstancesAction.BatchApplied -= OnApplied;
-						AddInstancesAction.BatchRejected -= OnRejected;
-					}
-				}
-
+				var (structureFailed, allCreatedIds, allCreatedMapped) = await PlaceSaveBatchesAsync(plot, specs).ConfigureAwait(true);
+				if (!CanEditWorkshop || !ReferenceEquals(LocalPlot, plot)) return;
 				if (structureFailed)
 				{
 					var rolledBack = await RollbackCreatedInstancesAsync(plot, allCreatedIds).ConfigureAwait(true);

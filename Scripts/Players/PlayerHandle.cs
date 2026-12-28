@@ -145,7 +145,10 @@ public partial class PlayerHandle : Node3D
 		}
 
 		if (_controller is not null)
+		{
+			if (Seat == null && OpenWorldZoneManager.NeedsRecovery(Body.GlobalPosition)) Respawn();
 			Replicate();
+		}
 	}
 
 	public void Teleport(Vector3 position)

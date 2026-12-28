@@ -134,6 +134,7 @@ func _ready() -> void:
 	_foliage_root.name = "FoliageRegions"
 	add_child(_foliage_root)
 
+	_build_perimeter()
 	_build_water_surface()
 	_build_industrial_zone()
 	_build_clouds()
@@ -326,6 +327,20 @@ func _init_shared_resources() -> void:
 	_cactus_mesh.height = 3.2
 	_cactus_mesh.radial_segments = 6
 	_cactus_mesh.material = _cactus_mat
+
+func _build_perimeter() -> void:
+	var barriers := StaticBody3D.new()
+	barriers.name = "WorldPerimeter"
+	add_child(barriers)
+	var half := WorldData.HALF_SIZE
+	for side in [-1.0, 1.0]:
+		for axis in [Vector3.RIGHT, Vector3.BACK]:
+			var wall := CollisionShape3D.new()
+			var box := BoxShape3D.new()
+			box.size = Vector3(6, 720, half * 2 + 12) if axis == Vector3.RIGHT else Vector3(half * 2 + 12, 720, 6)
+			wall.shape = box
+			wall.position = axis * (half + 3.0) * side + Vector3.UP * 160
+			barriers.add_child(wall)
 
 func _prebuild_hub() -> void:
 	# Center chunk is (7, 7). Prebuild 3x3 hub chunks synchronously for instant spawn.

@@ -39,7 +39,8 @@ public partial class Assembly
 
 public partial class LiveCreation
 {
-	internal bool DriveRequested { get; private set; }
+	private readonly HashSet<int> _poweredGroups = [];
+	internal bool DriveRequested(int group) => _poweredGroups.Contains(group);
 	private readonly List<IDriveConstraint> _driveRows = [];
 
 	// Membership is fixed for this LiveCreation. Liveness and input are evaluated every tick.
@@ -66,12 +67,11 @@ public partial class LiveCreation
 	{
 		if (!(dt > 0)) return;
 		_ = Assembly.NextDrivePrepStamp();
-		DriveRequested = false;
+		_poweredGroups.Clear();
 		foreach (var (asset, motor) in _motors)
 			if (asset.IsIntact && motor.DriveRequested)
 			{
-				DriveRequested = true;
-				break;
+				if (asset.Assembly is { } body) _poweredGroups.Add(body.ControlGroup);
 			}
 		if (_constraints.Count == 0) return;
 		var timed = Main.Instance?.IsPerfRecording == true;

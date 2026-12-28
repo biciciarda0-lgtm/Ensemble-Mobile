@@ -35,7 +35,7 @@ public partial class MobileHud
 		if (_awaitingField != null || _editRequested != null || _pendingBuild != null) return true;
 		_idleReleaseAt = Time.GetTicksMsec() + 6000;
 		if (IsLocalPlotSpawned is not true) return false;
-		if (!CanStartBuild || IsPlotOwner is not true || ToolCommon.LocalHandle is not { } plot) return true;
+		if (!CanStartBuild || ToolCommon.LocalHandle is not { } plot) return true;
 		_pendingBuild = action;
 		_editRequested = plot;
 		_editEpoch = plot.SimulationEpoch;
@@ -82,8 +82,14 @@ public partial class MobileHud
 			    aimed.InstanceId == _buildTarget && ToolCommon.IsHandleLocal(aimed))) gesture?.Invoke();
 			_buildTarget = null;
 		}
+		if (IsPlotOwner is true && CanEditWorkshop && ToolCommon.LocalHandle is { } editing &&
+		    editing.LastBuildActivity != 0 && PlotHandle.IsStreaming)
+		{
+			_idleReleaseAt = Math.Max(_idleReleaseAt, editing.LastBuildActivity + 6000);
+			editing.LastBuildActivity = 0;
+		}
 		if (_idleReleaseAt != 0 && Time.GetTicksMsec() >= _idleReleaseAt && IsPlotOwner is true && CanEditWorkshop &&
-		    _workshopMode.Length == 0 && _garage?.Visible != true && !PanelOpen && !_loading &&
+		    _workshopMode.Length == 0 && _garage?.Visible != true && !PanelOpen && !_loading && !_worldLoadInFlight &&
 		    _queuedVehicle == null && _pendingBuild == null && _awaitingField == null && LocalPlot is { Instances.Count: > 0 })
 		{
 			_idleReleaseAt = 0;
@@ -92,7 +98,7 @@ public partial class MobileHud
 		var plot = _awaitingField ?? _editRequested ?? _releaseRequested;
 		if (plot is null) return;
 		if (!IsInstanceValid(plot) || !ReferenceEquals(ToolCommon.LocalHandle, plot) ||
-		    IsPlotOwner is not true || IsLocalPlayerSeated())
+		    (!BuildMember || (IsPlotOwner is not true && _editRequested == null && (_awaitingField == null || _awaitingLive))) || IsLocalPlayerSeated())
 		{
 			CancelFieldRequest();
 			return;

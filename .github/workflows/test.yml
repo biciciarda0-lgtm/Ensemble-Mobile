@@ -97,7 +97,7 @@ jobs:
         run: .github/scripts/session-smoke.sh "${GODOT}" "${GODOT}"
 
       - name: Mobile controls in a headless session
-        if: startsWith(github.ref, 'refs/heads/alpha-0.4.') || github.ref == 'refs/heads/alpha-0.5.0-dev' || github.ref == 'refs/heads/alpha-0.5.3-rev3-test' || github.ref == 'refs/heads/alpha-0.6.0-dev6-test'
+        if: startsWith(github.ref, 'refs/heads/alpha-0.4.') || github.ref == 'refs/heads/alpha-0.5.0-dev' || github.ref == 'refs/heads/alpha-0.5.3-rev3-test' || github.ref == 'refs/heads/alpha-0.6.0-dev61-test'
         run: |
           set -euo pipefail
           hud=Ui/Impl/Mobile/MobileHud
@@ -107,12 +107,12 @@ jobs:
           sed -i '/Scope = AutoloadScope.RegularClient,/d' Tooling/ToolManager.cs
           sed -i 's/!Main.IsHeadlessServer \&\& args.ContainsKey(SinglePlayerArg)/args.ContainsKey(SinglePlayerArg)/' Scripts/Sessions/CommandLineSession.cs
           dotnet build EnsembleGame.csproj
-          timeout 90 "$GODOT" --headless --resolution 1600x900 --quit-after 1100 -- --single-player 2>&1 | tee hud.log
+          timeout 90 "$GODOT" --headless --resolution 1600x900 --quit-after 2200 -- --single-player 2>&1 | tee hud.log
           grep -q MOBILE_HUD_SMOKE_OK hud.log
 
   apk:
     needs: [test, session]
-    if: github.ref == 'refs/heads/alpha-0.5.3-rev3-test' || github.ref == 'refs/heads/alpha-0.6.0-dev6-test'
+    if: github.ref == 'refs/heads/alpha-0.5.3-rev3-test' || github.ref == 'refs/heads/alpha-0.6.0-dev61-test'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -234,7 +234,7 @@ jobs:
           du -h "$apk"
       - uses: actions/upload-artifact@v4
         with:
-          name: Ensemble-Mobile-Alpha-0.6.0-Dev6-arm64-test
+          name: Ensemble-Mobile-Alpha-0.6.0-Dev6.1-arm64-test
           path: bin/android/Ensemble-Mobile.apk
           if-no-files-found: error
           retention-days: 5

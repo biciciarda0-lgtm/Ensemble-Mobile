@@ -144,7 +144,7 @@ public partial class Transmission : AssetHandle, ISimulationTicked, IReplicatedS
 		    MathF.Abs(SecondRpm) < .1f && _input.Torque == Vector3.Zero &&
 		    _output.Torque == Vector3.Zero && _case.Torque == Vector3.Zero &&
 		    (_second is null || _second.Torque == Vector3.Zero) &&
-		    !_input.Creation.DriveRequested) return false;
+		    !_input.Creation.DriveRequested(_input.ControlGroup)) return false;
 		if (_input.Sleeping && _output.Sleeping && (_second is null || _second.Sleeping) && _case.Sleeping)
 			return false;
 		_dt = dt;
@@ -177,7 +177,7 @@ public partial class Transmission : AssetHandle, ISimulationTicked, IReplicatedS
 		}
 		_gain = _lastGain = _forwardGain = Gain(r * _efficiency);
 		_reverseGain = Gain(r / _efficiency);
-		if (_input.Creation.DriveRequested && _seedRatio == r && _seedInput != 0 &&
+		if (_input.Creation.DriveRequested(_input.ControlGroup) && _seedRatio == r && _seedInput != 0 &&
 		    _forwardGain > 0 && _reverseGain > 0 && _capacity > 0)
 		{
 			var fraction = MathF.Min(.8f, _capacity / MathF.Abs(_seedInput));

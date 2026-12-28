@@ -276,7 +276,7 @@ public partial class Motor : DrivenHinge, ITelemetrySource, IDriveConstraint
 		_gain = _applied = _lastTorqueDelta = 0;
 		if (!_external || TorqueLimitNm <= 0 || Head.Assembly is not { } head || Base.Assembly is not { } body) return false;
 		if (Direction == 0 && ((head.Sleeping && body.Sleeping) ||
-		    (!head.Creation.DriveRequested && MathF.Abs(MeasuredRpm) < .1f &&
+		    (!head.Creation.DriveRequested(head.ControlGroup) && MathF.Abs(MeasuredRpm) < .1f &&
 		     head.Torque == Vector3.Zero && body.Torque == Vector3.Zero))) return false;
 		_step = dt;
 		head.PrepareRotor();

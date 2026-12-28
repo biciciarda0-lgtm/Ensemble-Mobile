@@ -8,6 +8,8 @@ namespace EnsembleRoot.Scripts.Plots;
 
 public partial class PlotHandle
 {
+	internal ulong LastBuildActivity { get; set; }
+
 	private const string StaticInstancesPath = "Instances/Static";
 
 	private readonly Dictionary<int, AssetHandle> _handlesByInstanceId = [];
@@ -60,12 +62,14 @@ public partial class PlotHandle
 
 	private void OnInstanceAdded(GdInstance instance)
 	{
+		LastBuildActivity = Time.GetTicksMsec();
 		AddStaticInstance(instance).Initialize(this, instance);
 		RegisterInWorldZones(instance);
 	}
 
 	private void OnInstanceRemoved(GdInstance instance)
 	{
+		LastBuildActivity = Time.GetTicksMsec();
 		if (IsRetainedFieldInstance(instance.Id)) ForgetRetainedField();
 		InstanceBoxes.Remove(instance.Id);
 		OpenWorldZoneManager.Shared.UnregisterStructure(GetZoneStructureId(Id, instance.Id));

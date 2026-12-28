@@ -12,6 +12,15 @@ namespace EnsembleRoot.Tests;
 public class Dev54Tests
 {
 	[Theory]
+	[InlineData(460,80,-736,false)]
+	[InlineData(1960,80,764,false)]
+	[InlineData(-1049,80,-736,true)]
+	[InlineData(460,80,773,true)]
+	[InlineData(460,-65,-736,true)]
+	public void RecoveryBoundary(float x,float y,float z,bool lost) =>
+		Assert.Equal(lost, EnsembleRoot.Scripts.Plots.OpenWorldZoneManager.NeedsRecovery(new Vector3(x,y,z)));
+
+	[Theory]
 	[InlineData(60,false,60)]
 	[InlineData(90,false,90)]
 	[InlineData(15,false,120)]

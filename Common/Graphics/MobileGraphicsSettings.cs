@@ -60,7 +60,7 @@ public static class MobileGraphicsSettings
 	private static int _fpsLimit = 60;
 	private static bool _shadowsEnabled;
 	private static bool _glowEnabled;
-	private static bool _vsyncDisableUnsupported;
+	private static DisplayServer.VSyncMode? _lastRequestedVsync;
 
 	public static GraphicsProfile Profile
 	{
@@ -231,21 +231,21 @@ public static class MobileGraphicsSettings
 
 	public static bool SyncDisplay
 	{
-		get => UserData.GetValue(Section,"sync_display",false).AsBool();
+		get => UserData.GetValue(Section,"sync_display",true).AsBool();
 		set { UserData.SetValue(Section,"sync_display",value); SettingsChanged?.Invoke(); }
 	}
 
 	public static int ValidRate(int hz, bool network) => !network && hz is 60 or 90 ? hz : 120;
 	public static int SoloHz
 	{
-		get => ValidRate(UserData.GetValue(Section,"solo_physics",120).AsInt32(),false);
+		get => ValidRate(UserData.GetValue(Section,"solo_physics",60).AsInt32(),false);
 		set => UserData.SetValue(Section,"solo_physics",ValidRate(value,false));
 	}
 
 	internal static void ApplyFrameLimit()
 	{
 		var android = OS.HasFeature("android");
-		if (android) ApplyVsyncMode(SyncDisplay ? DisplayServer.VSyncMode.Enabled : DisplayServer.VSyncMode.Disabled);
+		// Never touch the swapchain from the periodic limit check.
 		Engine.Singleton.SetMeta("requested_fps", FpsLimit);
 		var limit = android ? FrameLimit(FpsLimit, DisplayServer.ScreenGetRefreshRate(),
 			DisplayServer.WindowGetVsyncMode() == DisplayServer.VSyncMode.Enabled) : FpsLimit;
@@ -254,8 +254,9 @@ public static class MobileGraphicsSettings
 
 	private static void ApplyVsyncMode(DisplayServer.VSyncMode desired)
 	{
-		if (desired is DisplayServer.VSyncMode.Disabled && _vsyncDisableUnsupported)
-			return;
+		// Some mobile drivers report the requested mode before falling back asynchronously.
+		if (OS.HasFeature("android") && _lastRequestedVsync == desired) return;
+		_lastRequestedVsync = desired;
 
 		var current = DisplayServer.WindowGetVsyncMode();
 		if (current == desired)
@@ -267,7 +268,7 @@ public static class MobileGraphicsSettings
 		if (desired is DisplayServer.VSyncMode.Disabled &&
 		    DisplayServer.WindowGetVsyncMode() != DisplayServer.VSyncMode.Disabled)
 		{
-			_vsyncDisableUnsupported = true;
+
 			Log.Information("Device does not support disabling V-Sync; keeping current mode ({Mode})",
 				DisplayServer.WindowGetVsyncMode());
 		}

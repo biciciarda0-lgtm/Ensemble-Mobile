@@ -161,6 +161,7 @@ public partial class PlotHandle
 
 	internal void ApplyParkedPoses(ParkedPose[] poses)
 	{
+		LastBuildActivity = Time.GetTicksMsec();
 		WriteFieldPoses(poses);
 		IsParkingInPlace = true;
 		try { _plot.Despawn(); }

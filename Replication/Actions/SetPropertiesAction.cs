@@ -164,6 +164,7 @@ public readonly record struct SetPropertiesAction(IReadOnlyList<PropertyEdit> Ed
 		{
 			if (edit.Instance.Resolve(plot) is not { } inst) continue;
 			inst.Properties.UpdateAll(edit.Properties);
+			if (GPlotManager.GetHandleOrNull(plot.Id) is { } edited) edited.LastBuildActivity = Godot.Time.GetTicksMsec();
 			updatedIds.Add(inst.Id);
 		}
 

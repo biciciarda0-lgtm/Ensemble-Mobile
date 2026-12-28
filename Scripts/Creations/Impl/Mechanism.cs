@@ -14,6 +14,7 @@ namespace EnsembleRoot.Scripts.Creations;
 internal sealed class Mechanism
 {
 	private readonly Assembly[] assemblies;
+	internal int Group => assemblies[0].ControlGroup;
 	// Meters per second a step may stray from what the known forces explain; beyond it, something touched the mechanism
 	private const float MinPush = 1 / 1024f;
 

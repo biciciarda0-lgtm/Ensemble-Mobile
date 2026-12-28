@@ -56,7 +56,7 @@ public sealed class ParkPlotAction(int plotId, int epoch) : INetworkAction<ParkP
 	public ActionValidation Validate(ActionSource source)
 	{
 		if (source.Plot is not { IsSpawned: true } plot || plot.Id != plotId ||
-		    (!source.IsHost && !source.Owns(plot)) ||
+		    (!source.IsHost && !source.CanModify(plot)) ||
 		    GPlotManager.GetHandleOrNull(plotId) is not { Creation: not null } handle)
 			return Reject("Plot unavailable or not owned.");
 		if (!GSessionManager.IsServer)

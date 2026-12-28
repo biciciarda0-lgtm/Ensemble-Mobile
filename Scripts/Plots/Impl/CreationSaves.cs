@@ -34,11 +34,15 @@ public static class CreationSaves
 			{
 				Directory.CreateDirectory(Path.GetDirectoryName(path)!);
 
-				// A copy, so a failed save still leaves the original in place
-				if (backupPath is not null)
-					File.Copy(path, backupPath, true);
-
-				serializer.Save(path, data, options);
+				var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+				try
+				{
+					serializer.Save(temporary, data, options);
+					cancellationToken.ThrowIfCancellationRequested();
+					if (backupPath is not null) File.Copy(path, backupPath, true);
+					File.Move(temporary, path, true);
+				}
+				finally { File.Delete(temporary); }
 			},
 			cancellationToken).ConfigureAwait(false);
 

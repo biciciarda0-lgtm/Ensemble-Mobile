@@ -169,6 +169,50 @@ public partial class LiveCreation : Node3D
 
 	// Every tick, before anything reads or draws them: a frame drawn with a blown-up body stalls rendering for seconds.
 	// A plain loop, as a query here allocated every tick.
+	// All bodies in a mechanism use the same translation. Check the complete destination
+	// before moving any body. Only the simulator publishes the new pose.
+	private bool RecoverGroup(int group)
+	{
+		var bodies = _assemblies.Where(a => a.ControlGroup == group).ToArray();
+		if (bodies.Any(a => a.IsKilled)) return false;
+		var box = _home[bodies[0].Id] * bodies[0].Bounds;
+		var exclude = new Godot.Collections.Array<Rid>();
+		foreach (var a in bodies)
+		{
+			box = box.Merge(_home[a.Id] * a.Bounds);
+			exclude.Add(a.GetRid());
+		}
+		foreach (var seat in Seats)
+			if (seat.Handle.Assembly?.ControlGroup == group && seat.Occupant is { } player)
+				exclude.Add(player.Body.GetRid());
+		using var shape = new BoxShape3D { Size = box.Size + Vector3.One * .1f };
+		using var query = new PhysicsShapeQueryParameters3D { Shape = shape, Exclude = exclude,
+			CollisionMask = PhysicsLayers.World | PhysicsLayers.DynamicInstances | PhysicsLayers.StaticInstances | PhysicsLayers.Character };
+		var space = GetWorld3D().DirectSpaceState;
+		var center = new Vector3(OpenWorldZoneManager.CenterX, 81.1f + box.Size.Y / 2, OpenWorldZoneManager.CenterZ);
+		for (int i = 0; i < 81; i++)
+		{
+			int slot = (i * 37 + Plot.Id * 7 + group) % 81;
+			var destination = center + new Vector3((slot % 9 - 4) * 18, 0, (slot / 9 - 4) * 18);
+			query.Transform = new Transform3D(Basis.Identity, destination);
+			var hits = space.IntersectShape(query, 1);
+			if (hits.Count != 0) continue;
+			var offset = destination - box.GetCenter();
+			foreach (var a in bodies)
+			{
+				a.GlobalTransform = _home[a.Id].Translated(offset);
+				a.LinearVelocity = a.AngularVelocity = Vector3.Zero;
+				a.Sleeping = false;
+				a.ResetPhysicsInterpolation();
+			}
+			if (Drives.TryGetValue(group, out var drive)) drive.Clear();
+			foreach (var mechanism in _mechanisms)
+				if (mechanism.Group == group) mechanism.Reset();
+			return true;
+		}
+		return false;
+	}
+
 	private void KillLostAssemblies()
 	{
 		foreach (var assembly in _assemblies)
@@ -178,7 +222,9 @@ public partial class LiveCreation : Node3D
 
 			var transform = assembly.IsSimulated ? assembly.GlobalTransform : assembly.ProxyTransform;
 
-			if (transform.Origin.Y < KillHeight || !transform.IsFinite())
+			if (assembly.IsSimulated && OpenWorldZoneManager.NeedsRecovery(transform.Origin) &&
+			    RecoverGroup(assembly.ControlGroup)) continue;
+			if (!transform.IsFinite() || (transform.Origin.Y < KillHeight && assembly.IsSimulated))
 				Kill(assembly);
 		}
 	}

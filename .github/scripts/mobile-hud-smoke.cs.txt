@@ -188,6 +188,17 @@ public partial class MobileHud
 			var handle = ToolCommon.LocalHandle ?? throw new InvalidOperationException("Missing plot handle");
 			if (handle.Creation is not { } creation || creation.Assemblies.Count != 22 || creation.Drives.Count != 2)
 				throw new InvalidOperationException($"Vehicle weld/joint groups incorrect: {handle.Creation?.Assemblies.Count}");
+			var seats61 = creation.Seats.OrderBy(a=>a.Handle.InstanceId).ToArray();
+			var falling = seats61[0].Handle.Assembly!.ControlGroup;
+			var intact = seats61[1].Handle.Assembly!;
+			var stationary = intact.GlobalPosition;
+			foreach (var a in creation.Assemblies.Where(a=>a.ControlGroup==falling))
+				a.GlobalPosition += Vector3.Down * 1300;
+			for (int i=0;i<15;i++) await ToSignal(tree,SceneTree.SignalName.PhysicsFrame);
+			if (creation.Assemblies.Any(a=>a.IsKilled || a.GlobalPosition.Y < 0) ||
+			    intact.GlobalPosition.DistanceTo(stationary) > 2 || !handle.TryGetParkedPoses(out _,true))
+				throw new InvalidOperationException("Recovery or snapshot failed");
+			GD.Print("DEV61_RECOVERY_OK");
 			creation.RemoteGroup = creation.Drives.Keys.First();
 			TouchInput.RemoteActive = true;
 			UpdateDriveMode();
@@ -238,7 +249,7 @@ public partial class MobileHud
 					GD.Print($"DRIVE {j} requested={target} measured={actual} velocity={velocity} impulse={impulse} limit={limit} expected={expected}");
 					if (!float.IsFinite(limit+velocity+impulse+expected) || a.GetNumberProperty("torque",0,20000)!=240 ||
 					    Math.Abs(target* MathF.Tau/60+speeds[j])>.02f || Math.Abs(velocity-(braking ? 0 : speeds[j]))>.02f ||
-					    Math.Abs(limit-expected)>.1f || Math.Abs(impulse-limit/120f)>.02f)
+					    Math.Abs(limit-expected)>.1f || Math.Abs(impulse-limit/Engine.PhysicsTicksPerSecond)>.02f)
 						throw new InvalidOperationException("Motor RPM, handedness or torque mismatch");
 				}
 				if (servos.Length != 2 || servos.Any(m=>Math.Abs(m.GetParam(HingeJoint3D.Param.MotorTargetVelocity))<.01f))

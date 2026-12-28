@@ -19,6 +19,10 @@ public readonly record struct OpenWorldZoneKey(int X, int Z)
 public sealed class OpenWorldZoneManager
 {
 	// scenes/map.tscn OpenWorld origin. Altitude limits remain absolute.
+	public static bool NeedsRecovery(Vector3 p) =>
+		p.IsFinite() && (p.Y < MinBuildAltitudeMeters || MathF.Abs(p.X - CenterX) > WorldHalfExtentMeters + 8 ||
+			MathF.Abs(p.Z - CenterZ) > WorldHalfExtentMeters + 8);
+
 	public const float CenterX = 460f, CenterZ = -736f;
 	public const float WorldHalfExtentMeters = 1500f;
 	public const float DefaultZoneSizeMeters = 128f;
