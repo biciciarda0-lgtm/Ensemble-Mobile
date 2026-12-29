@@ -119,6 +119,9 @@ public partial class MobileHud
 					if (!port.LocalPosition.IsFinite() || !port.LocalNormal.IsNormalized())
 						throw new InvalidOperationException($"Invalid drive port {entry.Id}");
 			}
+			foreach (var id in new[] { 340, 341 })
+				if (!checkedIds.Contains(id) || !GAssetManager.GetBoundary(id).Size.IsEqualApprox(Vector3.One))
+					throw new InvalidOperationException($"Incorrect 2x2x2 seat bounds {id}");
 			if (checkedIds.Count == 0) throw new InvalidOperationException("Empty catalog");
 			GD.Print($"DEV54_CATALOG_OK {checkedIds.Count}");
 			_toolsKey.EmitSignal(BaseButton.SignalName.Pressed);

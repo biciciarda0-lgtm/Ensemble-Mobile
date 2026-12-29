@@ -4,6 +4,8 @@
 [ext_resource type="Script" uid="uid://bjwhng1asdcm" path="res://Scripts/Players/CharacterController.cs" id="2_qhqgy"]
 [ext_resource type="PackedScene" uid="uid://y6i76a7yj2rd" path="res://scenes/poppercam.tscn" id="3_dqkch"]
 
+[ext_resource type="Script" path="res://scenes/explorer.gd" id="63_model"]
+
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_agfs1"]
 radius = 0.313
 height = 1.375
@@ -57,11 +59,12 @@ collision_mask = 13
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.188, 0)
 shape = SubResource("CapsuleShape3D_agfs1")
 
-[node name="Mesh" type="MeshInstance3D" parent="Character" unique_id=2071167483]
-mesh = SubResource("CapsuleMesh_agfs1")
+[node name="Mesh" type="Node3D" parent="Character" unique_id=2071167483]
+script = ExtResource("63_model")
 
 [node name="Forward Indicator" type="MeshInstance3D" parent="Character" unique_id=171823704]
 transform = Transform3D(1, 0, 0, 0, -0.3616246, -0.9323238, 0, 0.9323238, -0.3616246, 0, 0, 0.375)
+visible = false
 cast_shadow = 0
 mesh = SubResource("PrismMesh_fjrip")
 

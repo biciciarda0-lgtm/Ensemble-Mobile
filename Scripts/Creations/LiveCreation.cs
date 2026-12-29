@@ -148,10 +148,16 @@ public partial class LiveCreation : Node3D
 		{
 			_distanceTimer = .25;
 			_distant.Clear();
-			if (!PlotHandle.IsStreaming && GPlayerManager.LocalHandle is { } player)
+			var observed = false;
+			foreach (var member in GPlayers.GetAll())
 			{
+				if (GPlayerManager.GetHandleOrNull(member.Id) is not { } player) continue;
+				if (!observed)
+				{
+					foreach (var group in Drives.Keys) _distant.Add(group);
+					observed = true;
+				}
 				var origin = player.Body.GlobalPosition;
-				foreach (var group in Drives.Keys) _distant.Add(group);
 				foreach (var a in _assemblies)
 					if (a.GlobalPosition.DistanceSquaredTo(origin) <= 900f) _distant.Remove(a.ControlGroup);
 			}

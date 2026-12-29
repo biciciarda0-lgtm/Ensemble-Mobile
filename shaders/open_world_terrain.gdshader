@@ -7,6 +7,7 @@ uniform sampler2D sand_tex : source_color, filter_linear_mipmap_anisotropic, rep
 uniform sampler2D rock_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D concrete_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 
+uniform sampler2D detail_map : hint_default_white, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D micro_map : repeat_enable, filter_linear_mipmap;
 uniform float quality_level : hint_range(0.0, 1.0) = 0.5;
 uniform float tile_scale : hint_range(0.01, 0.25) = 0.055;
@@ -101,6 +102,13 @@ void fragment() {
 		ROUGHNESS = mix(ROUGHNESS, micro.a, fade);
 		AO = mix(1.0, micro.b, fade);
 		ALBEDO *= AO;
+	}
+	if (quality_level > .99 && v_cam_dist < 100.0) {
+		float fine = texture(detail_map, v_world_pos.xz / 9.0).r - .5;
+		float fade_detail = 1.0-smoothstep(14.0,100.0,v_cam_dist);
+		ALBEDO *= 1.0+fine*.32*fade_detail;
+		ROUGHNESS = clamp(ROUGHNESS+fine*.18*fade_detail,.32,1.);
+		AO *= 1.0+min(fine,0.)*.36*fade_detail;
 	}
 	METALLIC = 0.0;
 	SPECULAR = 0.12;

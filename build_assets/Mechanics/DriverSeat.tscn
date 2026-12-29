@@ -1,0 +1,135 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" path="res://assets/textures/driver_trim.svg" id="trim"]
+
+[ext_resource type="Script" uid="uid://chfhof1o4nmth" path="res://Scripts/Assets/AssetHandle.cs" id="1_y05xf"]
+[ext_resource type="Script" uid="uid://ceyc15wgcmlmc" path="res://Scripts/Assets/Components/Paintable.cs" id="2_r1llg"]
+[ext_resource type="Script" uid="uid://dq6tdrantlmc4" path="res://Scripts/Assets/Components/Seat.cs" id="3_lf0wy"]
+[ext_resource type="Texture2D" path="res://assets/textures/seat_fabric.png" id="99_tex1"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_cushion"]
+size = Vector3(1, 0.2, 1)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_seat"]
+shading_mode = 2
+albedo_texture = ExtResource("99_tex1")
+roughness = 0.85
+uv1_triplanar = true
+uv1_scale = Vector3(2, 2, 2)
+
+[sub_resource type="BoxMesh" id="BoxMesh_cushion"]
+material = SubResource("StandardMaterial3D_seat")
+size = Vector3(1, 0.2, 1)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_back"]
+size = Vector3(1, 0.8, 0.14)
+
+[sub_resource type="BoxMesh" id="BoxMesh_back"]
+material = SubResource("StandardMaterial3D_seat")
+size = Vector3(1, 0.8, 0.14)
+
+[sub_resource type="BoxMesh" id="BoxMesh_opb3p"]
+material = SubResource("StandardMaterial3D_seat")
+size = Vector3(0.09, 0.22, 0.58)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_touch"]
+size = Vector3(0.95, 1.1, 0.9)
+
+[sub_resource type="StandardMaterial3D" id="Rubber"]
+albedo_texture = ExtResource("trim")
+uv1_scale = Vector3(1,0.48,1)
+uv1_offset = Vector3(0,0.01,0)
+roughness = 0.53
+
+[sub_resource type="TorusMesh" id="Rim"]
+material = SubResource("Rubber")
+inner_radius = 0.17
+outer_radius = 0.205
+rings = 24
+ring_segments = 8
+
+[sub_resource type="StandardMaterial3D" id="Alloy"]
+albedo_texture = ExtResource("trim")
+uv1_scale = Vector3(1,0.48,1)
+uv1_offset = Vector3(0,0.51,0)
+metallic = 0.62
+roughness = 0.35
+
+[sub_resource type="BoxMesh" id="Spoke"]
+material = SubResource("Alloy")
+size = Vector3(0.37,0.035,0.04)
+
+[sub_resource type="CylinderMesh" id="Column"]
+material = SubResource("Rubber")
+top_radius = 0.04
+bottom_radius = 0.06
+height = 0.45
+radial_segments = 12
+
+[node name="Seat" type="StaticBody3D" unique_id=1022029290]
+script = ExtResource("1_y05xf")
+AssetId = 340
+AssetName = &"Driver Seat"
+Description = &"Driver seat, 2 x 2 blocks."
+Properties = Dictionary[StringName, Variant]({
+&"controlBus": 0,
+&"forwardDirection": 0,
+&"_colorHex": "174B60",
+&"_materialId": -1,
+&"hasControls": true,
+&"controlGroupsJson": ""
+})
+MaxInstanceCount = 100
+
+[node name="Cushion Collider" type="CollisionShape3D" parent="." unique_id=483904584]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.2, 0)
+shape = SubResource("BoxShape3D_cushion")
+
+[node name="Cushion Mesh" type="MeshInstance3D" parent="." unique_id=944428852]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.2, 0)
+mesh = SubResource("BoxMesh_cushion")
+
+[node name="Backrest Collider" type="CollisionShape3D" parent="." unique_id=643087035]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, -0.43)
+shape = SubResource("BoxShape3D_back")
+
+[node name="Backrest Mesh" type="MeshInstance3D" parent="." unique_id=1749384292]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, -0.43)
+mesh = SubResource("BoxMesh_back")
+
+[node name="Left Armrest" type="MeshInstance3D" parent="." unique_id=1120289634]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.455, 0, -0.06)
+mesh = SubResource("BoxMesh_opb3p")
+
+[node name="Right Armrest" type="MeshInstance3D" parent="." unique_id=1919058008]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.455, 0, -0.06)
+mesh = SubResource("BoxMesh_opb3p")
+
+[node name="Sit Area" type="Area3D" parent="." unique_id=1650976914]
+transform = Transform3D(1, 0, 0, 0, 0.99691725, 0.07845909, 0, -0.07845909, 0.99691725, 0, 0.08, -0.12)
+
+[node name="Touch" type="CollisionShape3D" parent="Sit Area" unique_id=683124591]
+transform = Transform3D(1, 0, 0, 0, 0.9969173, -0.0784591, 0, 0.0784591, 0.9969173, 0, -0.1, -0.125)
+shape = SubResource("BoxShape3D_touch")
+
+[node name="Paintable" type="Node" parent="." unique_id=1337784734 node_paths=PackedStringArray("Excluded")]
+script = ExtResource("2_r1llg")
+Excluded = [NodePath("../Column"), NodePath("../Steering/Wheel"), NodePath("../Steering/Wheel/Spoke")]
+
+[node name="Seat" type="Node" parent="." unique_id=611041674 node_paths=PackedStringArray("Area")]
+script = ExtResource("3_lf0wy")
+Area = NodePath("../Sit Area")
+
+[node name="Column" type="MeshInstance3D" parent="."]
+position = Vector3(0,0.12,0.36)
+mesh = SubResource("Column")
+
+[node name="Steering" type="Node3D" parent="."]
+position = Vector3(0,0.34,0.36)
+rotation = Vector3(1.2,0,0)
+
+[node name="Wheel" type="MeshInstance3D" parent="Steering"]
+mesh = SubResource("Rim")
+
+[node name="Spoke" type="MeshInstance3D" parent="Steering/Wheel"]
+mesh = SubResource("Spoke")

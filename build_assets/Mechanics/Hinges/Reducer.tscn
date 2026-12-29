@@ -34,12 +34,12 @@ material = SubResource("metal")
 script = ExtResource("drive")
 AssetId = 202
 AssetName = &"Reducer"
-Description = &"Mount case to frame. Input at -Y. Output at +Y. "
+Description = &"Mount case to frame. Input at -Y. Output at +Y. Default 1.2:1."
 Properties = Dictionary[StringName, Variant]({
 &"controlBus": 0,
 &"forwardKey": 84,
 &"reverseKey": 71,
-&"ratio": 5.0,
+&"ratio": 1.2,
 &"efficiency": 0.95,
 &"capacityNm": 4000.0,
 &"engagement": 1.0,

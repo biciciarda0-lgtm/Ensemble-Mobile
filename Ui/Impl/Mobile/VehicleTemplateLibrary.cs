@@ -97,7 +97,7 @@ public static class VehicleTemplateLibrary
 		["leftAngle"] = deg,
 		["rightAngle"] = deg,
 		["useAsymmetricAngles"] = true,
-		["fullTurnTime"] = 0.22,
+		["fullTurnTime"] = 0.3,
 		["invertDirection"] = invertDirection,
 		["autoAlignDirection"] = true,
 		["returnsToCenter"] = true,
@@ -152,7 +152,7 @@ public static class VehicleTemplateLibrary
 		["reverseKey"] = releaseKey
 	};
 
-	private static Dictionary ReducerProps(double ratio = 5.0, double capacityNm = 6000.0) => new()
+	private static Dictionary ReducerProps(double ratio = 1.2, double capacityNm = 6000.0) => new()
 	{
 		["ratio"] = ratio,
 		["efficiency"] = 0.95,
@@ -202,9 +202,9 @@ public static class VehicleTemplateLibrary
 		const float yD = 0.50f;
 
 		// Central RWD drivetrain (no motors on rear wheels)
-		list.Add(Part(origin, 221, new Vector3(0, yD, -1.50f), rwd, MotorProps(450.0, 1400.0, tcs: false)));
+		list.Add(Part(origin, 223, new Vector3(0, yD, -1.50f), rwd, MotorProps(-220.0, 3200.0, tcs: false)));
 		list.Add(Part(origin, 205, new Vector3(0, yD, -1.00f), rwd, ClutchProps()));
-		list.Add(Part(origin, 202, new Vector3(0, yD, -0.50f), rwd, ReducerProps(1.8, 4500.0)));
+		list.Add(Part(origin, 202, new Vector3(0, yD, -0.50f), rwd, ReducerProps(1.1, 4500.0)));
 		list.Add(Part(origin, 203, new Vector3(0, yD, 0.25f), rwd));
 		list.Add(Part(origin, 201, new Vector3(0, yD, 1.00f), rwd, DiffProps(0.15)));
 		foreach (var side in new[] { -1, 1 })
@@ -479,9 +479,9 @@ public static class VehicleTemplateLibrary
 		const float yD = 0.50f;
 
 		// Primary RWD drivetrain: Motor → Clutch (205, R/F) → Gearbox (200, T/G) → Driveshaft (203) → Differential (201)
-		list.Add(Part(origin, 221, new Vector3(0, yD, -1.50f), rwd, MotorProps(450.0, 1400.0, tcs: false)));
+		list.Add(Part(origin, 223, new Vector3(0, yD, -1.50f), rwd, MotorProps(-220.0, 3200.0, tcs: false)));
 		list.Add(Part(origin, 205, new Vector3(0, yD, -1.00f), rwd, ClutchProps()));
-		list.Add(Part(origin, 202, new Vector3(0, yD, -0.50f), rwd, ReducerProps(1.8, 4500.0)));
+		list.Add(Part(origin, 202, new Vector3(0, yD, -0.50f), rwd, ReducerProps(1.1, 4500.0)));
 		list.Add(Part(origin, 203, new Vector3(0, yD, 0.25f), rwd));
 		list.Add(Part(origin, 201, new Vector3(0, yD, 1.00f), rwd, DiffProps(0.20)));
 		foreach (var side in new[] { -1, 1 })

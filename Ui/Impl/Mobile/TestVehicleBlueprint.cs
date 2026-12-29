@@ -16,7 +16,7 @@ internal static class TestVehicleBlueprint
 		var verticalBeam = new Quaternion(Vector3.Back, Mathf.Pi / 2);
 		var down = new Quaternion(Vector3.Right, Mathf.Pi);
 		Part(110, new Vector3(0, 2.375f, 0), upright);
-		Part(14, new Vector3(0, 2.8f, 0), new Quaternion(Vector3.Up, Mathf.Pi), new Dictionary
+		Part(340, new Vector3(0, 2.8f, 0), new Quaternion(Vector3.Up, Mathf.Pi), new Dictionary
 		{
 			["hasControls"] = true, ["forwardDirection"] = 0
 		});
@@ -37,7 +37,7 @@ internal static class TestVehicleBlueprint
 				Part(15, new Vector3(x, 1f, z), down, new Dictionary
 				{
 					["maxAngle"] = 32.0, ["leftAngle"] = 32.0, ["rightAngle"] = 32.0,
-					["fullTurnTime"] = 0.22, ["invertDirection"] = false,
+					["fullTurnTime"] = 0.3, ["invertDirection"] = false,
 					["returnsToCenter"] = true, ["brakesWhenIdle"] = true,
 					["speed"] = 45.0, ["torque"] = 6000.0
 				});

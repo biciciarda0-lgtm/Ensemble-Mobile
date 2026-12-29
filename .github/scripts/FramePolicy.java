@@ -1,0 +1,45 @@
+package org.ensemble;
+
+import android.app.Activity;
+import android.view.*;
+import android.os.Build;
+import android.util.Log;
+
+// Called from the Godot render thread on setting changes and resume.
+public final class FramePolicy {
+    public static void request(Activity activity, int fps) {
+        if (activity == null) return;
+        activity.runOnUiThread(() -> {
+            try {
+                Window window = activity.getWindow();
+                View root = window.getDecorView();
+                Display screen = root.getDisplay();
+                if (screen == null || Build.VERSION.SDK_INT < 23) return;
+                Display.Mode current = screen.getMode();
+                float highest = current.getRefreshRate(), match = 0;
+                for (Display.Mode mode : screen.getSupportedModes()) {
+                    if (mode.getPhysicalWidth()!=current.getPhysicalWidth() ||
+                        mode.getPhysicalHeight()!=current.getPhysicalHeight()) continue;
+                    float hz = mode.getRefreshRate();
+                    highest = Math.max(highest,hz);
+                    if (Math.abs(hz-fps)<1) match=hz;
+                }
+                float target = fps<=0 ? highest : Math.min(fps,highest);
+                WindowManager.LayoutParams flags = window.getAttributes();
+                flags.preferredRefreshRate = match>0 ? match : highest;
+                window.setAttributes(flags);
+                if (Build.VERSION.SDK_INT>=30) vote(root,target);
+                Log.i("EnsembleHz","request="+fps+" target="+target+" active="+screen.getRefreshRate());
+            } catch (RuntimeException e) { Log.w("EnsembleHz","Display preference unavailable",e); }
+        });
+    }
+    private static void vote(View v,float hz) {
+        if(v instanceof SurfaceView) {
+            Surface s=((SurfaceView)v).getHolder().getSurface();
+            if(s!=null && s.isValid()) s.setFrameRate(hz,Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+        } else if(v instanceof ViewGroup) {
+            ViewGroup g=(ViewGroup)v;
+            for(int i=0;i<g.getChildCount();i++) vote(g.getChildAt(i),hz);
+        }
+    }
+}

@@ -1,0 +1,87 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" uid="uid://chfhof1o4nmth" path="res://Scripts/Assets/AssetHandle.cs" id="1_y05xf"]
+[ext_resource type="Script" uid="uid://ceyc15wgcmlmc" path="res://Scripts/Assets/Components/Paintable.cs" id="2_r1llg"]
+[ext_resource type="Script" uid="uid://dq6tdrantlmc4" path="res://Scripts/Assets/Components/Seat.cs" id="3_lf0wy"]
+[ext_resource type="Texture2D" path="res://assets/textures/seat_fabric.png" id="99_tex1"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_cushion"]
+size = Vector3(1, 0.2, 1)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_seat"]
+shading_mode = 2
+albedo_texture = ExtResource("99_tex1")
+roughness = 0.85
+uv1_triplanar = true
+uv1_scale = Vector3(2, 2, 2)
+
+[sub_resource type="BoxMesh" id="BoxMesh_cushion"]
+material = SubResource("StandardMaterial3D_seat")
+size = Vector3(1, 0.2, 1)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_back"]
+size = Vector3(1, 0.8, 0.14)
+
+[sub_resource type="BoxMesh" id="BoxMesh_back"]
+material = SubResource("StandardMaterial3D_seat")
+size = Vector3(1, 0.8, 0.14)
+
+[sub_resource type="BoxMesh" id="BoxMesh_opb3p"]
+material = SubResource("StandardMaterial3D_seat")
+size = Vector3(0.09, 0.22, 0.58)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_touch"]
+size = Vector3(0.95, 1.1, 0.9)
+
+[node name="Seat" type="StaticBody3D" unique_id=1022029290]
+script = ExtResource("1_y05xf")
+AssetId = 341
+AssetName = &"Passenger Seat"
+Description = &"Passenger seat, 2 x 2 blocks."
+Properties = Dictionary[StringName, Variant]({
+&"controlBus": 0,
+&"forwardDirection": 0,
+&"_colorHex": "815439",
+&"_materialId": -1,
+&"hasControls": false,
+&"controlGroupsJson": ""
+})
+MaxInstanceCount = 100
+
+[node name="Cushion Collider" type="CollisionShape3D" parent="." unique_id=483904584]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.2, 0)
+shape = SubResource("BoxShape3D_cushion")
+
+[node name="Cushion Mesh" type="MeshInstance3D" parent="." unique_id=944428852]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.2, 0)
+mesh = SubResource("BoxMesh_cushion")
+
+[node name="Backrest Collider" type="CollisionShape3D" parent="." unique_id=643087035]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, -0.43)
+shape = SubResource("BoxShape3D_back")
+
+[node name="Backrest Mesh" type="MeshInstance3D" parent="." unique_id=1749384292]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, -0.43)
+mesh = SubResource("BoxMesh_back")
+
+[node name="Left Armrest" type="MeshInstance3D" parent="." unique_id=1120289634]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.455, 0, -0.06)
+mesh = SubResource("BoxMesh_opb3p")
+
+[node name="Right Armrest" type="MeshInstance3D" parent="." unique_id=1919058008]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.455, 0, -0.06)
+mesh = SubResource("BoxMesh_opb3p")
+
+[node name="Sit Area" type="Area3D" parent="." unique_id=1650976914]
+transform = Transform3D(1, 0, 0, 0, 0.99691725, 0.07845909, 0, -0.07845909, 0.99691725, 0, 0.08, -0.12)
+
+[node name="Touch" type="CollisionShape3D" parent="Sit Area" unique_id=683124591]
+transform = Transform3D(1, 0, 0, 0, 0.9969173, -0.0784591, 0, 0.0784591, 0.9969173, 0, -0.1, -0.125)
+shape = SubResource("BoxShape3D_touch")
+
+[node name="Paintable" type="Node" parent="." unique_id=1337784734]
+script = ExtResource("2_r1llg")
+
+[node name="Seat" type="Node" parent="." unique_id=611041674 node_paths=PackedStringArray("Area")]
+script = ExtResource("3_lf0wy")
+Area = NodePath("../Sit Area")

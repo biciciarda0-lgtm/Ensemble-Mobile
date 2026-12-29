@@ -190,7 +190,9 @@ internal static class MobileLanguage
 		["Free Hinge"] = "Serbest rulman",
 		["Vehicle Lift"] = "Sarı Kaldırıcı",
 		["Hinge"] = "Menteşe",
-		["Seat"] = "Koltuk",
+		["Seat"] = "Klasik koltuk",
+		["Driver Seat"] = "Sürücü koltuğu",
+		["Passenger Seat"] = "Yolcu koltuğu",
 		["Piston"] = "Piston",
 		["Suspension"] = "Süspansiyon",
 		["Spring"] = "Yay",
@@ -296,6 +298,8 @@ internal static class MobileLanguage
 	private static readonly Dictionary<int, string> TurkishDescriptions = new()
 	{
 		[13] = "Kompakt sürekli dönen motor. Gaz verildikçe veya aç/kapa modunda döner. Boşta frenleme ve elektrikli tork düşüşü destekler.",
+		[340] = "Direksiyonlu sürücü koltuğu • 2×2",
+		[341] = "Yolcu koltuğu • 2×2",
 		[14] = "Sürücü veya yolcu koltuğu. Ayarlardan aracın ön yönünü seçebilirsin; inşa modunda yeşil ok ile gösterilir.",
 		[15] = "Kompakt direksiyon rulmanı (Servo). Bağımsız sol/sağ açı (0-180°), tam dönüş süresi, ters yön, merkeze dönüş ve boşta frenleme destekler.",
 		[16] = "Motorsuz serbest rulman. Yalnızca fiziksel kuvvetlerle döner, kendi kendine güç üretmez.",

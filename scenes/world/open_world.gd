@@ -22,7 +22,7 @@ var MAX_VISUAL_CHUNKS := 85
 var MAX_FOLIAGE_REGIONS := 48
 const VISUAL_EVICT_MARGIN := 180.0
 const LOD_HYSTERESIS := 25.0
-const FOLIAGE_EVICT_MARGIN := 140.0
+const FOLIAGE_EVICT_MARGIN := 184.0
 
 # Physical terrain tile settings (60 x 60 = 3600 tiles of 50m x 50m, 1.0m HeightMapShape3D)
 const PHYS_TILE_SIZE := 50.0
@@ -51,10 +51,10 @@ var _ind_steel_mat: StandardMaterial3D
 var _ind_concrete_mat: StandardMaterial3D
 
 var _pine_trunk_mesh: CylinderMesh
-var _pine_crown_mesh: CylinderMesh
+var _pine_crown_mesh: Mesh
 var _broad_trunk_mesh: CylinderMesh
-var _broad_crown_mesh: SphereMesh
-var _rock_mesh: BoxMesh
+var _broad_crown_mesh: Mesh
+var _rock_mesh: Mesh
 var _cactus_mesh: CylinderMesh
 
 # Shared PhysicsMaterials per surface type (zero per-tile allocation)
@@ -120,6 +120,7 @@ func _ready() -> void:
 			MAX_VISUAL_CHUNKS = 105
 			MAX_FOLIAGE_REGIONS = 60
 	WorldData.ensure_roads()
+	_regular_cap = MAX_VISUAL_CHUNKS
 	_init_shared_resources()
 
 	_chunks_root = Node3D.new()
@@ -173,7 +174,25 @@ func _exit_tree() -> void:
 func apply_graphics_profile(view_dist: float, lod0_dist: float, lod1_dist: float, foliage_dist: float, water_quality: float, terrain_quality: float, show_clouds: bool) -> void:
 	# Strictly visual-only: NEVER touches _phys_tiles or physics load/unload radii!
 	_view_distance_requested = view_dist
-	_view_distance = minf(view_dist, 940.0)
+	var changed := _ultra != (terrain_quality >= .99)
+	_ultra = terrain_quality >= .99
+	_view_distance = minf(view_dist,1200.0 if _ultra else 940.0)
+	MAX_VISUAL_CHUNKS = 144 if _ultra else _regular_cap
+	if changed:
+		for item in _foliage_regions.values():
+			item["node"].queue_free()
+		_foliage_regions.clear()
+	if _ultra and _terrain_mat and not _detail and DisplayServer.get_name() != "headless":
+		_detail = NoiseTexture2D.new()
+		_detail.width = 2048
+		_detail.height = 2048
+		_detail.seamless = true
+		_detail.generate_mipmaps = true
+		var noise := FastNoiseLite.new()
+		noise.frequency = .084
+		noise.fractal_octaves = 3
+		_detail.noise = noise
+		_terrain_mat.set_shader_parameter("detail_map",_detail)
 	_lod0_distance = lod0_dist
 	_lod1_distance = lod1_dist
 	_foliage_distance = foliage_dist
@@ -188,8 +207,9 @@ func apply_graphics_profile(view_dist: float, lod0_dist: float, lod1_dist: float
 		if rnode != null and is_instance_valid(rnode):
 			for mm in rnode.get_children():
 				if mm is MultiMeshInstance3D:
-					mm.visibility_range_end = _foliage_distance
-	_update_visual_streaming()
+					mm.visibility_range_end = _foliage_distance + 144.0
+	if _chunks_root:
+		_update_visual_streaming()
 
 func get_perf_stats() -> Dictionary:
 	_mutex.lock()
@@ -316,12 +336,7 @@ func _init_shared_resources() -> void:
 	_pine_trunk_mesh.radial_segments = 6
 	_pine_trunk_mesh.material = _trunk_mat
 
-	_pine_crown_mesh = CylinderMesh.new()
-	_pine_crown_mesh.top_radius = 0.12
-	_pine_crown_mesh.bottom_radius = 2.6
-	_pine_crown_mesh.height = 6.2
-	_pine_crown_mesh.radial_segments = 7
-	_pine_crown_mesh.material = _pine_mat
+	_pine_crown_mesh = _nature(0)
 
 	_broad_trunk_mesh = CylinderMesh.new()
 	_broad_trunk_mesh.top_radius = 0.32
@@ -330,16 +345,10 @@ func _init_shared_resources() -> void:
 	_broad_trunk_mesh.radial_segments = 6
 	_broad_trunk_mesh.material = _trunk_mat
 
-	_broad_crown_mesh = SphereMesh.new()
-	_broad_crown_mesh.radius = 2.8
-	_broad_crown_mesh.height = 4.6
-	_broad_crown_mesh.radial_segments = 8
-	_broad_crown_mesh.rings = 5
-	_broad_crown_mesh.material = _leaf_mat
+	_broad_crown_mesh = _nature(1)
 
-	_rock_mesh = BoxMesh.new()
-	_rock_mesh.size = Vector3(2.4, 1.6, 2.0)
-	_rock_mesh.material = _rock_mat
+	_rock_mesh = _nature(2)
+	_grass_mesh = _nature(3)
 
 	_cactus_mesh = CylinderMesh.new()
 	_cactus_mesh.top_radius = 0.26
@@ -515,6 +524,8 @@ func _collect_physics_focuses() -> Array[Dictionary]:
 				else:
 					_active_vehicle_bodies += 1
 				var lp := to_local(rb.global_position)
+				if _ultra and DisplayServer.get_name() != "headless":
+					_spray(rb,lp)
 				var lv := rb.linear_velocity
 				var ahead := Vector2(lv.x, lv.z) * PHYS_LOOKAHEAD_SEC
 				if ahead.length() > PHYS_LOOKAHEAD_MAX:
@@ -749,6 +760,7 @@ func _apply_physics_tile_data(data: Dictionary) -> void:
 		col.position = patch["offset"]
 		col.shape = shape
 		bodies[kind].add_child(col)
+	_attach_props(tile,key)
 	_phys_root.add_child(tile)
 	_phys_tiles[key] = {"body": tile, "center": center, "last_pinned": _tick_counter}
 	_last_build_ms = float(Time.get_ticks_usec() - t0) / 1000.0
@@ -798,7 +810,7 @@ func _update_visual_streaming() -> void:
 					var init_lod := 0 if (is_hub or dist <= _lod0_distance) else (1 if dist <= _lod1_distance else 2)
 					_queue_visual_chunk(key, init_lod)
 
-				if not is_hub and dist <= _foliage_distance:
+				if dist <= _foliage_distance + 144.0:
 					if _foliage_regions.has(key):
 						_foliage_regions[key]["last_used"] = _frame_counter
 					elif _empty_foliage_regions.has(key):
@@ -1014,6 +1026,13 @@ func _queue_foliage_region(key: Vector2i) -> void:
 	_mutex.unlock()
 
 func _worker_build_foliage(key: Vector2i) -> void:
+	var data := _scatter(key)
+	_mutex.lock()
+	if not _shutting_down:
+		_ready_fol.append(data)
+	_mutex.unlock()
+
+func _scatter(key: Vector2i) -> Dictionary:
 	var min_x := -WorldData.HALF_SIZE + float(key.x) * WorldData.CHUNK_SIZE
 	var min_z := -WorldData.HALF_SIZE + float(key.y) * WorldData.CHUNK_SIZE
 	var rng := RandomNumberGenerator.new()
@@ -1059,10 +1078,7 @@ func _worker_build_foliage(key: Vector2i) -> void:
 			elif rng.randf() < 0.18:
 				rocks.append(base_t)
 
-	_mutex.lock()
-	if not _shutting_down:
-		_ready_fol.append({"key": key, "pines": pines, "broads": broads, "rocks": rocks, "cacti": cacti})
-	_mutex.unlock()
+	return {"key": key, "pines": pines, "broads": broads, "rocks": rocks, "cacti": cacti}
 
 func _apply_foliage_data(data: Dictionary) -> void:
 	var key: Vector2i = data["key"]
@@ -1091,6 +1107,7 @@ func _apply_foliage_data(data: Dictionary) -> void:
 	if not cacti.is_empty():
 		_add_mm(region_node, _cactus_mesh, cacti, Vector3.ZERO)
 
+	_dress(region_node,data)
 	_foliage_regions[key] = {"node": region_node, "last_used": _frame_counter}
 
 func _add_mm(parent: Node3D, mesh: Mesh, transforms: Array, local_offset: Vector3) -> void:
@@ -1103,7 +1120,9 @@ func _add_mm(parent: Node3D, mesh: Mesh, transforms: Array, local_offset: Vector
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mmi.visibility_range_end = _foliage_distance
+	mmi.visibility_range_end = _foliage_distance + 144.0
+	if _ultra and mesh != _grass_mesh:
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	parent.add_child(mmi)
 
 # ------------------------------------------------------------------------------
@@ -1215,3 +1234,172 @@ func _build_clouds() -> void:
 	_clouds_node.multimesh = mm
 	_clouds_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_clouds_node)
+
+# Shared visual landmarks and server collision shapes use one seeded layout.
+var _scatters := {}
+var _stones := PackedVector3Array()
+var _grass_mesh: Mesh
+var _ultra := false
+var _detail: NoiseTexture2D
+var _regular_cap := 85
+
+func _attach_props(tile: Node3D, key: Vector2i) -> void:
+	var region := Vector2i(key.x >> 2, key.y >> 2)
+	if not _scatters.has(region):
+		_scatters[region] = _scatter(region)
+	var data: Dictionary = _scatters[region]
+	var body: StaticBody3D
+	for kind in ["pines","broads","rocks","cacti"]:
+		for tr: Transform3D in data[kind]:
+			if _world_to_phys_tile(tr.origin.x,tr.origin.z) != key:
+				continue
+			if not body:
+				body = StaticBody3D.new()
+				body.name = "Landmarks"
+				tile.add_child(body)
+			var col := CollisionShape3D.new()
+			var lift := 0.0
+			if kind == "rocks":
+				var stone := ConvexPolygonShape3D.new()
+				stone.points = Transform3D(tr.basis,Vector3.ZERO) * _stones
+				col.shape = stone
+				lift = .55
+			else:
+				var trunk := CylinderShape3D.new()
+				trunk.radius = (.29 if kind=="cacti" else .36 if kind=="pines" else .42)*tr.basis.x.length()
+				trunk.height = (3.2 if kind=="cacti" else 3.4 if kind=="pines" else 3.6)*tr.basis.y.length()
+				col.shape = trunk
+				lift = 1.65 if kind=="pines" else 1.75 if kind=="broads" else 0.0
+			col.position = tr.origin + tr.basis.y*lift - tile.position
+			body.add_child(col)
+
+func _face(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, color: Color) -> void:
+	var n := (c-a).cross(b-a).normalized()
+	st.set_normal(n)
+	st.set_color(color)
+	st.add_vertex(a)
+	st.add_vertex(b)
+	st.add_vertex(c)
+
+func _nature(kind: int) -> Mesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 769+kind
+	var tint: Color = [Color("246448"),Color("579746"),Color("897e73"),Color("749b42")][kind]
+	tint = tint.srgb_to_linear()
+	var mat := ShaderMaterial.new()
+	mat.shader = Shader.new()
+	mat.shader.code = """shader_type spatial;
+	render_mode cull_disabled;
+	uniform float breeze;
+	void vertex(){
+		float p = dot(MODEL_MATRIX[3].xz,vec2(.21,.34));
+		VERTEX.x += breeze * max(VERTEX.y + .23,0.) * sin(TIME*1.65+p+VERTEX.y*.24);
+	}
+	void fragment(){ALBEDO=COLOR.rgb; ROUGHNESS=.88;}"""
+	mat.set_shader_parameter("breeze",[.026,.034,0.0,.25][kind])
+	st.set_material(mat)
+	if kind==3:
+		for i in 19:
+			var axis := Vector3.RIGHT.rotated(Vector3.UP,rng.randf()*TAU)
+			var at := axis*rng.randf_range(.02,.72)
+			_face(st,at-axis*.04,at+Vector3.UP*rng.randf_range(.17,.49)+axis*.14,at+axis*.04,tint*rng.randf_range(.71,1.3))
+		return st.commit()
+	for lobe in [4,5,1][kind]:
+		var center := Vector3.ZERO
+		var size := Vector3(1.23,.88,1.0)
+		if kind==0:
+			center.y = -1.61+1.13*lobe
+			size = Vector3(2.6-.42*lobe,1.66-.07*lobe,2.6-.42*lobe)
+		elif kind==1:
+			center = Vector3(1.2,-.28,0).rotated(Vector3.UP,lobe*PI*.5) if lobe<4 else Vector3.UP*.84
+			size = Vector3(1.63,1.46,1.62)
+		var prev := PackedVector3Array()
+		var tone: Color = tint * (.81+.11*lobe)
+		for layer in 4:
+			var ring := PackedVector3Array()
+			var y: float = [-1.0,-.48,.53,1.0][layer]
+			var r: float = ([.09,1.0,.39,.03] if kind==0 else [.54,1.,.86,.39])[layer]
+			for i in 8:
+				var radial := Vector3.RIGHT.rotated(Vector3.UP,TAU*i/8+.12*layer)
+				var point := center+size*(radial*r*rng.randf_range(.81,1.13)+Vector3.UP*(y+rng.randf_range(-.09,.09)))
+				ring.append(point)
+				if kind==2:
+					_stones.append(point)
+			for i in 8:
+				var j := (i+1)%8
+				if layer>0:
+					var color: Color = tone*rng.randf_range(.65,.92)*(.6+.24*layer)
+					_face(st,prev[i],ring[i],ring[j],color)
+					_face(st,prev[i],ring[j],prev[j],color*1.08)
+				if layer==0:
+					_face(st,center-size.y*Vector3.UP,ring[i],ring[j],tone*.51)
+				elif layer==3:
+					_face(st,center+size.y*Vector3.UP,ring[j],ring[i],tone*1.15)
+			prev = ring
+	return st.commit()
+
+func _dress(region: Node3D, data: Dictionary) -> void:
+	var tufts: Array[Transform3D] = []
+	if _ultra:
+		for tr: Transform3D in data["pines"]+data["broads"]:
+			for i in 12:
+				var p := tr.origin + Vector3.RIGHT.rotated(Vector3.UP,float(i)*2.4)*(.95+.25*i)
+				p.y = WorldData.get_height(p.x,p.z)-.04
+				tufts.append(Transform3D(Basis(Vector3.UP,float(i)),p))
+	if not tufts.is_empty():
+		_add_mm(region,_grass_mesh,tufts,Vector3.ZERO)
+
+# No per-tick particle nodes. Recycle up to eight brief tire trails.
+var _sprays: Array[GPUParticles3D] = []
+var _spray_index := 0
+func _spray(rb: RigidBody3D, p: Vector3) -> void:
+	if rb.sleeping or rb.freeze or not rb.has_meta("tire_radius") or rb.linear_velocity.length_squared()<16:
+		return
+	var cam := get_viewport().get_camera_3d()
+	if not cam or cam.global_position.distance_squared_to(rb.global_position)>1600.0:
+		return
+	var ground := WorldData.get_height(p.x,p.z)
+	var wet := ground<WorldData.WATER_LEVEL
+	var base := WorldData.WATER_LEVEL if wet else ground
+	if absf(p.y-float(rb.get_meta("tire_radius"))-base)>.32:
+		return
+	var surface := WorldData.get_surface_type(p.x,p.z)
+	if not wet and surface<2:
+		return
+	if _sprays.size()<8:
+		var plume := GPUParticles3D.new()
+		plume.emitting = false
+		plume.amount = 7
+		plume.lifetime = .36
+		plume.one_shot = true
+		plume.explosiveness = .85
+		plume.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var mat := ParticleProcessMaterial.new()
+		mat.direction = Vector3.UP
+		mat.spread = 52
+		mat.initial_velocity_min = .8
+		mat.initial_velocity_max = 2.2
+		mat.gravity = Vector3.DOWN*5
+		mat.scale_min = .4
+		mat.scale_max = 1.5
+		plume.process_material = mat
+		var quad := QuadMesh.new()
+		quad.size = Vector2(.13,.13)
+		var paint := StandardMaterial3D.new()
+		paint.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		paint.vertex_color_use_as_albedo = true
+		quad.material = paint
+		plume.draw_pass_1 = quad
+		add_child(plume)
+		_sprays.append(plume)
+	var fx := _sprays[_spray_index%_sprays.size()]
+	_spray_index = (_spray_index+1)%8
+	if fx.emitting:
+		return
+	fx.position = Vector3(p.x,base+.08,p.z)
+	var pm := fx.process_material as ParticleProcessMaterial
+	pm.color = Color(.64,.86,1,.6) if wet else Color(.94,.9,.84,.43) if surface==6 else Color(.69,.49,.26,.33)
+	fx.restart()

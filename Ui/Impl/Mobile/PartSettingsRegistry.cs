@@ -35,7 +35,7 @@ public static class PartSettingsRegistry
 		new("maxAngle", "Maks. açı", "Max angle", "deg", 0, 180, 1),
 		new("leftAngle", "Sol açı", "Left angle", "deg", 0, 180, 1),
 		new("rightAngle", "Sağ açı", "Right angle", "deg", 0, 180, 1),
-		new("fullTurnTime", "Tam dönüş süresi", "Full turn time", "s", 0, 10, 0.05),
+		new("fullTurnTime", "Tam dönüş süresi", "Full turn time", "s", 0.1, 10, 0.05),
 		new("centerFactor", "Merkez hız çarpanı", "Center speed", "x", 0.1, 3.0, 0.1),
 		new("speedFade", "Hız duyarlılığı", "Speed sensitivity", "0-1", 0, 1, 0.05),
 		new("wheelBaseM", "Dingil arası", "Wheelbase", "m", 0.25, 20.0, 0.05),

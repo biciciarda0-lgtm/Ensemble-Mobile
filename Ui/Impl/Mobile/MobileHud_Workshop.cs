@@ -480,8 +480,8 @@ public partial class MobileHud
 		if (turns == 4 && ToolCommon.LocalHandle is { } handle)
 		{
 			// Prefer the driver's seat over a wheel or shaft with a perpendicular local axis.
-			var anchor = list.FirstOrDefault(x => x.AssetId == 14);
-			if (anchor.AssetId != 14) anchor = list[0];
+			var anchor = list.FirstOrDefault(x => x.AssetId is 14 or 340);
+			if (anchor.AssetId is not (14 or 340)) anchor = list[0];
 			correction = UprightCorrection(anchor.Rotation);
 			var rise = float.NegativeInfinity;
 			foreach (var item in list)

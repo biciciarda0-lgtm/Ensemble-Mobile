@@ -78,7 +78,7 @@ public partial class LiveCreation
 		}
 
 		var drivers = new HashSet<int>();
-		foreach (var seat in Seats.OrderBy(s => s.Handle.InstanceId))
+		foreach (var seat in Seats.OrderByDescending(s => s.Handle.AssetId == 340).ThenBy(s => s.Handle.InstanceId))
 			if (seat.HasControls && seat.Handle.Assembly is { } body && !drivers.Add(body.ControlGroup))
 				seat.AsPassenger();
 

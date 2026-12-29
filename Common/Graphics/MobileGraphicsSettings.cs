@@ -86,22 +86,18 @@ public static class MobileGraphicsSettings
 		switch (profile)
 		{
 			case GraphicsProfile.Low:
-				_resolution = RenderResolution.P540;
 				_shadowsEnabled = false;
 				_glowEnabled = false;
 				break;
 			case GraphicsProfile.Medium:
-				_resolution = RenderResolution.P720;
 				_shadowsEnabled = false;
 				_glowEnabled = false;
 				break;
 			case GraphicsProfile.High:
-				_resolution = RenderResolution.P900;
 				_shadowsEnabled = true;
 				_glowEnabled = false;
 				break;
 			case GraphicsProfile.Ultra:
-				_resolution = RenderResolution.P1080;
 				_shadowsEnabled = true;
 				_glowEnabled = true;
 				break;
@@ -246,7 +242,8 @@ public static class MobileGraphicsSettings
 	{
 		var android = OS.HasFeature("android");
 		// Never touch the swapchain from the periodic limit check.
-		Engine.Singleton.SetMeta("requested_fps", FpsLimit);
+		if (Engine.Singleton.GetMeta("requested_fps", -1).AsInt32() != FpsLimit)
+			Engine.Singleton.SetMeta("requested_fps", FpsLimit);
 		var limit = android ? FrameLimit(FpsLimit, DisplayServer.ScreenGetRefreshRate(),
 			DisplayServer.WindowGetVsyncMode() == DisplayServer.VSyncMode.Enabled) : FpsLimit;
 		if (limit != Engine.MaxFps) Engine.MaxFps = limit;

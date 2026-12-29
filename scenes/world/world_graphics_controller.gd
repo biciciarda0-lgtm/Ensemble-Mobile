@@ -24,11 +24,15 @@ const SHADOW_DISTANCES := [48.0, 72.0, 115.0, 180.0]
 
 func _ready() -> void:
 	_open_world = get_node_or_null(open_world_path)
-	var root := get_tree().current_scene
+	var root := get_tree().root
 	if root:
 		_world_env = root.find_child("Sky", true, false) as WorldEnvironment
 		_sun_light = root.find_child("SunLight", true, false) as DirectionalLight3D
-	apply_profile(1) # Default Medium until C# MobileGraphicsSettings pushes active profile
+	call_deferred("_initial_profile")
+
+func _initial_profile() -> void:
+	if _last_profile < 0:
+		apply_profile(1)
 
 func apply_profile(profile_index: int) -> void:
 	var idx := clampi(profile_index, 0, 3)
@@ -57,8 +61,12 @@ func apply_profile(profile_index: int) -> void:
 		env.fog_aerial_perspective = 0.25 if idx == 0 else (0.45 if idx == 1 else 0.65)
 		env.fog_sky_affect = 0.35
 
+	if DisplayServer.get_name() != "headless":
+		RenderingServer.directional_shadow_atlas_set_size([1024,1024,2048,4096][idx],true)
+		RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW if idx==3 else RenderingServer.SHADOW_QUALITY_HARD)
 	if _sun_light:
+		_sun_light.shadow_blur = 1.3 if idx==3 else 1.0
 		_sun_light.directional_shadow_max_distance = SHADOW_DISTANCES[idx]
 		_sun_light.directional_shadow_mode = (
-			DirectionalLight3D.SHADOW_ORTHOGONAL if idx <= 1 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+			DirectionalLight3D.SHADOW_ORTHOGONAL if idx <= 1 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if idx==2 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 		)

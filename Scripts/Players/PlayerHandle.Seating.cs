@@ -53,7 +53,10 @@ public partial class PlayerHandle
 		Vacate();
 
 		Seat = seat;
+		_lastTurn = int.MinValue;
 		seat.Occupant = this;
+		var rim = seat.Handle.GetNodeOrNull<Node3D>("Steering/Wheel");
+		Body.GetNode<Node3D>("Mesh").Call("sit",seat.HasControls ? 2 : 1,Variant.From(rim));
 
 		_seatVelocity = Vector3.Zero;
 		_stateCount = 0;
@@ -87,6 +90,8 @@ public partial class PlayerHandle
 
 		Seat = null;
 		seat.Occupant = null;
+		if (IsInstanceValid(Body) && Body.GetNodeOrNull<Node3D>("Mesh") is { } avatar)
+			avatar.Call("sit",0,default(Variant));
 
 		_leftSeatTimestamp = Stopwatch.GetTimestamp();
 		Body.GlobalRotation = new Vector3(0, Body.GlobalRotation.Y, 0);
@@ -119,7 +124,17 @@ public partial class PlayerHandle
 			Respawn();
 	}
 
-	private void FollowSeat() => Body.GlobalTransform = Seat!.Area.GlobalTransform;
+	private void FollowSeat()
+	{
+		Body.GlobalTransform = Seat!.Area.GlobalTransform;
+		if (!Seat.HasControls || Seat.Handle.Assembly is not { } body ||
+		    !body.Creation.Drives.TryGetValue(body.ControlGroup,out var drive)) return;
+		int turn = (drive.Current.IsPressed(Key.A) ? 1 : 0) - (drive.Current.IsPressed(Key.D) ? 1 : 0);
+		if (_lastTurn == turn) return;
+		_lastTurn = turn;
+		Body.GetNode<Node3D>("Mesh").SetMeta("steer",turn);
+	}
+	private int _lastTurn;
 
 	private void UpdateSeatLeave()
 	{

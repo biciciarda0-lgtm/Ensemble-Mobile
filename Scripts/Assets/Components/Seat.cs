@@ -89,7 +89,12 @@ public partial class Seat : AssetComponent
 			return;
 		}
 
-		HasControls = Handle.Instance.Properties.GetValue(HasControlsKey).AsBool();
+		HasControls = Handle.AssetId switch
+		{
+			340 => true,
+			341 => false,
+			_ => Handle.Instance.Properties.GetValue(HasControlsKey).AsBool()
+		};
 
 		Area.CollisionLayer = 0;
 		Area.CollisionMask = PhysicsLayers.Character;

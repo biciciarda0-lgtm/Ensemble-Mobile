@@ -615,7 +615,7 @@ public partial class MobileHud
 					var turnTime = Has("fullTurnTime") ? Number("fullTurnTime") : 0.0;
 					Slider(L("Sol açı", "Left angle") + " °", leftDeg, 0, 180, 1).ValueChanged += v => { leftDeg = v; changes["useAsymmetricAngles"] = true; changes["leftAngle"] = v; changes["rightAngle"] = rightDeg; changes["maxAngle"] = Math.Max(v, rightDeg); };
 					Slider(L("Sağ açı", "Right angle") + " °", rightDeg, 0, 180, 1).ValueChanged += v => { rightDeg = v; changes["useAsymmetricAngles"] = true; changes["rightAngle"] = v; changes["leftAngle"] = leftDeg; changes["maxAngle"] = Math.Max(leftDeg, v); };
-					Slider(L("Dönüş süresi", "Turn time") + " (s)", turnTime, 0, 10, 0.05).ValueChanged += v => changes["fullTurnTime"] = v;
+					Slider(L("Dönüş süresi", "Turn time") + " (s)", turnTime > 0 ? turnTime : .3, .1, 10, 0.05).ValueChanged += v => changes["fullTurnTime"] = v;
 					// Direction bindings are retained from the asset or saved vehicle.
 				}
 				if (!isServo)
@@ -684,7 +684,7 @@ public partial class MobileHud
 					i => { changes[f] = (long)plus[i]; changes[r] = (long)minus[i]; });
 				Toggle("toggles", L("Tek basışla aç / kapat", "Toggle on press"));
 			}
-			Toggle("hasControls", L("Sürücü (kapalı = yolcu)", "Driver (off = passenger)"));
+			if (target.Asset.Id == 14) Toggle("hasControls", L("Sürücü (kapalı = yolcu)", "Driver (off = passenger)"));
 			if (Has("hasControls"))
 			{
 				rows.AddChild(new Label { Text = L("  Araç ön yönü (yeşil ok)", "  Vehicle forward direction (green arrow)") });

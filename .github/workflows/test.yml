@@ -97,7 +97,7 @@ jobs:
         run: .github/scripts/session-smoke.sh "${GODOT}" "${GODOT}"
 
       - name: Mobile controls in a headless session
-        if: startsWith(github.ref, 'refs/heads/alpha-0.4.') || github.ref == 'refs/heads/alpha-0.5.0-dev' || github.ref == 'refs/heads/alpha-0.5.3-rev3-test' || github.ref == 'refs/heads/alpha-0.6.0-dev62-test'
+        if: startsWith(github.ref, 'refs/heads/alpha-0.4.') || github.ref == 'refs/heads/alpha-0.5.0-dev' || github.ref == 'refs/heads/alpha-0.5.3-rev3-test' || github.ref == 'refs/heads/alpha-0.6.0-dev63-test'
         run: |
           set -euo pipefail
           hud=Ui/Impl/Mobile/MobileHud
@@ -112,7 +112,7 @@ jobs:
 
   apk:
     needs: [test, session]
-    if: github.ref == 'refs/heads/alpha-0.5.3-rev3-test' || github.ref == 'refs/heads/alpha-0.6.0-dev62-test'
+    if: github.ref == 'refs/heads/alpha-0.5.3-rev3-test' || github.ref == 'refs/heads/alpha-0.6.0-dev63-test'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -177,6 +177,8 @@ jobs:
           architectures/x86_64=false
           package/unique_name="io.github.biciciarda.ensemblemobile"
           package/name="Ensemble Mobile Test"
+          version/code=63
+          version/name="0.6.0-dev6.3"
           package/signed=true
           permissions/internet=true
           dotnet/include_debug_symbols=false
@@ -206,6 +208,9 @@ jobs:
           echo "$GODOT_VERSION.stable.mono" > android/.build_version
           unzip -qo "$HOME/.local/share/godot/export_templates/$GODOT_VERSION.stable.mono/android_source.zip" -d android/build
           chmod +x android/build/gradlew
+          app=$(find android/build -name GodotApp.java -o -name GodotApp.kt | head -1)
+          test -n "$app"
+          cp .github/scripts/FramePolicy.java "$(dirname "$app")/FramePolicy.java"
       - name: Export and verify APK
         timeout-minutes: 12
         run: |
@@ -229,12 +234,13 @@ jobs:
           "${tools%/*}/zipalign" -P 16 -f 4 "$apk" /tmp/aligned.apk
           "$tools" sign --ks "$HOME/.android/ensemble-test.keystore" --ks-pass pass:android --out "$apk" /tmp/aligned.apk
           "$tools" verify "$apk"
+          unzip -p "$apk" 'classes*.dex' | LC_ALL=C grep -aF 'Lorg/ensemble/FramePolicy;' >/dev/null
           unzip -Z1 "$apk" | awk -F/ '$1=="lib"{print $2}' | sort -u > /tmp/abis
           test "$(cat /tmp/abis)" = arm64-v8a
           du -h "$apk"
       - uses: actions/upload-artifact@v4
         with:
-          name: Ensemble-Mobile-Alpha-0.6.0-Dev6.2-arm64-test
+          name: Ensemble-Mobile-Alpha-0.6.0-Dev6.3-arm64-test
           path: bin/android/Ensemble-Mobile.apk
           if-no-files-found: error
           retention-days: 5

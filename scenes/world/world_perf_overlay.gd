@@ -59,6 +59,8 @@ var _last_tick := 0
 var _cursor := 0
 
 func _process(delta: float) -> void:
+	if OS.has_feature("android"):
+		_update_android_rate()
 	# Zero measurement overhead when closed
 	if not _enabled:
 		return
@@ -105,3 +107,27 @@ func _refresh_metrics() -> void:
 		text += "Last Build: %.2f ms" % s["last_build_ms"]
 
 	_label.text = text
+
+var _requested := -1
+var _refresh_at := 0
+var _policy: Object
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		_requested = -1
+		_refresh_at = Time.get_ticks_msec()+350
+
+func _update_android_rate() -> void:
+	if Time.get_ticks_msec() < _refresh_at:
+		return
+	_refresh_at = Time.get_ticks_msec()+500
+	var fps := int(Engine.get_meta("requested_fps",-1))
+	if fps == _requested or fps < 0:
+		return
+	_requested = fps
+	if not Engine.has_singleton("AndroidRuntime") or not Engine.has_singleton("JavaClassWrapper"):
+		return
+	if not _policy:
+		_policy = Engine.get_singleton("JavaClassWrapper").call("wrap","org.ensemble.FramePolicy")
+	if _policy:
+		var runtime = Engine.get_singleton("AndroidRuntime")
+		_policy.request(runtime.getActivity(),fps)

@@ -125,6 +125,7 @@ public partial class Assembly : RigidBody3D
 			_roadTire |= tire.Archetype is WheelArchetype.StandardCar or WheelArchetype.SportCar
 				or WheelArchetype.DualTire or WheelArchetype.Kart;
 			TireRadius = MathF.Max(TireRadius, tire.Radius);
+			SetMeta("tire_radius", TireRadius);
 			baseFriction = EnsembleRoot.Scripts.Assets.Wheels.WheelCatalog.GetFrictionForAsset(assetId, wheelGrip);
 			_tireFriction = MathF.Max(_tireFriction, baseFriction);
 		}
