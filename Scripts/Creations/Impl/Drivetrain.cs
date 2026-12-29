@@ -77,7 +77,7 @@ public partial class LiveCreation
 		var timed = Main.Instance?.IsPerfRecording == true;
 		var start = timed ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
 		foreach (var (handle, row) in _constraints)
-			if (handle.IsIntact && row.PrepareDrive(dt))
+			if (handle.IsIntact && !_parked.Contains(handle.Assembly!.ControlGroup) && row.PrepareDrive(dt))
 				_driveRows.Add(row);
 
 		// Symmetric sweeps propagate load both ways, independent of construction order.

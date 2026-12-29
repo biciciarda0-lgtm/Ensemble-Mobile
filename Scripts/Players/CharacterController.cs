@@ -184,8 +184,28 @@ public partial class CharacterController : CharacterBody3D
 		MoveAndSlide();
 
 		if (!TouchInput.Flying) PressOnFloor();
+		if (IsOnFloor() && !TouchInput.Flying && inputDirection != Vector2.Zero)
+		{
+			var travel = GetPositionDelta();
+			_stride += new Vector2(travel.X, travel.Z).Length();
+			if (_stride >= 1.65f)
+			{
+				_stride = 0;
+				var metal = false;
+				for (int i = 0; i < GetSlideCollisionCount(); ++i)
+				{
+					var hit = GetSlideCollision(i);
+					if (hit.GetNormal().Y > .6f && hit.GetCollider() is CollisionObject3D c &&
+					    (c.CollisionLayer & (PhysicsLayers.DynamicInstances | PhysicsLayers.StaticInstances)) != 0)
+						metal = true;
+				}
+				GetTree().CallGroup("footstep_surface", "play_step", GlobalPosition, metal);
+			}
+		}
+		else _stride = 0;
 	}
 
+	private float _stride;
 	private void TryStep(Vector3 motion)
 	{
 		if (motion.IsZeroApprox() || _stepLag > GridToWorldScale * .8f) return;

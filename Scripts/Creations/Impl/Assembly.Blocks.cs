@@ -32,7 +32,7 @@ public partial class Assembly
 	// Instance slots never participate in raycasts, simulation, saves or replication.
 	internal void BatchRigidBlocks(Action<Transform3D>? onSubmitted = null)
 	{
-		if (IsKilled || _pieces.Count < 6) return;
+		if (IsKilled || _pieces.Count < 4) return;
 		var groups = new Dictionary<(Mesh Mesh, Material Paint, Vector3 Cell, uint Layers,
 			GeometryInstance3D.ShadowCastingSetting Shadow, bool IgnoreOcclusion),
 			List<(AssetHandle Handle, MeshInstance3D Node, Paintable Paint, Transform3D Pose)>>();
@@ -58,7 +58,7 @@ public partial class Assembly
 
 		foreach (var (key, entries) in groups)
 		{
-			if (entries.Count < 6) continue;
+			if (entries.Count < 4) continue;
 			var meshAabb = key.Mesh.GetAabb();
 			var combinedAabb = entries[0].Pose * meshAabb;
 			var buffer = new MultiMesh

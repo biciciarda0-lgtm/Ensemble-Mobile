@@ -48,6 +48,12 @@ public partial class MobileHud
 		var trainerIds = VehicleTemplateLibrary.CreateMechanicalTrainer(Vector3.Zero).Select(s => s.AssetId).ToHashSet();
 		for (var id = 201; id <= 210; id++)
 			Require(trainerIds.Contains(id), "asset coverage");
+		var suv62 = VehicleTemplateLibrary.CreateOffroad4x4(Vector3.Zero);
+		var rear62 = suv62.Single(x => x.AssetId == 223).Properties["speed"].AsDouble()
+			/ suv62.Single(x => x.AssetId == 202).Properties["ratio"].AsDouble();
+		Require(suv62.Where(x => x.AssetId == 220).All(x => Math.Abs(Math.Abs(x.Properties["speed"].AsDouble()) - rear62) < 5), "4x4 shaft mismatch");
+		var truck62 = VehicleTemplateLibrary.CreateTruck6x6(Vector3.Zero);
+		Require(truck62.Count(x => x.AssetId == 202 && x.Properties["ratio"].AsDouble() == 1) == 2, "truck axle ratios");
 		var loader = VehicleTemplateLibrary.CreateHydraulicLoader(Vector3.Zero);
 		var servos = loader.Where(s => s.AssetId == 15).ToArray();
 		Require(servos.Length == 2, "pair count");

@@ -134,6 +134,11 @@ func _ready() -> void:
 	_foliage_root.name = "FoliageRegions"
 	add_child(_foliage_root)
 
+	if DisplayServer.get_name() != "headless":
+		add_to_group("footstep_surface")
+		_step_player = AudioStreamPlayer.new()
+		_step_player.volume_db = -13.0
+		add_child(_step_player)
 	_build_perimeter()
 	_build_water_surface()
 	_build_industrial_zone()
@@ -220,6 +225,21 @@ func _init_shared_resources() -> void:
 	var terrain_shader := load("res://shaders/open_world_terrain.gdshader") as Shader
 	_terrain_mat = ShaderMaterial.new()
 	_terrain_mat.shader = terrain_shader
+	# One tileable linear map. RG slope, B micro-occlusion, A roughness.
+	var image := Image.create(64,64,false,Image.FORMAT_RGBA8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 814
+	var heights := PackedFloat32Array()
+	for i in 4096:
+		heights.append(rng.randf())
+	for y in 64:
+		for x in 64:
+			var h := heights[y*64+x]
+			var dx := heights[y*64+(x+1)%64] - h
+			var dz := heights[((y+1)%64)*64+x] - h
+			image.set_pixel(x,y,Color(0.5+0.5*dx,0.5+0.5*dz,0.88+h*0.12,0.74+h*0.25))
+	image.generate_mipmaps()
+	_terrain_mat.set_shader_parameter("micro_map",ImageTexture.create_from_image(image))
 	_terrain_mat.set_shader_parameter("grass_tex", load("res://assets/map/textures/part3/grass_albedo.png"))
 	_terrain_mat.set_shader_parameter("dirt_tex", load("res://assets/map/textures/part3/dirt_albedo.png"))
 	_terrain_mat.set_shader_parameter("sand_tex", load("res://assets/map/textures/part3/sand_albedo.png"))
@@ -327,6 +347,35 @@ func _init_shared_resources() -> void:
 	_cactus_mesh.height = 3.2
 	_cactus_mesh.radial_segments = 6
 	_cactus_mesh.material = _cactus_mat
+
+var _step_player: AudioStreamPlayer
+var _steps: Dictionary = {}
+
+func play_step(at_pos: Vector3, metal: bool) -> void:
+	var p := to_local(at_pos)
+	var kind := 8 if metal else int(WorldData.get_surface_type(p.x,p.z))
+	if not _steps.has(kind):
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 4700 + kind
+		var wave := AudioStreamWAV.new()
+		wave.format = AudioStreamWAV.FORMAT_16_BITS
+		wave.mix_rate = 16000
+		var samples := PackedByteArray()
+		samples.resize(6400)
+		var tone := float([108,85,58,75,50,142,62,230,540][kind])
+		var brightness := float([0.35,0.54,0.87,0.4,0.22,0.62,0.73,0.9,0.24][kind])
+		var noise := 0.0
+		for i in 3200:
+			var t := i / 16000.0
+			noise = lerpf(noise,rng.randf_range(-1,1),brightness)
+			var body := sin(TAU*t*tone) * (0.48 if kind == 8 else 0.26)
+			var env := minf(1,t*600) * exp(-t*(24 if kind >= 6 else 35)) * (1.0-t*5)
+			samples.encode_s16(2*i,int(23500 * env * (body + noise*0.78)))
+		wave.data = samples
+		_steps[kind] = wave
+	_step_player.stream = _steps[kind]
+	_step_player.pitch_scale = randf_range(0.93,1.07)
+	_step_player.play()
 
 func _build_perimeter() -> void:
 	var barriers := StaticBody3D.new()

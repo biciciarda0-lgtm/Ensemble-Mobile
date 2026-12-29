@@ -50,6 +50,8 @@ func apply_profile(profile_index: int) -> void:
 
 	if _world_env and _world_env.environment:
 		var env := _world_env.environment
+		env.tonemap_mode = Environment.TONE_MAPPER_ACES if idx >= 2 else Environment.TONE_MAPPER_LINEAR
+		env.tonemap_white = 4.0 if idx >= 2 else 1.0
 		env.fog_enabled = true
 		env.fog_density = FOG_DENSITIES[idx]
 		env.fog_aerial_perspective = 0.25 if idx == 0 else (0.45 if idx == 1 else 0.65)

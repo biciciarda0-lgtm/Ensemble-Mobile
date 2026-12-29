@@ -55,7 +55,8 @@ public partial class PlotHandle
 			var root = live.Assemblies.Where(b => b.ControlGroup == selectedGroup)
 				.OrderByDescending(b => chassis.Contains(b)).ThenBy(b => b.TireRadius > 0f)
 				.ThenByDescending(b => b.Mass).ThenBy(b => b.Id).First();
-			if (!root.TryReadChassis(false, out var current)) return false;
+			// The selected empty vehicle becomes static at the captured pose. Never bypass clearance.
+			if (!root.TryReadChassis(root.IsSimulated && root.LinearVelocity.LengthSquared() <= 16f, out var current)) return false;
 			changes[selectedGroup] = OriginTransform.AffineInverse() * live.FieldDelta(root, current) * OriginTransform;
 		}
 		var poses = new List<ParkedPose>(items.Count);

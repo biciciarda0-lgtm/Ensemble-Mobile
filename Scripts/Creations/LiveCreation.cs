@@ -135,15 +135,70 @@ public partial class LiveCreation : Node3D
 		ResetStream();
 	}
 
+	// Jolt owns contact/wake. Only skip mechanical work on sleeping, undriven islands.
+	private readonly HashSet<int> _distant = [];
+	private readonly HashSet<int> _parked = [];
+	private readonly HashSet<int> _wasDriven = [];
+	private readonly HashSet<int> _braking = [];
+	private double _distanceTimer;
+	private void UpdateIdleGroups(double dt)
+	{
+		_distanceTimer -= dt;
+		if (_distanceTimer <= 0 || _isResuming)
+		{
+			_distanceTimer = .25;
+			_distant.Clear();
+			if (!PlotHandle.IsStreaming && GPlayerManager.LocalHandle is { } player)
+			{
+				var origin = player.Body.GlobalPosition;
+				foreach (var group in Drives.Keys) _distant.Add(group);
+				foreach (var a in _assemblies)
+					if (a.GlobalPosition.DistanceSquaredTo(origin) <= 900f) _distant.Remove(a.ControlGroup);
+			}
+		}
+		_parked.Clear();
+		foreach (var group in _distant) _parked.Add(group);
+		foreach (var (group, drive) in Drives)
+		{
+			if (drive.Driver?.Seat != null || group == RemoteGroup || drive.Current.Mask != 0 || drive.Previous.Mask != 0)
+			{
+				_parked.Remove(group);
+				_braking.Remove(group);
+				if (drive.Driver?.Seat != null) _wasDriven.Add(group);
+			}
+			else if (_wasDriven.Remove(group)) _braking.Add(group);
+		}
+		foreach (var seat in Seats)
+			if (seat.Occupant != null && seat.Handle.Assembly is { } body)
+			{
+				_parked.Remove(body.ControlGroup);
+				_braking.Remove(body.ControlGroup);
+			}
+		foreach (var a in _assemblies)
+		{
+			if (!_parked.Contains(a.ControlGroup) && !_braking.Contains(a.ControlGroup)) continue;
+			if (a.IsKilled || a.Sleeping) continue;
+			_parked.Remove(a.ControlGroup);
+			if (_braking.Contains(a.ControlGroup) && a.IsFree && a.TireRadius > 0 && a.GetContactCount() > 0)
+			{
+				var v = a.LinearVelocity;
+				var horizontal = new Vector3(v.X, 0, v.Z);
+				if (horizontal.LengthSquared() > .0025f)
+					a.ApplyCentralForce(-horizontal.LimitLength((float)dt * 7f) * (a.Mass / (float)dt));
+			}
+		}
+	}
+
 	private void Tick(double delta)
 	{
 		if (!Plot.IsSimulatedLocally)
 			return;
 
 
+		UpdateIdleGroups(delta);
 		// An asset jointed to a killed piece would read and drive what's gone
 		foreach (var (handle, ticked) in _ticked)
-			if (handle.IsIntact)
+			if (handle.IsIntact && !_parked.Contains(handle.Assembly!.ControlGroup))
 			{
 				var drive = Drives.GetValueOrDefault(handle.Assembly!.ControlGroup);
 				var bus = Buses.GetValueOrDefault(handle);
@@ -154,7 +209,7 @@ public partial class LiveCreation : Node3D
 
 		SolveDrivetrain((float)delta);
 		foreach (var mechanism in _mechanisms)
-			mechanism.EndTick((float)delta);
+			if (!_parked.Contains(mechanism.Group)) mechanism.EndTick((float)delta);
 
 		foreach (var assembly in _assemblies)
 			if (!assembly.IsKilled)

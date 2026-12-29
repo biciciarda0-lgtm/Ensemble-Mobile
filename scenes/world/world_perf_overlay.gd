@@ -47,14 +47,30 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func toggle_overlay() -> void:
 	_enabled = not _enabled
+	_times.clear()
+	_cursor = 0
+	_last_tick = 0
 	_panel.visible = _enabled
 	if _enabled:
 		_refresh_metrics()
+
+var _times := PackedFloat32Array()
+var _last_tick := 0
+var _cursor := 0
 
 func _process(delta: float) -> void:
 	# Zero measurement overhead when closed
 	if not _enabled:
 		return
+	var now := Time.get_ticks_usec()
+	if _last_tick > 0 and now - _last_tick < 500000:
+		var ms := (now - _last_tick) * 0.001
+		if _times.size() < 240:
+			_times.append(ms)
+		else:
+			_times[_cursor] = ms
+			_cursor = (_cursor + 1) % 240
+	_last_tick = now
 	_update_timer += delta
 	if _update_timer >= 0.25:
 		_update_timer = 0.0
@@ -69,6 +85,11 @@ func _refresh_metrics() -> void:
 
 	var text := "%.1f Hz | req %d | cap %d | VS %d\n" % [DisplayServer.screen_get_refresh_rate(), Engine.get_meta("requested_fps", -1), Engine.max_fps, DisplayServer.window_get_vsync_mode()]
 	text += "FPS: %d | Process: %.2f ms\n" % [fps, frame_ms]
+	if _times.size() >= 30:
+		var ordered := _times.duplicate()
+		ordered.sort()
+		var n := ordered.size()
+		text += "P95/99 %.1f/%.1f ms | %.1fk prim\n" % [ordered[ceili(n*.95)-1], ordered[ceili(n*.99)-1], Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)*.001]
 	text += "Physics: %.2f ms (%d Hz)\n" % [phys_ms, Engine.physics_ticks_per_second]
 	text += "Draw Calls: %d | Static: %.1f MB\n" % [draws, mem_mb]
 

@@ -214,7 +214,7 @@ public static class MobileGraphicsSettings
 		root.Scaling3DScale = scale;
 
 		// Avoid stacking a software timer on an already synchronized Android display.
-		ApplyVsyncMode(!SyncDisplay ? DisplayServer.VSyncMode.Disabled : DisplayServer.VSyncMode.Enabled);
+		if (!OS.HasFeature("android")) ApplyVsyncMode(!SyncDisplay ? DisplayServer.VSyncMode.Disabled : DisplayServer.VSyncMode.Enabled);
 		ApplyFrameLimit();
 
 		ApplySceneEffects(root);
