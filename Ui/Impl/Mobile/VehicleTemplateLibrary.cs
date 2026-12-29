@@ -243,7 +243,7 @@ public static class VehicleTemplateLibrary
 		const float yW = 0.75f;
 
 		// Rear powered solid axle: Motor → Reducer (1.2:1) → Differential → Pipe2 half-shafts → Tire 3x2
-		list.Add(Part(origin, 223, new Vector3(0, yW, 0.25f), rwd, MotorProps(220.0, 3200.0, tcs: false)));
+		list.Add(Part(origin, 223, new Vector3(0, yW, 0.25f), rwd, MotorProps(-220.0, 3200.0, tcs: false)));
 		list.Add(Part(origin, 202, new Vector3(0, yW, 0.75f), rwd, ReducerProps(1.2, 6500.0)));
 		list.Add(Part(origin, 201, new Vector3(0, yW, 1.25f), rwd, DiffProps(0.45, 6500.0)));
 		foreach (var side in new[] { -1, 1 })
@@ -323,7 +323,7 @@ public static class VehicleTemplateLibrary
 		const float yW = 0.75f;
 
 		// Mid axle: Motor → Gearbox (T/G) → Differential → dual tires
-		list.Add(Part(origin, 224, new Vector3(0, yW, -0.75f), rwd, MotorProps(145.0, 6000.0, tcs: false)));
+		list.Add(Part(origin, 224, new Vector3(0, yW, -0.75f), rwd, MotorProps(-145.0, 6000.0, tcs: false)));
 		list.Add(Part(origin, 202, new Vector3(0, yW, -0.25f), rwd, ReducerProps(1.0, 6500.0)));
 		list.Add(Part(origin, 201, new Vector3(0, yW, 0.25f), rwd, DiffProps(0.35, 6500.0)));
 		foreach (var side in new[] { -1, 1 })
@@ -333,7 +333,7 @@ public static class VehicleTemplateLibrary
 		}
 
 		// Rear axle: Motor → Reducer → Differential → dual tires
-		list.Add(Part(origin, 224, new Vector3(0, yW, 1.00f), rwd, MotorProps(145.0, 6000.0, tcs: false)));
+		list.Add(Part(origin, 224, new Vector3(0, yW, 1.00f), rwd, MotorProps(-145.0, 6000.0, tcs: false)));
 		list.Add(Part(origin, 202, new Vector3(0, yW, 1.50f), rwd, ReducerProps(1.0, 6500.0)));
 		list.Add(Part(origin, 201, new Vector3(0, yW, 2.00f), rwd, DiffProps(0.35, 6500.0)));
 		foreach (var side in new[] { -1, 1 })
