@@ -1,7 +1,8 @@
 name: Android ARM64 test
 on:
   push:
-    branches: [android-arm64, alpha-0.2-mobile, alpha-0.2.1-mobile, alpha-0.2.2, alpha-0.3.0, alpha-0.3.1, alpha-0.4.0, alpha-0.4.1, alpha-0.4.2, alpha-0.5.0-dev, alpha-0.5.2-dev]
+    branches: [alpha-0.6.0-dev68-test]
+    paths: ['project.godot','assets/dev68/**','build_assets/**','scenes/**','Ui/**','Scripts/**','.github/workflows/android-arm64.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -53,34 +54,13 @@ jobs:
                   break
           assert dest.is_file(), "Missing Terrain3D ARM64 library"
           PY
-          mv addons/terrain_3d/plugin.cfg addons/terrain_3d/plugin.cfg.off
+          # Editor-only plugins are not needed for headless asset import.
+          sed -i 's/^enabled=PackedStringArray(.*)/enabled=PackedStringArray()/' project.godot
           printf '\n[editor]\nimport/use_multiple_threads=false\n' >> project.godot
-          cat >> export_presets.cfg <<'CFG'
-
-          [preset.8]
-          name="Android ARM64"
-          platform="Android"
-          runnable=true
-          export_filter="all_resources"
-          include_filter=""
-          exclude_filter="addons/rider-plugin/*,global.json"
-          export_path="bin/android/Ensemble-Mobile.apk"
-
-          [preset.8.options]
-          gradle_build/use_gradle_build=true
-          architectures/armeabi-v7a=false
-          architectures/arm64-v8a=true
-          architectures/x86=false
-          architectures/x86_64=false
-          package/unique_name="io.github.biciciarda.ensemblemobile"
-          package/name="Ensemble Mobile Test"
-          package/signed=true
-          permissions/internet=true
-          dotnet/include_debug_symbols=false
-          CFG
+          grep -F 'name="Android ARM64"' export_presets.cfg
           dotnet build EnsembleGame.csproj
       - name: Install verified editor and templates
-        run: .github/scripts/setup-godot.sh templates
+        run: sh .github/scripts/setup-godot.sh templates
       - name: Configure SDK and ephemeral test signing
         run: |
           set -euo pipefail
@@ -103,6 +83,9 @@ jobs:
           echo "$GODOT_VERSION.stable.mono" > android/.build_version
           unzip -qo "$HOME/.local/share/godot/export_templates/$GODOT_VERSION.stable.mono/android_source.zip" -d android/build
           chmod +x android/build/gradlew
+          app=$(find android/build -name GodotApp.java -o -name GodotApp.kt | head -1)
+          test -n "$app"
+          python3 .github/scripts/install-android-boot-trace.py
       - name: Export and verify APK
         timeout-minutes: 12
         run: |
@@ -110,56 +93,21 @@ jobs:
           "$GODOT" --headless --export-debug "Android ARM64" "$PWD/bin/android/Ensemble-Mobile.apk"
           apk=bin/android/Ensemble-Mobile.apk
           tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
-          # The desktop dependency graph contributes a glibc build, which Android cannot load.
-          hb=harfbuzzsharp.nativeassets.android
-          curl -fsSL --retry 3 "https://api.nuget.org/v3-flatcontainer/$hb/8.3.1.5/$hb.8.3.1.5.nupkg" -o /tmp/hb.zip
-          unzip -q /tmp/hb.zip -d /tmp/hb
-          find /tmp/hb -iname '*.aar' -exec unzip -qo {} -d /tmp/hbnative \;
-          mkdir -p lib/arm64-v8a
-          native=lib/arm64-v8a/libHarfBuzzSharp.so
-          find /tmp/hb -iname '*.so' | head
-          mkdir -p /tmp/hbnative
-          cp "$(find /tmp/hb /tmp/hbnative -name libHarfBuzzSharp.so | grep -E '/(arm64-v8a|android-arm64)/' | head -1)" "$native"
-          readelf -d "$native" | grep -F '[libc.so]'
-          zip -q -d "$apk" "$native" 'META-INF/*.RSA' 'META-INF/*.SF' 'META-INF/MANIFEST.MF'
-          zip -q -0 "$apk" "$native"
-          "${tools%/*}/zipalign" -P 16 -f 4 "$apk" /tmp/aligned.apk
-          "$tools" sign --ks "$HOME/.android/ensemble-test.keystore" --ks-pass pass:android --out "$apk" /tmp/aligned.apk
-          "$tools" verify "$apk"
+          # The managed publish selects the Bionic HarfBuzz asset before Godot packages it.
+          unzip -p "$apk" lib/arm64-v8a/libHarfBuzzSharp.so > /tmp/hb.so
+          readelf -d /tmp/hb.so | grep -F '[libc.so]'
+          ! readelf -d /tmp/hb.so | grep -F '[libc.so.6]'
+          "$tools" verify --verbose "$apk"
+          ! unzip -Z1 "$apk" | grep -F "lib/arm64-v8a/libporta_pty.so"
+          unzip -p "$apk" 'classes*.dex' | LC_ALL=C grep -aF 'Lcom/godot/game/BootTrace;' >/dev/null
+          unzip -p "$apk" 'classes*.dex' | LC_ALL=C grep -aF 'Lorg/ensemble/FramePolicy;' >/dev/null
           unzip -Z1 "$apk" | awk -F/ '$1=="lib"{print $2}' | sort -u > /tmp/abis
           test "$(cat /tmp/abis)" = arm64-v8a
           du -h "$apk"
       - uses: actions/upload-artifact@v4
         with:
-          name: Ensemble-Mobile-arm64-test
+          name: FORMNIX-Dev6.8-arm64-test
           path: bin/android/Ensemble-Mobile.apk
           if-no-files-found: error
           retention-days: 5
 
-  publish:
-    if: (github.ref == 'refs/heads/alpha-0.4.2' || github.ref == 'refs/heads/alpha-0.5.0-dev' || github.ref == 'refs/heads/alpha-0.5.2-dev') && github.event_name == 'push'
-    needs: apk
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      actions: read
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: Ensemble-Mobile-arm64-test
-      - name: Publish verified ARM64 build
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          apk=Ensemble-Mobile.apk
-          digest=$(sha256sum "$apk" | cut -d' ' -f1)
-          version=0.4.2
-          if [[ "$GITHUB_REF_NAME" == alpha-0.5.0-dev ]]; then version=0.5.0; fi
-          if [[ "$GITHUB_REF_NAME" == alpha-0.5.2-dev ]]; then version=0.5.2; fi
-          zip -9 "Ensemble-Mobile-Alpha-$version-ARM64.zip" "$apk"
-          unzip -t "Ensemble-Mobile-Alpha-$version-ARM64.zip"
-          gh release create "v$version-alpha" "Ensemble-Mobile-Alpha-$version-ARM64.zip" --target "$GITHUB_SHA" --prerelease \
-            --title "Ensemble Mobile • Alpha $version" \
-            --notes "Android ARM64 • test build. Back up local saves before replacing a previous debug build. All peers need the same version. SHA-256 $digest"
