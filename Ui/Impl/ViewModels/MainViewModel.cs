@@ -237,6 +237,7 @@ public sealed partial class MainViewModel : ViewModelBase
 	[RelayCommand]
 	private void OpenTerminal()
 	{
+		if (Godot.OS.HasFeature("android")) return; // desktop PTY does not have an Android ABI
 		var app = Application.Current!;
 		var theme = app.ActualThemeVariant;
 		var isDark = theme == ThemeVariant.Dark;

@@ -1,0 +1,76 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Theme" path="res://assets/formnix_ui/formnix_theme.tres" id="1"]
+[ext_resource type="PackedScene" path="res://assets/formnix_ui/menu_backdrop.tscn" id="2"]
+[ext_resource type="Texture2D" path="res://assets/formnix_ui/branding/formnix_logo.png" id="3"]
+[ext_resource type="Script" path="res://assets/formnix_ui/menu_shell.gd" id="4"]
+
+[node name="FormnixMainMenu" type="Control"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("1")
+script = ExtResource("4")
+
+[node name="Fallback" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0.08, 0.105, 0.13, 1)
+
+[node name="FormnixMenuBackdrop" parent="." instance=ExtResource("2")]
+
+[node name="Menu" type="PanelContainer" parent="."]
+anchor_left = 0.025
+anchor_top = 0.08
+anchor_right = 0.29
+anchor_bottom = 0.92
+
+[node name="Margin" type="MarginContainer" parent="Menu"]
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_bottom = 12
+
+[node name="VBox" type="VBoxContainer" parent="Menu/Margin"]
+theme_override_constants/separation = 10
+
+[node name="Logo" type="TextureRect" parent="Menu/Margin/VBox"]
+custom_minimum_size = Vector2(0, 90)
+texture = ExtResource("3")
+expand_mode = 1
+stretch_mode = 5
+mouse_filter = 2
+
+[node name="Singleplayer" type="Button" parent="Menu/Margin/VBox"]
+size_flags_vertical = 3
+text = "Tek oyunculu"
+metadata/action = "singleplayer"
+
+[node name="Multiplayer" type="Button" parent="Menu/Margin/VBox"]
+size_flags_vertical = 3
+text = "Çok oyunculu"
+metadata/action = "multiplayer"
+
+[node name="Vehicles" type="Button" parent="Menu/Margin/VBox"]
+size_flags_vertical = 3
+text = "Hazır araçlar"
+metadata/action = "vehicles"
+
+[node name="Inventory" type="Button" parent="Menu/Margin/VBox"]
+size_flags_vertical = 3
+text = "Envanter"
+metadata/action = "inventory"
+
+[node name="Settings" type="Button" parent="Menu/Margin/VBox"]
+size_flags_vertical = 3
+text = "Ayarlar"
+metadata/action = "settings"
+
+[node name="Quit" type="Button" parent="Menu/Margin/VBox"]
+size_flags_vertical = 3
+text = "Çıkış"
+metadata/action = "quit"

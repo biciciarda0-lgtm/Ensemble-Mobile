@@ -27,10 +27,10 @@ public static class VehicleTemplateLibrary
 	[
 		new(
 			"gearbox_car",
-			"Sabit Oranlı Otomobil",
-			"Fixed Drive Car",
-			"Gerçek aktarma: Motor → Debriyaj (R/F) → Redüktör → Şaft → Diferansiyel → arka tekerlekler.",
-			"Real drivetrain: Motor → Clutch (R/F) → Reducer → Driveshaft → Differential → rear wheels.",
+			"4 Vitesli Otomobil",
+			"4-Speed Car",
+			"Gerçek aktarma: Motor → Debriyaj (R/F) → Şanzıman (T/G) → Şaft → Diferansiyel → arka tekerlekler.",
+			"Real drivetrain: Motor → Clutch (R/F) → Gearbox (T/G) → Driveshaft → Differential → rear wheels.",
 			false,
 			o => AttachDefaultControlGroups("gearbox_car", CreateGearboxCar(o))),
 		new(
@@ -103,7 +103,8 @@ public static class VehicleTemplateLibrary
 		["returnsToCenter"] = true,
 		["brakesWhenIdle"] = true,
 		["speed"] = 50.0,
-		["torque"] = 6500.0,
+		["speedFade"] = 0.0,
+		["torque"] = 8500.0,
 		["wheelBaseM"] = wheelBase,
 		["trackM"] = track,
 		["steerSide"] = steerSide
@@ -191,7 +192,7 @@ public static class VehicleTemplateLibrary
 		["retractKey"] = retKey
 	};
 
-	/// <summary>1. Fixed Drive Car — Motor → Clutch (R/F) → Gearbox (T/G) → Driveshaft → Differential → rear wheels.</summary>
+	/// <summary>1. 4-Speed Car — Motor → Clutch (R/F) → Gearbox (T/G) → Driveshaft → Differential → rear wheels.</summary>
 	public static IReadOnlyList<InstanceSpec> CreateGearboxCar(Vector3 origin)
 	{
 		var list = new List<InstanceSpec>();
@@ -202,9 +203,9 @@ public static class VehicleTemplateLibrary
 		const float yD = 0.50f;
 
 		// Central RWD drivetrain (no motors on rear wheels)
-		list.Add(Part(origin, 223, new Vector3(0, yD, -1.50f), rwd, MotorProps(-220.0, 3200.0, tcs: false)));
+		list.Add(Part(origin, 223, new Vector3(0, yD, -1.50f), rwd, MotorProps(-264.0, 3200.0, tcs: false)));
 		list.Add(Part(origin, 205, new Vector3(0, yD, -1.00f), rwd, ClutchProps()));
-		list.Add(Part(origin, 202, new Vector3(0, yD, -0.50f), rwd, ReducerProps(1.1, 4500.0)));
+		list.Add(Part(origin, 200, new Vector3(0, yD, -0.50f), rwd, GearboxProps(3, 4500.0)));
 		list.Add(Part(origin, 203, new Vector3(0, yD, 0.25f), rwd));
 		list.Add(Part(origin, 201, new Vector3(0, yD, 1.00f), rwd, DiffProps(0.15)));
 		foreach (var side in new[] { -1, 1 })
@@ -223,7 +224,7 @@ public static class VehicleTemplateLibrary
 		list.Add(Part(origin, 303, new Vector3(0, 1.375f, -2.00f), upright));
 		foreach (var side in new[] { -1, 1 })
 		{
-			list.Add(Part(origin, 15, new Vector3(side * 0.50f, 1.00f, -2.00f), down, ServoProps(32.0, 3.0, 3.0, side)));
+			list.Add(Part(origin, 15, new Vector3(side * 0.50f, 1.00f, -2.00f), down, ServoProps(29.0, 3.0, 3.0, side)));
 			list.Add(Part(origin, 0, new Vector3(side * 0.50f, 0.50f, -2.00f), upright));
 			list.Add(Part(origin, 16, new Vector3(side * 1.00f, 0.50f, -2.00f), Shaft(side)));
 			list.Add(Part(origin, 120, new Vector3(side * 1.50f, 0.50f, -2.00f), Shaft(side)));
@@ -243,7 +244,7 @@ public static class VehicleTemplateLibrary
 		const float yW = 0.75f;
 
 		// Rear powered solid axle: Motor → Reducer (1.2:1) → Differential → Pipe2 half-shafts → Tire 3x2
-		list.Add(Part(origin, 223, new Vector3(0, yW, 0.25f), rwd, MotorProps(-220.0, 3200.0, tcs: false)));
+		list.Add(Part(origin, 223, new Vector3(0, yW, 0.25f), rwd, MotorProps(-264.0, 3200.0, tcs: false)));
 		list.Add(Part(origin, 202, new Vector3(0, yW, 0.75f), rwd, ReducerProps(1.2, 6500.0)));
 		list.Add(Part(origin, 201, new Vector3(0, yW, 1.25f), rwd, DiffProps(0.45, 6500.0)));
 		foreach (var side in new[] { -1, 1 })
@@ -255,15 +256,15 @@ public static class VehicleTemplateLibrary
 		list.Add(Part(origin, 300, new Vector3(0, 1.125f, 0.50f), upright));
 		list.Add(Part(origin, 303, new Vector3(0, 1.125f, 1.125f), upright));
 		foreach (var side in new[] { -1, 1 })
-			list.Add(Part(origin, 12, new Vector3(side * 0.50f, 1.50f, 1.125f), upright, SuspProps(18000, 1500)));
+			list.Add(Part(origin, 12, new Vector3(side * 0.50f, 1.50f, 1.125f), upright, SuspProps(20500, 1950)));
 
 		// Front independent suspension + Ackermann steering + driven motors
 		foreach (var side in new[] { -1, 1 })
 		{
-			list.Add(Part(origin, 12, new Vector3(side * 0.50f, 1.75f, -1.25f), upright, SuspProps(18000, 1500)));
-			list.Add(Part(origin, 15, new Vector3(side * 0.50f, 1.25f, -1.25f), down, ServoProps(35.0, 2.5, 3.5, side)));
+			list.Add(Part(origin, 12, new Vector3(side * 0.50f, 1.75f, -1.25f), upright, SuspProps(20500, 1950)));
+			list.Add(Part(origin, 15, new Vector3(side * 0.50f, 1.25f, -1.25f), down, ServoProps(28.0, 2.5, 3.5, side)));
 			list.Add(Part(origin, 0, new Vector3(side * 0.50f, 0.75f, -1.25f), upright));
-			list.Add(Part(origin, 220, new Vector3(side * 1.00f, 0.75f, -1.25f), Shaft(side), MotorProps(side * 180.0, 420.0)));
+			list.Add(Part(origin, 220, new Vector3(side * 1.00f, 0.75f, -1.25f), Shaft(side), MotorProps(side * 220.0, 460.0)));
 			list.Add(Part(origin, 121, new Vector3(side * 1.75f, 0.75f, -1.25f), Shaft(side)));
 		}
 
@@ -296,7 +297,7 @@ public static class VehicleTemplateLibrary
 			var x = side * 0.50f;
 			// Front steered + driven corner (balanced torque & damping prevents 4x-grip wheelspin without fake friction)
 			list.Add(Part(origin, 12, new Vector3(x, 1.50f, -1.00f), upright, SuspProps(24000, 3200)));
-			list.Add(Part(origin, 15, new Vector3(x, 1.00f, -1.00f), down, ServoProps(28.0, 2.0, 3.125, side)));
+			list.Add(Part(origin, 15, new Vector3(x, 1.00f, -1.00f), down, ServoProps(26.0, 2.0, 3.125, side)));
 			list.Add(Part(origin, 0, new Vector3(x, 0.50f, -1.00f), upright));
 			list.Add(Part(origin, 222, new Vector3(x + side * 0.50f, 0.50f, -1.00f), Shaft(side), MotorProps(side * 650.0, 750.0, tcs: true, tcsSlipLimit: 0.14)));
 			list.Add(Part(origin, 124, new Vector3(x + side * 1.0625f, 0.50f, -1.00f), Shaft(side)));
@@ -323,8 +324,8 @@ public static class VehicleTemplateLibrary
 		const float yW = 0.75f;
 
 		// Mid axle: Motor → Gearbox (T/G) → Differential → dual tires
-		list.Add(Part(origin, 224, new Vector3(0, yW, -0.75f), rwd, MotorProps(-145.0, 6000.0, tcs: false)));
-		list.Add(Part(origin, 202, new Vector3(0, yW, -0.25f), rwd, ReducerProps(1.0, 6500.0)));
+		list.Add(Part(origin, 224, new Vector3(0, yW, -0.75f), rwd, MotorProps(-174.0, 6000.0, tcs: false)));
+		list.Add(Part(origin, 202, new Vector3(0, yW, -0.25f), rwd, ReducerProps(1.2, 6500.0)));
 		list.Add(Part(origin, 201, new Vector3(0, yW, 0.25f), rwd, DiffProps(0.35, 6500.0)));
 		foreach (var side in new[] { -1, 1 })
 		{
@@ -333,8 +334,8 @@ public static class VehicleTemplateLibrary
 		}
 
 		// Rear axle: Motor → Reducer → Differential → dual tires
-		list.Add(Part(origin, 224, new Vector3(0, yW, 1.00f), rwd, MotorProps(-145.0, 6000.0, tcs: false)));
-		list.Add(Part(origin, 202, new Vector3(0, yW, 1.50f), rwd, ReducerProps(1.0, 6500.0)));
+		list.Add(Part(origin, 224, new Vector3(0, yW, 1.00f), rwd, MotorProps(-174.0, 6000.0, tcs: false)));
+		list.Add(Part(origin, 202, new Vector3(0, yW, 1.50f), rwd, ReducerProps(1.2, 6500.0)));
 		list.Add(Part(origin, 201, new Vector3(0, yW, 2.00f), rwd, DiffProps(0.35, 6500.0)));
 		foreach (var side in new[] { -1, 1 })
 		{
@@ -406,7 +407,7 @@ public static class VehicleTemplateLibrary
 			else
 			{
 				list.Add(Part(origin, 100, new Vector3(x, 1.00f, z), vBeam));
-				list.Add(Part(origin, 224, new Vector3(x + side * 0.50f, 0.75f, z), Shaft(side), MotorProps(side * 110.0, 3200.0)));
+				list.Add(Part(origin, 224, new Vector3(x + side * 0.50f, 0.75f, z), Shaft(side), MotorProps(side * 135.0, 3200.0)));
 				list.Add(Part(origin, 121, new Vector3(x + side * 1.25f, 0.75f, z), Shaft(side)));
 			}
 		}
@@ -453,14 +454,14 @@ public static class VehicleTemplateLibrary
 			list.Add(Part(origin, 12, new Vector3(x, 1.50f, z), upright, SuspProps(22000, 1800)));
 			if (front == 1)
 			{
-				list.Add(Part(origin, 15, new Vector3(x, 1.00f, z), down, ServoProps(32.0, 2.0, 3.5, side, invertDirection: true)));
+				list.Add(Part(origin, 15, new Vector3(x, 1.00f, z), down, ServoProps(29.0, 2.0, 3.5, side, invertDirection: true)));
 				list.Add(Part(origin, 0, new Vector3(x, 0.50f, z), upright));
 			}
 			else
 			{
 				list.Add(Part(origin, 100, new Vector3(x, 0.75f, z), vBeam));
 			}
-			list.Add(Part(origin, 223, new Vector3(x + side * 0.50f, 0.50f, z), Shaft(side), MotorProps(side * 120.0, 1800.0)));
+			list.Add(Part(origin, 223, new Vector3(x + side * 0.50f, 0.50f, z), Shaft(side), MotorProps(side * 145.0, 1800.0)));
 			list.Add(Part(origin, 120, new Vector3(x + side * 1.00f, 0.50f, z), Shaft(side)));
 		}
 
@@ -479,9 +480,9 @@ public static class VehicleTemplateLibrary
 		const float yD = 0.50f;
 
 		// Primary RWD drivetrain: Motor → Clutch (205, R/F) → Gearbox (200, T/G) → Driveshaft (203) → Differential (201)
-		list.Add(Part(origin, 223, new Vector3(0, yD, -1.50f), rwd, MotorProps(-220.0, 3200.0, tcs: false)));
+		list.Add(Part(origin, 223, new Vector3(0, yD, -1.50f), rwd, MotorProps(-264.0, 3200.0, tcs: false)));
 		list.Add(Part(origin, 205, new Vector3(0, yD, -1.00f), rwd, ClutchProps()));
-		list.Add(Part(origin, 202, new Vector3(0, yD, -0.50f), rwd, ReducerProps(1.1, 4500.0)));
+		list.Add(Part(origin, 202, new Vector3(0, yD, -0.50f), rwd, ReducerProps(1.2, 4500.0)));
 		list.Add(Part(origin, 203, new Vector3(0, yD, 0.25f), rwd));
 		list.Add(Part(origin, 201, new Vector3(0, yD, 1.00f), rwd, DiffProps(0.20)));
 		foreach (var side in new[] { -1, 1 })
@@ -496,7 +497,7 @@ public static class VehicleTemplateLibrary
 		list.Add(Part(origin, 303, new Vector3(0, 1.375f, -2.00f), upright));
 		foreach (var side in new[] { -1, 1 })
 		{
-			list.Add(Part(origin, 15, new Vector3(side * 0.50f, 1.00f, -2.00f), down, ServoProps(32.0, 3.0, 3.0, side)));
+			list.Add(Part(origin, 15, new Vector3(side * 0.50f, 1.00f, -2.00f), down, ServoProps(29.0, 3.0, 3.0, side)));
 			list.Add(Part(origin, 0, new Vector3(side * 0.50f, 0.50f, -2.00f), upright));
 			if (side == -1)
 			{

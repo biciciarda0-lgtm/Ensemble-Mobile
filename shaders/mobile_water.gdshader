@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_back, diffuse_burley, specular_schlick_ggx, shadows_disabled;
+render_mode cull_disabled, diffuse_burley, specular_schlick_ggx, shadows_disabled;
 
 uniform vec3 shallow_color : source_color = vec3(0.18, 0.56, 0.64);
 uniform vec3 deep_color : source_color = vec3(0.08, 0.24, 0.42);
@@ -44,9 +44,20 @@ void fragment() {
 		NORMAL = normalize(NORMAL + vec3(w1 * 0.04, 0.0, w2 * 0.04) * quality_level);
 	}
 
+	float ripple_weight = 1.0-smoothstep(32.,110.,length(VERTEX));
+	if (quality_level > .7 && ripple_weight>0.) {
+		vec2 ripples = vec2(sin(p.x*27.0+p.y*9.0+t*4.0),cos(p.y*31.0-p.x*4.0-t*3.0));
+		if (quality_level > .99) ripples += .55*vec2(cos(p.y*57.+t*6.),sin(p.x*63.-t*5.));
+		NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX)*vec3(ripples.x,0.,ripples.y)*(.036*ripple_weight));
+	}
+	if (!FRONT_FACING) {
+		NORMAL = -NORMAL;
+		float beams = pow(max(0.,wave),4.);
+		base = mix(vec3(.028,.17,.24),vec3(.19,.68,.70),beams*.7);
+	}
 	ALBEDO = base;
 	ROUGHNESS = mix(0.14, 0.26, edge_mask);
-	SPECULAR = 0.65 * (0.5 + 0.5 * quality_level);
+	SPECULAR = .75 * smoothstep(.16,1.,quality_level);
 	METALLIC = 0.0;
 	ALPHA = mix(water_alpha, 0.42, smoothstep(0.75, 1.0, edge_mask));
 }

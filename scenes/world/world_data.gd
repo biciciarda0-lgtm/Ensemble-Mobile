@@ -64,87 +64,96 @@ static func ensure_roads() -> void:
 		var a := (float(i) / float(RING_SEGS)) * TAU
 		var r := 520.0 + 48.0 * sin(a * 2.0) + 28.0 * cos(a * 3.0 - 0.6)
 		ring_pts.append(Vector2(cos(a) * r, sin(a) * r))
-	_roads.append({"id": "ring_road", "kind": "asphalt", "width": 12.0, "points": ring_pts, "closed": true, "has_lines": true})
+	_roads.append({"id": "ring_road", "kind": "asphalt", "width": 16.0, "points": ring_pts, "closed": true, "has_lines": true})
 
 	# 2. Four Hub Arterial Roads connecting central 400x400 hub to the Ring Road
-	_roads.append({"id": "hub_north", "kind": "asphalt", "width": 12.0, "points": [
-		Vector2(0, -195), Vector2(0, -340), Vector2(8, -485)
+	_roads.append({"id": "hub_north", "kind": "asphalt", "width": 16.0, "points": [
+		Vector2(0, -195), Vector2(0, -340), ring_pts[36]
 	], "has_lines": true})
-	_roads.append({"id": "hub_south", "kind": "asphalt", "width": 12.0, "points": [
-		Vector2(0, 195), Vector2(-10, 360), Vector2(-20, 505)
+	_roads.append({"id": "hub_south", "kind": "asphalt", "width": 16.0, "points": [
+		Vector2(0, 195), Vector2(-10, 360), ring_pts[12]
 	], "has_lines": true})
-	_roads.append({"id": "hub_west", "kind": "asphalt", "width": 12.0, "points": [
-		Vector2(-195, 0), Vector2(-340, -15), Vector2(-430, -110), Vector2(-505, -240)
+	_roads.append({"id": "hub_west", "kind": "asphalt", "width": 16.0, "points": [
+		Vector2(-195, 0), Vector2(-340, -15), Vector2(-430, -110), ring_pts[27]
 	], "has_lines": true})
-	_roads.append({"id": "hub_east", "kind": "asphalt", "width": 12.0, "points": [
-		Vector2(195, 0), Vector2(360, 12), Vector2(540, 20)
+	_roads.append({"id": "hub_east", "kind": "asphalt", "width": 16.0, "points": [
+		Vector2(195, 0), Vector2(360, 12), ring_pts[0]
 	], "has_lines": true})
 
 	# 3. Mountain Switchback Asphalt Road (sweeping hairpins climbing North Peak)
-	_roads.append({"id": "mountain_switchback", "kind": "asphalt", "width": 10.5, "points": [
-		Vector2(8, -485), Vector2(120, -560), Vector2(210, -640),
+	_roads.append({"id": "mountain_switchback", "kind": "asphalt", "width": 12.0, "points": [
+		ring_pts[36], Vector2(120, -560), Vector2(210, -640),
 		Vector2(140, -735), Vector2(-60, -765), Vector2(-200, -830),
 		Vector2(-120, -935), Vector2(70, -965), Vector2(190, -1045),
 		Vector2(90, -1150), Vector2(-80, -1185), Vector2(-180, -1260)
 	], "has_lines": true})
 
 	# 4. Forest Dirt Trails (Eastern / Northeastern pine forest)
-	_roads.append({"id": "forest_trail_main", "kind": "dirt", "width": 10.0, "points": [
-		Vector2(540, 20), Vector2(690, -80), Vector2(820, -240),
+	_roads.append({"id": "forest_trail_main", "kind": "asphalt", "width": 12.0, "points": [
+		ring_pts[0], Vector2(690, -80), Vector2(820, -240),
 		Vector2(920, -450), Vector2(860, -690), Vector2(690, -840),
 		Vector2(490, -890), Vector2(330, -740), Vector2(210, -640)
-	], "has_lines": false})
-	_roads.append({"id": "forest_trail_loop", "kind": "dirt", "width": 9.5, "points": [
+	], "has_lines": true})
+	_roads.append({"id": "forest_trail_loop", "kind": "dirt", "width": 8.0, "points": [
 		Vector2(690, -80), Vector2(870, 50), Vector2(1060, 120),
 		Vector2(1180, -60), Vector2(1140, -270), Vector2(920, -450)
 	], "has_lines": false})
 
 	# 5. Desert Canyon Asphalt Highway (SW red-rock canyon corridor)
-	_roads.append({"id": "desert_highway", "kind": "asphalt", "width": 11.5, "points": [
-		Vector2(-320, 405), Vector2(-430, 520), Vector2(-560, 620),
+	_roads.append({"id": "desert_highway", "kind": "asphalt", "width": 16.0, "points": [
+		ring_pts[17], Vector2(-430, 520), Vector2(-560, 620),
 		Vector2(-700, 720), Vector2(-840, 810), Vector2(-990, 910),
 		Vector2(-1140, 1020)
 	], "has_lines": true})
 
 	# 6. Desert Dirt Off-Road Spur (sandy dunes loop)
-	_roads.append({"id": "desert_dirt_spur", "kind": "dirt", "width": 10.0, "points": [
+	_roads.append({"id": "desert_dirt_spur", "kind": "dirt", "width": 8.0, "points": [
 		Vector2(-560, 620), Vector2(-470, 790), Vector2(-340, 940),
 		Vector2(-500, 1090), Vector2(-720, 1050), Vector2(-840, 810)
 	], "has_lines": false})
 
 	# 7. Southern Lake Scenic Road connecting South Hub & Desert to Lake shore
-	_roads.append({"id": "lake_south_road", "kind": "asphalt", "width": 10.5, "points": [
-		Vector2(-20, 505), Vector2(110, 640), Vector2(260, 760),
+	_roads.append({"id": "lake_south_road", "kind": "asphalt", "width": 12.0, "points": [
+		ring_pts[12], Vector2(110, 640), Vector2(260, 760),
 		Vector2(470, 845), Vector2(720, 760), Vector2(860, 560),
 		Vector2(870, 310), Vector2(870, 50)
 	], "has_lines": true})
 
-	# 8. Deterministic Bridges over River/Lake crossings
-	_bridges.append({
-		"id": "east_river_bridge",
-		"start": Vector2(252.0, 4.0),
-		"end": Vector2(332.0, 10.0),
-		"width": 13.0,
-		"deck_y": 0.4,
-	})
-	_bridges.append({
-		"id": "north_river_bridge",
-		"start": Vector2(198.0, -490.0),
-		"end": Vector2(278.0, -482.0),
-		"width": 13.0,
-		"deck_y": 2.2,
-	})
-	_bridges.append({
-		"id": "south_river_bridge",
-		"start": Vector2(418.0, 832.0),
-		"end": Vector2(522.0, 850.0),
-		"width": 12.5,
-		"deck_y": 1.6,
-	})
+	_roads.append({"id":"west_run","kind":"asphalt","width":16.0,"has_lines":true,"points":[
+		Vector2(-1140,1020),Vector2(-1210,860),Vector2(-1210,0),Vector2(-1210,-560),
+		Vector2(-1110,-710),Vector2(-860,-740),Vector2(-660,-570),Vector2(-560,-300),ring_pts[27]]})
+	_roads.append({"id":"speed_link","kind":"asphalt","width":16.0,"has_lines":true,"points":[
+		Vector2(-1210,0),Vector2(-900,0),ring_pts[24],Vector2(-340,-15)]})
+	_roads.append({"id":"alpine_return","kind":"asphalt","width":12.0,"has_lines":true,"points":[
+		Vector2(-180,-1260),Vector2(-450,-1280),Vector2(-780,-1160),Vector2(-960,-940),Vector2(-860,-740)]})
+	_roads.append({"id":"east_link","kind":"asphalt","width":12.0,"has_lines":true,"points":[
+		Vector2(690,-80),Vector2(815,-35),Vector2(870,50)]})
+	# All consumers share these sample positions. Never spline the render mesh separately.
+	for road in _roads:
+		var points: Array = road.points
+		var smooth: Array[Vector2] = []
+		for i in points.size()-1:
+			var a: Vector2 = points[i]
+			var b: Vector2 = points[i+1]
+			var prev: Vector2 = points[i-1] if i>0 else (points[-2] if road.get("closed",false) else a)
+			var after: Vector2 = points[i+2] if i+2<points.size() else (points[1] if road.get("closed",false) else b)
+			var steps := maxi(3,ceili(a.distance_to(b)/24.))
+			for j in steps:
+				var q := a.cubic_interpolate(b,prev,after,float(j)/steps)
+				if road.id=="west_run" and i in [1,2]:
+					q = a.lerp(b,float(j)/steps)
+				smooth.append(q)
+		smooth.append(points[-1])
+		road.points = smooth
+		for i in smooth.size()-1:
+			if over_water((smooth[i]+smooth[i+1])*.5):
+				_bridges.append({"start":smooth[i],"end":smooth[i+1],"width":road.width,"id":road.id})
 	_rebuild_road_accel_cache()
 	_roads_built = true
 	_roads_mutex.unlock()
 
+static var _cells := {}
+static var _segment_class := PackedVector2Array()
 static func _rebuild_road_accel_cache() -> void:
 	_road_aabbs.clear()
 	_road_meta_w.clear()
@@ -159,6 +168,8 @@ static func _rebuild_road_accel_cache() -> void:
 	for road in _roads:
 		var pts: Array = road["points"]
 		total_segs += maxi(pts.size() - 1, 0)
+	_cells.clear()
+	_segment_class.resize(total_segs)
 	_seg_a.resize(total_segs)
 	_seg_ab.resize(total_segs)
 	_seg_len_sq.resize(total_segs)
@@ -179,6 +190,12 @@ static func _rebuild_road_accel_cache() -> void:
 			min_z = minf(min_z, minf(a.y, b.y))
 			max_x = maxf(max_x, maxf(a.x, b.x))
 			max_z = maxf(max_z, maxf(a.y, b.y))
+			_segment_class[cursor] = Vector2(road.width,1. if road.kind=="dirt" else 0.)
+			for cx in range(floori((minf(a.x,b.x)-52)/100),floori((maxf(a.x,b.x)+52)/100)+1):
+				for cz in range(floori((minf(a.y,b.y)-52)/100),floori((maxf(a.y,b.y)+52)/100)+1):
+					var key := Vector2i(cx,cz)
+					if not _cells.has(key): _cells[key] = []
+					_cells[key].append(cursor)
 			_seg_a[cursor] = a
 			_seg_ab[cursor] = ab
 			_seg_len_sq[cursor] = ab.length_squared()
@@ -298,6 +315,23 @@ static func _canyon_wall_factor(x: float, z: float) -> float:
 # and bit-identical Vector2 projection math matching Dev5.1.
 static func _get_road_info_raw(x: float, z: float) -> Vector3:
 	ensure_roads()
+	var p := Vector2(x,z)
+	var best := 52.0*52.0
+	var idx := -1
+	var cell := Vector2i(floori(x/100),floori(z/100))
+	if _cells.has(cell):
+		for i: int in _cells[cell]:
+			var diff := p-_seg_a[i]
+			var ab := _seg_ab[i]
+			var dist := (diff-ab*clampf(diff.dot(ab)/maxf(.001,_seg_len_sq[i]),0.,1.)).length_squared()
+			if dist<best:
+				idx=i
+				best=dist
+	if idx<0: return Vector3(99999.,10.,0.)
+	return Vector3(sqrt(best),_segment_class[idx].x,_segment_class[idx].y)
+
+static func _nearest_road_exact(x: float, z: float) -> Vector3:
+	ensure_roads()
 	var p := Vector2(x, z)
 	var best_d := 99999.0
 	var best_w := 10.0
@@ -333,7 +367,7 @@ static func _get_road_info_raw(x: float, z: float) -> Vector3:
 	return Vector3(best_d, best_w, best_dirt)
 
 static func get_road_info(x: float, z: float) -> Dictionary:
-	var raw := _get_road_info_raw(x, z)
+	var raw := _nearest_road_exact(x, z)
 	return {"distance": raw.x, "width": raw.y, "is_dirt": raw.z > 0.5}
 
 static func _base_terrain_height(x: float, z: float) -> float:
@@ -363,6 +397,14 @@ static func _base_terrain_height(x: float, z: float) -> float:
 	var terraced_wall : float = round(raw_wall / 9.0) * 9.0 * 0.55 + raw_wall * 0.45
 
 	var h : float = plains + mountains + rim + forest_h + dunes + terraced_wall
+
+	# Regional undulations precede water carving, protected flats and road grading.
+	var field := sin(x*.012+z*.008)+.68*cos(z*.017-x*.006)
+	var amount := smoothstep(.08,1.25,field)*(1.-desert_m)
+	if amount > .0:
+		var u := x+4.*sin(.073*z)
+		var v := z+3.*cos(.055*x)
+		h += amount*(1.18*sin(.119*u+.043*v)*cos(.092*v)+.34*sin(.35*u-.09*v)*cos(.29*v))
 
 	# 5. Lake & River carving
 	var lake_d := lake_distance(x, z)
@@ -414,21 +456,23 @@ static func _get_height_with_road(x: float, z: float, rinfo: Vector3) -> float:
 		var c_blend := (1.0 - smoothstep(12.0, 36.0, across)) * (1.0 - smoothstep(350.0, 460.0, absf(along)))
 		h = lerpf(h, 1.2, c_blend)
 
-	# Smoothly flatten terrain cross-slope under roads (never under bridge river cuts)
-	var river_d := river_distance(x, z)
-	var lake_d := lake_distance(x, z)
-	if river_d > 26.0 and lake_d > LAKE_RADIUS + 4.0 and rinfo.x < rinfo.y * 1.4:
-		var road_blend := 1.0 - smoothstep(rinfo.y * 0.55, rinfo.y * 1.4, rinfo.x)
-		# Sample lightly averaged height so roads stay smooth lengthwise while flat crosswise
-		var avg := (
-			_base_terrain_height(x + 6.0, z) +
-			_base_terrain_height(x - 6.0, z) +
-			_base_terrain_height(x, z + 6.0) +
-			_base_terrain_height(x, z - 6.0)
-		) * 0.25
-		h = lerpf(h, avg, road_blend * 0.58)
-
+	if rinfo.x < rinfo.y * 1.9:
+		var grade := road_grade(x,z)
+		var bank := minf(river_distance(x,z)-17.,lake_distance(x,z)-LAKE_RADIUS+4.)
+		var strength := smoothstep(0.,14.,bank)*(1.-smoothstep(.7,1.9,rinfo.x/rinfo.y))
+		h = lerpf(h,grade,strength)
 	return h
+
+static func road_grade(x:float,z:float) -> float:
+	var mountain := (1.-smoothstep(-1100.,-345.,z))*(1.-smoothstep(570.,1330.,absf(x+40.)))
+	var h := 86.*mountain + (1.-mountain)*1.5
+	var yard := maxf(absf(x+560.)/140.,absf(z+300.)/130.)
+	h = lerpf(1.5,h,smoothstep(1.,2.,yard))
+	h = lerpf(h,1.5,smoothstep(1020.,1190.,-x)*(1.-smoothstep(910.,1160.,absf(z))))
+	return h*smoothstep(200.,330.,maxf(absf(x),absf(z)))
+
+static func over_water(p:Vector2) -> bool:
+	return river_distance(p.x,p.y)<44. or lake_distance(p.x,p.y)<LAKE_RADIUS+42.
 
 static func get_surface_type(x: float, z: float) -> SurfaceType:
 	if is_in_build_hub(x, z):

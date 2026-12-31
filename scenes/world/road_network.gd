@@ -7,8 +7,8 @@ extends Node3D
 
 const ROAD_OFFSET_Y := 0.08
 const SHOULDER_DROP_Y := -0.32
-const SHOULDER_EXTRA_W := 1.4
-const SUBDIV_STEP := 10.0
+const SHOULDER_EXTRA_W := 1.8
+const SUBDIV_STEP := 5.0
 
 var _asphalt_mat: ShaderMaterial
 var _dirt_mat: ShaderMaterial
@@ -18,7 +18,6 @@ var _bridge_rail_mat: StandardMaterial3D
 func _ready() -> void:
 	_init_materials()
 	_build_roads()
-	_build_bridges()
 
 func _init_materials() -> void:
 	var road_shader := load("res://shaders/road_surface.gdshader") as Shader
@@ -52,61 +51,48 @@ func _init_materials() -> void:
 	_bridge_rail_mat.roughness = 0.65
 	_bridge_rail_mat.metallic = 0.35
 
-func _sample_smooth_polyline(raw_pts: Array, closed: bool) -> Array[Vector2]:
+func _sample_smooth_polyline(raw_pts: Array, _closed: bool) -> Array[Vector2]:
 	var out: Array[Vector2] = []
 	var count := raw_pts.size()
 	if count < 2:
 		return out
 
 	for i in count - 1:
-		var p0: Vector2 = raw_pts[max(0, i - 1)] if not closed else raw_pts[(i - 1 + count) % count]
 		var p1: Vector2 = raw_pts[i]
-		var p2: Vector2 = raw_pts[i + 1]
-		var p3: Vector2 = raw_pts[min(count - 1, i + 2)] if not closed else raw_pts[(i + 2) % count]
-		var seg_len := p1.distance_to(p2)
-		var steps := maxi(1, int(ceil(seg_len / SUBDIV_STEP)))
-		for s in steps:
-			var t := float(s) / float(steps)
-			out.append(_catmull_rom(p0, p1, p2, p3, t))
-	out.append(raw_pts[count - 1])
+		var p2: Vector2 = raw_pts[i+1]
+		var steps := maxi(1,ceili(p1.distance_to(p2)/SUBDIV_STEP))
+		for j in steps:
+			out.append(p1.lerp(p2,float(j)/steps))
+	out.append(raw_pts[-1])
 	return out
 
-static func _catmull_rom(p0: Vector2, p1: Vector2, p2: Vector2, p3: Vector2, t: float) -> Vector2:
-	var t2 := t * t
-	var t3 := t2 * t
-	return 0.5 * (
-		(2.0 * p1) +
-		(-p0 + p2) * t +
-		(2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2 +
-		(-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3
-	)
+func _side(pts:Array[Vector2],i:int,closed:bool) -> Vector2:
+	var a:=pts[i-1] if i>0 else (pts[-2] if closed else pts[0])
+	var b:=pts[i+1] if i+1<pts.size() else (pts[1] if closed else pts[-1])
+	var d := (b-a).normalized()
+	return Vector2(-d.y,d.x)
 
-static func _quad(st: SurfaceTool, v0: Vector3, v1: Vector3, v2: Vector3, v3: Vector3, uv0: Vector2, uv1: Vector2, uv2: Vector2, uv3: Vector2) -> void:
-	st.set_uv(uv0); st.add_vertex(v0)
-	st.set_uv(uv1); st.add_vertex(v1)
-	st.set_uv(uv2); st.add_vertex(v2)
-	st.set_uv(uv0); st.add_vertex(v0)
-	st.set_uv(uv2); st.add_vertex(v2)
-	st.set_uv(uv3); st.add_vertex(v3)
-
+var spans:=PackedVector3Array()
+var rails:Array[Transform3D]=[]
 func _build_roads() -> void:
-	var asphalt_st := SurfaceTool.new()
-	asphalt_st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var dirt_st := SurfaceTool.new()
-	dirt_st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var has_asphalt := false
-	var has_dirt := false
+	# The planar partition is baked offline. Rebuild only water crossings for
+	# authoritative physics, using exactly the original sample positions.
+	for id in ["asphalt","dirt"]:
+		var mi := MeshInstance3D.new()
+		mi.name = "AsphaltRoads" if id=="asphalt" else "DirtTrails"
+		mi.mesh = load("res://assets/dev67/"+id+".res")
+		mi.material_override = _asphalt_mat if id=="asphalt" else _dirt_mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visibility_range_end = 1900.0 if id=="asphalt" else 1400.0
+		add_child(mi)
 
 	for road in WorldData.get_roads():
-		var is_dirt: bool = (road["kind"] == "dirt")
-		var st := dirt_st if is_dirt else asphalt_st
 		var half_w: float = float(road["width"]) * 0.5
 		var closed: bool = road.get("closed", false)
 		var pts := _sample_smooth_polyline(road["points"], closed)
 		if pts.size() < 2:
 			continue
 
-		var dist_along := 0.0
 		for i in pts.size() - 1:
 			var p0 := pts[i]
 			var p1 := pts[i + 1]
@@ -115,146 +101,58 @@ func _build_roads() -> void:
 				continue
 
 			var mid := (p0 + p1) * 0.5
-			if WorldData.river_distance(mid.x, mid.y) < 22.0 or WorldData.lake_distance(mid.x, mid.y) < WorldData.LAKE_RADIUS - 8.0:
-				dist_along += seg_len
-				continue
-
-			var dir := (p1 - p0) / seg_len
-			var normal_xz := Vector2(-dir.y, dir.x)
-			var right := normal_xz * half_w
-			var right_skirt := normal_xz * (half_w + SHOULDER_EXTRA_W)
-
-			var l0 := p0 - right
-			var r0 := p0 + right
-			var l1 := p1 - right
-			var r1 := p1 + right
-
-			var y_l0 := maxf(WorldData.get_height(l0.x, l0.y), WorldData.WATER_LEVEL + 0.35) + ROAD_OFFSET_Y
-			var y_r0 := maxf(WorldData.get_height(r0.x, r0.y), WorldData.WATER_LEVEL + 0.35) + ROAD_OFFSET_Y
-			var y_l1 := maxf(WorldData.get_height(l1.x, l1.y), WorldData.WATER_LEVEL + 0.35) + ROAD_OFFSET_Y
-			var y_r1 := maxf(WorldData.get_height(r1.x, r1.y), WorldData.WATER_LEVEL + 0.35) + ROAD_OFFSET_Y
-
+			if not WorldData.over_water(mid): continue
+			var side0 := _side(pts,i,closed)
+			var side1 := _side(pts,i+1,closed)
+			var l0 := p0-side0*half_w
+			var r0 := p0+side0*half_w
+			var l1 := p1-side1*half_w
+			var r1 := p1+side1*half_w
+			var y_l0 := WorldData.road_grade(l0.x,l0.y)+ROAD_OFFSET_Y
+			var y_r0 := WorldData.road_grade(r0.x,r0.y)+ROAD_OFFSET_Y
+			var y_l1 := WorldData.road_grade(l1.x,l1.y)+ROAD_OFFSET_Y
+			var y_r1 := WorldData.road_grade(r1.x,r1.y)+ROAD_OFFSET_Y
 			var v0 := Vector3(l0.x, y_l0, l0.y)
 			var v1 := Vector3(r0.x, y_r0, r0.y)
 			var v2 := Vector3(r1.x, y_r1, r1.y)
 			var v3 := Vector3(l1.x, y_l1, l1.y)
 
-			var uv_y0 := dist_along
-			var uv_y1 := dist_along + seg_len
+			spans.append_array(PackedVector3Array([v0,v2,v1,v0,v3,v2]))
+			_rail(v0,v3)
+			_rail(v1,v2)
 
-			# Main drivable visual road ribbon
-			_quad(st, v0, v1, v2, v3, Vector2(0, uv_y0), Vector2(1, uv_y0), Vector2(1, uv_y1), Vector2(0, uv_y1))
-
-			# Angled shoulder skirts prevent visible gaps/floating edges on mountain slopes
-			var sl0 := p0 - right_skirt
-			var sr0 := p0 + right_skirt
-			var sl1 := p1 - right_skirt
-			var sr1 := p1 + right_skirt
-			var sv_l0 := Vector3(sl0.x, y_l0 + SHOULDER_DROP_Y, sl0.y)
-			var sv_l1 := Vector3(sl1.x, y_l1 + SHOULDER_DROP_Y, sl1.y)
-			var sv_r0 := Vector3(sr0.x, y_r0 + SHOULDER_DROP_Y, sr0.y)
-			var sv_r1 := Vector3(sr1.x, y_r1 + SHOULDER_DROP_Y, sr1.y)
-			_quad(st, sv_l0, v0, v3, sv_l1, Vector2(0, uv_y0), Vector2(0.08, uv_y0), Vector2(0.08, uv_y1), Vector2(0, uv_y1))
-			_quad(st, v1, sv_r0, sv_r1, v2, Vector2(0.92, uv_y0), Vector2(1, uv_y0), Vector2(1, uv_y1), Vector2(0.92, uv_y1))
-
-			dist_along += seg_len
-			if is_dirt:
-				has_dirt = true
-			else:
-				has_asphalt = true
-
-	if has_asphalt:
-		asphalt_st.generate_normals()
-		var mi := MeshInstance3D.new()
-		mi.name = "AsphaltRoads"
-		mi.mesh = asphalt_st.commit()
-		mi.material_override = _asphalt_mat
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.visibility_range_end = 1900.0
-		add_child(mi)
-
-	if has_dirt:
-		dirt_st.generate_normals()
-		var mi := MeshInstance3D.new()
-		mi.name = "DirtTrails"
-		mi.mesh = dirt_st.commit()
-		mi.material_override = _dirt_mat
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.visibility_range_end = 1400.0
-		add_child(mi)
-
-func _build_bridges() -> void:
-	for b in WorldData.get_bridges():
-		var start_p: Vector2 = b["start"]
-		var end_p: Vector2 = b["end"]
-		var width: float = b["width"]
-		var deck_y: float = b["deck_y"]
-		var mid := (start_p + end_p) * 0.5
-		var delta := end_p - start_p
-		var length := delta.length()
-		var yaw := atan2(delta.x, delta.y)
-
-		var body := StaticBody3D.new()
-		body.name = String(b["id"])
-		body.position = Vector3(mid.x, deck_y, mid.y)
-		body.rotation = Vector3(0.0, yaw, 0.0)
-
-		var phys := PhysicsMaterial.new()
-		phys.friction = 1.04
-		phys.bounce = 0.0
-		body.physics_material_override = phys
-
-		# Bridge deck
-		var deck_mesh := BoxMesh.new()
-		deck_mesh.size = Vector3(width, 0.8, length + 8.0)
-		var deck_mi := MeshInstance3D.new()
-		deck_mi.mesh = deck_mesh
-		deck_mi.material_override = _bridge_deck_mat
-		deck_mi.position = Vector3(0.0, -0.4, 0.0)
-		deck_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		body.add_child(deck_mi)
-
-		var deck_col := CollisionShape3D.new()
-		var deck_shape := BoxShape3D.new()
-		deck_shape.size = deck_mesh.size
-		deck_col.shape = deck_shape
-		deck_col.position = deck_mi.position
-		body.add_child(deck_col)
-
-		# Guardrails
-		for side in [-1.0, 1.0]:
-			var rail_mesh := BoxMesh.new()
-			rail_mesh.size = Vector3(0.45, 0.9, length + 4.0)
-			var rail_mi := MeshInstance3D.new()
-			rail_mi.mesh = rail_mesh
-			rail_mi.material_override = _bridge_rail_mat
-			rail_mi.position = Vector3(side * (width * 0.5 - 0.25), 0.45, 0.0)
-			body.add_child(rail_mi)
-
-			var rail_col := CollisionShape3D.new()
-			var rail_shape := BoxShape3D.new()
-			rail_shape.size = rail_mesh.size
-			rail_col.shape = rail_shape
-			rail_col.position = rail_mi.position
-			body.add_child(rail_col)
-
-		# Concrete abutment ramps on both ends anchored to terrain height
-		for end_sign in [-1.0, 1.0]:
-			var ramp_mesh := BoxMesh.new()
-			ramp_mesh.size = Vector3(width, 0.7, 12.0)
-			var ramp_mi := MeshInstance3D.new()
-			ramp_mi.mesh = ramp_mesh
-			ramp_mi.material_override = _bridge_deck_mat
-			ramp_mi.position = Vector3(0.0, -0.82, end_sign * (length * 0.5 + 8.8))
-			ramp_mi.rotation = Vector3(end_sign * 0.11, 0.0, 0.0)
-			body.add_child(ramp_mi)
-
-			var ramp_col := CollisionShape3D.new()
-			var ramp_shape := BoxShape3D.new()
-			ramp_shape.size = ramp_mesh.size
-			ramp_col.shape = ramp_shape
-			ramp_col.position = ramp_mi.position
-			ramp_col.rotation = ramp_mi.rotation
-			body.add_child(ramp_col)
-
+	if not spans.is_empty():
+		var body:=StaticBody3D.new()
+		var shape:=ConcavePolygonShape3D.new()
+		shape.set_faces(spans)
+		shape.backface_collision=true
+		var col:=CollisionShape3D.new()
+		col.shape=shape
+		body.add_child(col)
 		add_child(body)
+		var batch:=MultiMesh.new()
+		batch.transform_format=MultiMesh.TRANSFORM_3D
+		batch.mesh=BoxMesh.new()
+		batch.instance_count=rails.size()
+		for i in rails.size(): batch.set_instance_transform(i,rails[i])
+		var sides:=MultiMeshInstance3D.new()
+		sides.multimesh=batch
+		sides.material_override=_bridge_rail_mat
+		add_child(sides)
+
+func _rail(a:Vector3,b:Vector3) -> void:
+	var h:=Vector3.UP*.78
+	spans.append_array(PackedVector3Array([a,b,a+h,b,b+h,a+h]))
+	var basis:=Basis.looking_at(b-a)*Basis.from_scale(Vector3(.18,1.15,a.distance_to(b)+.04))
+	rails.append(Transform3D(basis,(a+b)*.5+Vector3.UP*.205))
+
+func set_surface_maps(tier: int) -> void:
+	if not _asphalt_mat or not _dirt_mat:
+		return
+	var suffix: String = ["256","512","",""][tier]
+	for mat: ShaderMaterial in [_asphalt_mat,_dirt_mat]:
+		var key := "gravel" if mat==_dirt_mat else "asphalt"
+		mat.set_shader_parameter("surface_tex",load("res://assets/dev64/"+key+suffix+".png"))
+		mat.set_shader_parameter("relief",tier>=2)
+		mat.set_shader_parameter("road_pbr",load("res://assets/dev64/"+key+"_pbr.png") if tier>=2 else null)
+	_bridge_deck_mat.albedo_texture = load("res://assets/dev64/concrete"+suffix+".png")

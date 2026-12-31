@@ -197,6 +197,9 @@ internal static class MobileLanguage
 		["Suspension"] = "Süspansiyon",
 		["Spring"] = "Yay",
 		["Anchor"] = "Çapa",
+		["Mini Jet"] = "Mini Jet Motoru",
+		["Sport Jet"] = "Spor Jet Motoru",
+		["Heavy Jet"] = "Ağır Jet Motoru",
 		["Hover Thruster"] = "Hava İticisi",
 		["Wing Panel"] = "Kanat Paneli",
 		// Materials

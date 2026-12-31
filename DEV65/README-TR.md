@@ -1,0 +1,30 @@
+# FORMNIX • Alpha 0.6.0 Dev6.5 • Android ARM64 özel test sürümü
+
+29 Aralık 2026. Temel dosya Ensemble-Mobile-Alpha-0.6.0-Dev6.4-Full-Source.zip. SHA-256 değeri b5952b98e4e97a9f831f245eecd2d45de535c7c6f942ac756a639edb59fb2d06. DEV64 klasöründe önceki sürümün raporları korunuyor. Bu sürümün kayıtları DEV65/logs altında. CHANGES.txt kaynak dosyası değişikliklerini listeler. A yeni, M değişen dosyadır.
+
+## Önce bunları dene
+
+1. Eski dünyanı dışarıya yedekle. Farklı test anahtarıyla imzalanan APK, mevcut Android uygulamasının üzerine kurulamayabilir. Kaldırma işlemi yerel kayıtları silebilir. İlk denemeyi boş bir dünyada yap. Ağdaki tüm oyuncular aynı paketi kullansın.
+2. Sağ altta soldaki tuş yerleştirir, sağdaki siler. Sekiz blok yuvasının üstündeki el, kumanda ve kaldırıcı ayrı çalışır. Başlangıçta el boştur. Yerdeki tek bloku, yan yatmış bir aracı ve araçtan indikten sonra yavaşça kayan bir aracı sırayla dene. El yuvasına dönerek düzenlemeyi bırak. Tek oyuncuda inşa sırasında altı saniye bekleyince yapıyı serbest bırakan zamanlayıcı kaldırıldı. Düzenlemeden sürüşe geçip gazı dene.
+3. Düz zeminde hazır otomobil, arazi aracı ve kamyonla aynı mesafeyi sür. Yol araçlarında redüktör oranları 1:1 olarak ayarlandı. Eğitim düzeneğinin 4:1 oranı korunuyor. Önceden kaydedilmiş araçlar otomatik olarak değiştirilmez.
+4. Mini, spor ve ağır jetlerde itki yerel eksi Z yönündedir. Güç için W, kesmek için S kullanılır. Araç üzerindeki kontrol grubunu ve simetrik yerleşimi kontrol et. Karakterin uçuş sesi kaldırıldı. Jet bloklarının kendilerine ait sesi var.
+5. Göldeki iskeleden suya gir. Zıplama yüzeye çıkarır, çömelme daldırır. Bir aracın önce tekerlerini, ardından motor merkezini suya sok. Motor suya girdiğinde itki ve ses kesilmeli, suyun üstüne çıktıktan sonra yeniden çalışabilmeli. Bu geçiş iki ayrı eşik kullanır. Su kuvvetleri basitleştirilmiş sürükleme ve kısmi kaldırma uygular. Karakterin yüzme ve iniş pozları güncellendi.
+6. Sanayi alanını, kuzey yolunun batısındaki evleri, merkezin güneyindeki slalom şeridini ve göl iskelesini kontrol et. Yeni yapıların çarpışması sade kutular kullanır. Çimler yakın arazinin üçgenlerine yerleşir. Ağaç ve kaya adayları arttı. High ve Ultra yeni zemin dokularını kullanır. Ultra daha uzak araziyi açar, LOD ve bellek yönetimi sürer.
+7. Xiaomi 14T Pro'da ekranı yüksek yenilemeye al. Aynı çözünürlük ve fizik hızında boş dünya ile 1 ve 4 aracı ayrı ayrı dene. Her sahnede önce 60, sonra 120 ve sınırsız FPS seç. 30 saniye bekleyip FPS, P95/P99, ekran Hz, istenen FPS, etkin sınır, VSync, fizik süresi ve çizim çağrılarını kaydet. Arka plana geçip dön. Android otomatik kare hızı ayarı kapatıldı. FramePolicy ekran ve yüzey için yenileme tercihi gönderir. İşletim sistemi bunu reddedebilir. 120 FPS doğrulanmadı. VSync kapalı modunu desteklemeyen cihazda zorlamıyoruz.
+
+## Sınırlar ve doğrulama
+
+- Tam zamanlı düzenleme bitmedi. Tek oyuncuda seçili yapı düzenlenirken fizik geçici olarak ayrılır. Hızlı, dolu veya çakışan yapılar kısıtlanabilir. Çok oyunculu düzenlemede alan genelindeki duraklatma tamamen çözülmedi. Yeniden bağlanınca yeni oyuncu kimliği verildi. Eski sahipliğin otomatik geri dönmesi doğrulanmadı.
+- Araç şablonları düzenlendi, yedi aracın tamamı baştan modellenmedi. Arayüzde kısmi yenileme var. Referans görsellerdeki tüm ekranlar birebir uygulanmadı. Görsellik, hareket, su, jetler, eski kayıtlar, gerçek cihaz performansı ve termal davranış telefonda sınanmalı.
+- Linux üzerinde Godot 4.8 Mono ve .NET 11 ile Debug derlemesi 0 hata, 3 uyarı verdi. Derlemede analizörler kapalıydı. 358 testten 357 geçti. Bir Godot native testi atlandı. Arazi 600/600, eski ve yeni motor sahneleri 7/7 ve 6/6. Jolt referans çıktıları steering, hydraulics, drivetrain ve rev2_ratios dosyalarında. Bunlar gerçek araç hız testi değildir.
+- DEV65_OK kontrolü bir örnekte 6381 çim dönüşümü, 50 çarpışma şekli ve 3 jet sahnesinin boyutlarını denetledi. DEV64_OK da alındı. İki istemci ve tekrar bağlanan istemci tüm anlık dünya verilerini aldı. Bu ağ testi son HUD düzeltmesinden önce yapıldı.
+- İlk HUD denemesinde sürüş komutlarının ayrılması başarısız oldu. FPS sınırı 60 iken tekrar geçti. Koltuk geçişini fizik adımına da taşıyınca testin elle kurduğu koltuk durumu sıfırlandı. Testte bu yapay aşamada iki güncelleme de geçici durduruluyor. Gerçek koltuk testi başlamadan ikisi de geri açılıyor. Son sınırlandırılmamış denemede MOBILE_HUD_SMOKE_OK ve DEV51_NATIVE_SEATS_OK 7/7 alındı. Test sırasında /sys/class/net erişimi ve watchdog uyarısı var. İlk başarısızlıklar hud ve hudfinal, son sonuç hudchecked dosyasında. İlk jet sahne okuma hatası dev65, düzeltme sonrası verify65 dosyasında.
+- Kaynağı yeniden derlerken .github klasörünü koru. Android ARM64 test iş akışı manuel çalıştırılabilir. Godot 4.8 Mono, .NET 11 ve Gradle şablonu gerekir. Android paket adı io.github.biciciarda.ensemblemobile, kayıt klasörü Ensemble olarak korundu. Godot sürüm alanı 0.65.0-alpha.1, Android versionCode 65. Bu çalışmada GitHub'a gönderim yapılmadı.
+
+## Görsel kaynaklar
+
+Kullanıcının gönderdiği paketlerden sahnelerde kullanılan dosyalar seçildi. Kenney Racing Kit, City Kit Roads, Suburban ve Industrial modelleri kullanıldı. ambientCG Ground083, Bricks001, MetalPlates001, Rubber001 ve PaintedMetal010 ile Poly Haven wood_planks, forest_ground_04 ve muddy_tracks dokuları kullanıldı. Eski atıflar ve kullanıcı tarafından sağlanan Hatsune Miku karakterinin bilgileri DEV64/README.txt içinde korunuyor. Bu paket kişisel deneme içindir. Mağaza yayını ve karakter dağıtım izni bu çalışmanın kapsamı dışındadır.
+
+## Paketler
+
+Source arşivi proje kökünden açılır. Delta-from-Dev6.4 yalnızca yukarıdaki SHA-256 ile eşleşen tam Dev6.4 kaynak ağacının üzerine açılır. İki arşivi birlikte indirmek gerekmez. Gizli .github klasörü ve betik dosyalarının çalıştırma izinleri korunmalı. Android ARM64 için doğrudan .NET ExportDebug çıktısı android-publish.txt dosyasında. APK için Godot paketlemesi, Gradle, Android HarfBuzz kitaplığı ve imza ayrı adımlardır. Doğrudan .NET çıktısı tek başına kurulum paketi değildir.

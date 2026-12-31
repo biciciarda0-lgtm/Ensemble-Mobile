@@ -3,6 +3,7 @@ name: Test and Build Server
 on:
   push:
     branches-ignore:
+      - alpha-0.6.0-dev68-test
       - 'dependabot/**'
       - 'alpha-0.4.2' # Experimental package-only release
       - 'alpha-0.5.0-dev' # Package-only release
@@ -97,7 +98,7 @@ jobs:
         run: .github/scripts/session-smoke.sh "${GODOT}" "${GODOT}"
 
       - name: Mobile controls in a headless session
-        if: startsWith(github.ref, 'refs/heads/alpha-0.4.') || github.ref == 'refs/heads/alpha-0.5.0-dev' || github.ref == 'refs/heads/alpha-0.5.3-rev3-test' || github.ref == 'refs/heads/alpha-0.6.0-dev63-test'
+        if: startsWith(github.ref, 'refs/heads/alpha-0.4.') || github.ref == 'refs/heads/alpha-0.5.0-dev' || github.ref == 'refs/heads/alpha-0.5.3-rev3-test' || github.ref == 'refs/heads/alpha-0.6.0-dev63-test' || github.ref == 'refs/heads/alpha-0.6.0-dev65-test'
         run: |
           set -euo pipefail
           hud=Ui/Impl/Mobile/MobileHud
@@ -112,7 +113,7 @@ jobs:
 
   apk:
     needs: [test, session]
-    if: github.ref == 'refs/heads/alpha-0.5.3-rev3-test' || github.ref == 'refs/heads/alpha-0.6.0-dev63-test'
+    if: github.ref == 'refs/heads/alpha-0.5.3-rev3-test' || github.ref == 'refs/heads/alpha-0.6.0-dev63-test' || github.ref == 'refs/heads/alpha-0.6.0-dev65-test'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -176,9 +177,9 @@ jobs:
           architectures/x86=false
           architectures/x86_64=false
           package/unique_name="io.github.biciciarda.ensemblemobile"
-          package/name="Ensemble Mobile Test"
-          version/code=63
-          version/name="0.6.0-dev6.3"
+          package/name="FORMNIX Dev6.5"
+          version/code=65
+          version/name="0.6.0-dev6.5"
           package/signed=true
           permissions/internet=true
           dotnet/include_debug_symbols=false
@@ -240,7 +241,7 @@ jobs:
           du -h "$apk"
       - uses: actions/upload-artifact@v4
         with:
-          name: Ensemble-Mobile-Alpha-0.6.0-Dev6.3-arm64-test
+          name: FORMNIX-Dev6.5-arm64-test
           path: bin/android/Ensemble-Mobile.apk
           if-no-files-found: error
           retention-days: 5

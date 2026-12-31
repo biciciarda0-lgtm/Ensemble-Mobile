@@ -37,6 +37,7 @@ public partial class AvaloniaLoader : Node
 
 	private static void Load()
 	{
+		EnsembleRoot.Common.Diagnostics.BootTrace.Mark("Avalonia setup begin");
 		Console.WriteLine("Configuring Avalonia UI...");
 		var stopwatch = Stopwatch.StartNew();
 
@@ -68,6 +69,7 @@ public partial class AvaloniaLoader : Node
 				.SetupWithGodot();
 
 			Logger.Sink = new AvaloniaLog();
+			EnsembleRoot.Common.Diagnostics.BootTrace.Mark("Avalonia setup done");
 
 			stopwatch.Stop();
 			Console.WriteLine(string.Create(
@@ -76,6 +78,7 @@ public partial class AvaloniaLoader : Node
 		}
 		catch (Exception exception)
 		{
+			EnsembleRoot.Common.Diagnostics.BootTrace.Mark("Avalonia setup failed: " + exception);
 			var message = Main.FormatFailureMessage(
 				"Avalonia UI failed to configure", exception, $"{GameName} UI may not appear.");
 

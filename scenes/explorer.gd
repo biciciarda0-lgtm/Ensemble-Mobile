@@ -21,6 +21,7 @@ var steer := 0.0
 var pose := 0
 var low: MeshInstance3D
 var close_model: Node3D
+var pilot: Node3D
 
 # Each shape is an ellipsoid or tapered ring strip in local joint space.
 func segment(parent: Node3D, id: String, pivot: Vector3, shapes: Array) -> MeshInstance3D:
@@ -69,6 +70,10 @@ func _ready() -> void:
 		[Vector3(-.103,-.54,0),Vector3(.104,.34,.11),INK],
 		[Vector3(.103,-.54,0),Vector3(.104,.34,.11),INK]])
 	low.hide()
+	if DisplayServer.get_name() != "headless" and ResourceLoader.exists("res://assets/dev64/pilot.glb"):
+		pilot = preload("res://scenes/pilot.gd").new()
+		close_model.add_child(pilot)
+		return
 	torso = segment(close_model,"coat",Vector3.ZERO,[
 		[Vector3(0,-.15,0),Vector3(.199,.155,.144),INK],
 		[Vector3(0,.038,0),Vector3(.211,.282,.152),TEAL],
@@ -149,6 +154,10 @@ func _process(dt: float) -> void:
 	var jumping := pose==0 and absf(travel.y)>dt*1.55
 	blend = move_toward(blend,clampf(walking*.34,0,1) if pose==0 else 0,dt*9)
 	phase += dt*clampf(walking*2.7,6,15)
+	if pilot:
+		pilot.call("animate",dt,pose,phase,blend,jumping,steer,
+			bool(get_meta("flight",false)),int(get_meta("build_until",0))>Time.get_ticks_msec())
+		return
 	var breath := sin(Time.get_ticks_msec()*.0028)
 	close_model.position.y = .1 if pose else absf(sin(phase))*.032*blend
 	torso.position.y = .006*breath

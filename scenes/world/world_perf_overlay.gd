@@ -38,8 +38,37 @@ func _ready() -> void:
 	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_label.add_theme_font_size_override("font_size", 14)
 	_label.add_theme_color_override("font_color", Color(0.88, 0.96, 0.90))
-	_panel.add_child(_label)
+	var stack:=VBoxContainer.new()
+	_panel.add_child(stack)
+	stack.add_child(_label)
+	if _open_world and _open_world.has_method("set_visual_probe"):
+		var buttons:=HBoxContainer.new()
+		stack.add_child(buttons)
+		for kind:String in ["grass","trees","shadow"]:
+			var b:=Button.new()
+			b.text={"grass":"Çim","trees":"Bitki","shadow":"Gölge"}[kind]
+			b.toggle_mode=true
+			b.button_pressed=true
+			b.custom_minimum_size=Vector2(72,48)
+			b.focus_mode=Control.FOCUS_NONE
+			b.toggled.connect(_probe.bind(kind))
+			buttons.add_child(b)
+			_buttons.append(b)
 	add_child(_panel)
+
+var _buttons:Array[Button]=[]
+var _shadow_was_on:=false
+func _probe(active:bool,kind:String) -> void:
+	_times.clear()
+	_cursor=0
+	_last_tick=0
+	if kind=="shadow":
+		var sun:=get_tree().root.find_child("SunLight",true,false) as DirectionalLight3D
+		if sun:
+			if not active: _shadow_was_on=sun.shadow_enabled
+			sun.shadow_enabled=active and _shadow_was_on
+	else:
+		_open_world.call("set_visual_probe",kind,active)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F3:
@@ -51,6 +80,10 @@ func toggle_overlay() -> void:
 	_cursor = 0
 	_last_tick = 0
 	_panel.visible = _enabled
+	if not _enabled:
+		for b in _buttons: b.button_pressed=true
+	if DisplayServer.get_name()!="headless":
+		RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(),_enabled)
 	if _enabled:
 		_refresh_metrics()
 
@@ -96,6 +129,7 @@ func _refresh_metrics() -> void:
 	text += "Draw Calls: %d | Static: %.1f MB\n" % [draws, mem_mb]
 
 	if OS.has_feature("android"):
+		text += "Frame API %s | thermal@vote %d\n" % ["missing" if _missing_policy else ("sent" if _policy else "waiting"), _policy.getThermal() if _policy else -1]
 		text += "RSS/PSS MB: %s | GPU est: %.0f MB\n" % [Engine.get_meta("process_mb", "-"), Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0]
 	if _open_world and _open_world.has_method("get_perf_stats"):
 		var s: Dictionary = _open_world.call("get_perf_stats")
@@ -106,14 +140,26 @@ func _refresh_metrics() -> void:
 		text += "Active: %d | Sleep: %d\n" % [s.get("active_vehicle_bodies", 0), s.get("sleeping_vehicle_bodies", 0)]
 		text += "Last Build: %.2f ms" % s["last_build_ms"]
 
+	if DisplayServer.get_name()!="headless":
+		var rid:=get_viewport().get_viewport_rid()
+		var gpu:=RenderingServer.viewport_get_measured_render_time_gpu(rid)
+		var cpu:=RenderingServer.viewport_get_measured_render_time_cpu(rid)
+		text+="\nRender CPU/GPU ms: %s / %s" % ["%.2f"%cpu if cpu>0 else "—","%.2f"%gpu if gpu>0 else "—"]
 	_label.text = text
 
 var _requested := -1
 var _refresh_at := 0
 var _policy: Object
+var _missing_policy := false
+var _confirm_at := 0
+var _retry_at := 0
+var _attempts := 0
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN:
 		_requested = -1
+		_times.clear()
+		_cursor = 0
+		_last_tick = 0
 		_refresh_at = Time.get_ticks_msec()+350
 
 func _update_android_rate() -> void:
@@ -121,13 +167,27 @@ func _update_android_rate() -> void:
 		return
 	_refresh_at = Time.get_ticks_msec()+500
 	var fps := int(Engine.get_meta("requested_fps",-1))
-	if fps == _requested or fps < 0:
+	if fps < 0 or _missing_policy:
+		return
+	if fps != _requested:
+		_confirm_at = Time.get_ticks_msec()+1800
+		_attempts=0
+		_retry_at=Time.get_ticks_msec()+5000
+	elif _confirm_at > 0 and Time.get_ticks_msec() >= _confirm_at:
+		_confirm_at = 0
+	elif (fps==0 or fps>60) and _attempts<3 and Time.get_ticks_msec()>_retry_at and DisplayServer.screen_get_refresh_rate()+1.<(120 if fps==0 else fps):
+		_attempts+=1
+		_retry_at=Time.get_ticks_msec()+10000
+	else:
 		return
 	_requested = fps
 	if not Engine.has_singleton("AndroidRuntime") or not Engine.has_singleton("JavaClassWrapper"):
 		return
 	if not _policy:
 		_policy = Engine.get_singleton("JavaClassWrapper").call("wrap","org.ensemble.FramePolicy")
+	if not _policy:
+		_missing_policy = true
+		return
 	if _policy:
 		var runtime = Engine.get_singleton("AndroidRuntime")
 		_policy.request(runtime.getActivity(),fps)

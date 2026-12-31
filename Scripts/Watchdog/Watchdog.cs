@@ -85,8 +85,11 @@ public partial class Watchdog : Node, IAutoload
 	private static void OnMissed(int missCount)
 	{
 		if (missCount == 1)
-		{
 			PerfTelemetryRecorder.Shared.RecordWarning("watchdog", "heartbeat_missed");
+		// Retain the first missed poll in telemetry. Escalate persistent stalls
+		// to the on-screen warning without changing the fail-fast deadline.
+		if (missCount == 2)
+		{
 			Log.Warning("{Class} heartbeat missed: {Count} / {MaxCount}", nameof(Watchdog), missCount, TimeoutMissCount);
 		}
 

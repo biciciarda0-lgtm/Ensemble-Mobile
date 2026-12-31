@@ -80,6 +80,10 @@ public partial class LiveCreation
 			if (handle.IsIntact && !_parked.Contains(handle.Assembly!.ControlGroup) && row.PrepareDrive(dt))
 				_driveRows.Add(row);
 
+		if (_driveRows.Count >= 2 && _poweredGroups.Count > 0)
+			foreach (var row in _driveRows)
+				if (row is Motor motor) motor.SeedShaftLoad(_driveRows);
+
 		// Symmetric sweeps propagate load both ways, independent of construction order.
 		// Each row clamps its accumulated torque, not each individual correction.
 		// Keep the 16-sweep ceiling untouched while allowing safe early exit once converged.

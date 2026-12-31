@@ -87,7 +87,7 @@ public static class WiringHelper
 	public static WireConnectionType SuggestConnectionType(int assetId, IReadOnlyCollection<string> propertyKeys) =>
 		assetId switch
 		{
-			13 or >= 220 and <= 225 or >= 230 and <= 235 => WireConnectionType.ThrottleReverse,
+			13 or >= 220 and <= 225 or >= 230 and <= 235 or >= 240 and <= 242 => WireConnectionType.ThrottleReverse,
 			15 or 210 => WireConnectionType.Steering,
 			206 => WireConnectionType.Brake,
 			200 => WireConnectionType.GearShift,

@@ -22,6 +22,8 @@ public partial class MobileHud
 {
 	private HBoxContainer? _workshopBar;
 	private Label? _workshopStatus;
+	private ScrollContainer? _workshopScroll;
+	private Button? _closeWorkshop;
 	private MeshInstance3D? _workshopLines;
 	private ImmediateMesh? _workshopMesh;
 	private int[] _liftIds = [];
@@ -45,6 +47,7 @@ public partial class MobileHud
 	private Vector3? _regionCornerB;
 	private BatchRegionResult? _regionResult;
 	private BatchRegionAction _regionAction = BatchRegionAction.Delete;
+	private bool _singleCoat;
 	private string _regionColorHex = "408BE5";
 	public static IReadOnlyList<string> BulkPaintPalette { get; } =
 		["FFFFFF", "3A424E", "E04040", "F28C28", "F5C838", "34C759", "408BE5", "9B59B6"];
@@ -64,8 +67,22 @@ public partial class MobileHud
 	{
 		_workshopBar = new HBoxContainer { Visible = false, Name = "WorkshopTools" };
 		_workshopBar.AddThemeConstantOverride("separation", 8);
-		Pin(parent, _workshopBar, 24, 116);
-		_workshopStatus = new Label { Text = "", VerticalAlignment = VerticalAlignment.Center };
+		// FitDisplay always provides at least 1600 logical pixels. Keep the exit
+		// outside scrolling content and reserve the right side for the minimap.
+		_closeWorkshop = MakeButton(L("İptal", "Cancel"), 112, 66, ButtonBg);
+		_closeWorkshop.Visible = false;
+		_closeWorkshop.Pressed += () => SetWorkshopMode("");
+		Pin(parent, _closeWorkshop, 24, 116);
+		_workshopScroll = new ScrollContainer
+		{
+			Visible = false, Size = new Vector2(1110, 92),
+			VerticalScrollMode = ScrollContainer.ScrollMode.Disabled,
+			HorizontalScrollMode = ScrollContainer.ScrollMode.Auto,
+			FollowFocus = true
+		};
+		Pin(parent, _workshopScroll, 148, 116);
+		_workshopScroll.AddChild(_workshopBar);
+		_workshopStatus = new Label { Text = "", ClipText = true, CustomMinimumSize = new Vector2(240, 54), AutowrapMode = TextServer.AutowrapMode.WordSmart, VerticalAlignment = VerticalAlignment.Center };
 		_workshopStatus.AddThemeColorOverride("font_color", Colors.Gold);
 		_workshopBar.AddChild(_workshopStatus);
 		WorldMenuHooks.SaveWorldHandler = () => _ = SaveWorkshopAsync(false);
@@ -83,7 +100,7 @@ public partial class MobileHud
 	{
 		if (_workshopBar is null) return;
 		if (mode.Length != 0 && PrepareBuild(() => SetWorkshopMode(mode))) return;
-		if (_workshopMode.Length != 0 && mode.Length == 0 && CanEditWorkshop) _idleReleaseAt = Time.GetTicksMsec() + 800;
+		if (mode.Length > 0) StowBlock();
 		_workshopMode = mode;
 		RefreshHudModeVisibility();
 		_wireSource = 0;
@@ -96,7 +113,8 @@ public partial class MobileHud
 		ClearWorkshopLines();
 		foreach (var child in _workshopBar.GetChildren())
 			if (child != _workshopStatus) { _workshopBar.RemoveChild(child); child.QueueFree(); }
-		_workshopBar.Visible = mode.Length != 0;
+		_closeWorkshop!.Visible = _workshopScroll!.Visible = _workshopBar.Visible = mode.Length != 0;
+		_workshopScroll.ScrollHorizontal = 0;
 		if (mode.Length == 0) return;
 		void Button(string label, Action action)
 		{
@@ -129,10 +147,20 @@ public partial class MobileHud
 		{
 			Button(L("Sil", "Del"), () => { _regionAction = BatchRegionAction.Delete; WorkshopMessage(L("Mod: Toplu Sil", "Mode: Bulk Delete")); });
 			Button(L("Boya", "Paint"), () => { _regionAction = BatchRegionAction.Paint; WorkshopMessage(L($"Mod: Toplu Boya (#{_regionColorHex})", $"Mode: Bulk Paint (#{_regionColorHex})")); });
+			Button(L("Tek / Alan","One / Area"), () => {
+				_singleCoat=!_singleCoat;
+				_regionAction=BatchRegionAction.Paint;
+				_regionCornerA=_regionCornerB=null;
+				_regionResult=null;
+				WorkshopMessage(_singleCoat ? L("Tek parça • Seç","Paint one • Select") : L("İki köşe seç","Pick two corners"));
+			});
 			foreach (var hex in BulkPaintPalette)
 			{
 				var capturedHex = hex;
 				var swatch = MakeButton("", 42, 42, Color.FromHtml("#" + capturedHex));
+				var pigment = new StyleBoxFlat { BgColor = Color.FromHtml("#"+capturedHex), CornerRadiusTopLeft=7, CornerRadiusTopRight=7, CornerRadiusBottomLeft=7, CornerRadiusBottomRight=7 };
+				swatch.AddThemeStyleboxOverride("normal",pigment);
+				swatch.AddThemeStyleboxOverride("hover",pigment);
 				swatch.TooltipText = "#" + capturedHex;
 				swatch.Pressed += () =>
 				{
@@ -166,7 +194,7 @@ public partial class MobileHud
 			Button(L("Grup Sil", "DelGrp"), DeleteActiveWireGroup);
 			WorkshopMessage(L("1) Koltuk/Kumanda seç  2) Grup seç/oluştur  3) Hedefe dokun", "1) Pick seat/remote  2) Pick/add group  3) Tap target"));
 		}
-		Button("×", () => SetWorkshopMode(""));
+		
 	}
 
 	private void SetWireChannel(int channel)
@@ -356,6 +384,11 @@ public partial class MobileHud
 		if (_workshopMode == "lift")
 		{
 			_liftIds = [];
+			if (asset is { IsLive: true } && ToolCommon.IsHandleLocal(asset) && handle.IsRetainedFieldInstance(asset.InstanceId))
+			{
+				PrepareBuild(() => { SetWorkshopMode("lift"); _selectWorkshopRequested = true; });
+				return;
+			}
 			if (asset == null || !ToolCommon.IsHandleLocal(asset) || asset.IsQueuedForDeletion() ||
 			    handle.IsRetainedFieldInstance(asset.InstanceId))
 			{
@@ -418,6 +451,7 @@ public partial class MobileHud
 					WorkshopMessage(grpErr ?? L("Kontrol kanalı kalmadı", "No control channels remaining"));
 					return;
 				}
+				if (group is null) return;
 				_activeWireGroupId = group.GroupId;
 			}
 			if (_wireInvert) group.Inverted = !group.Inverted;
@@ -437,6 +471,12 @@ public partial class MobileHud
 		if (_workshopMode == "region")
 		{
 			var gp = asset.Instance.Position;
+			if (_regionAction == BatchRegionAction.Paint && _singleCoat)
+			{
+				_regionResult = BatchSelectionHelper.Select(gp, gp, new[] { new BatchRegionCandidate(asset.InstanceId,gp,true) });
+				ApplyRegionSelection();
+				return;
+			}
 			if (_regionCornerA is null || _regionCornerB is not null)
 			{
 				_regionCornerA = gp;
@@ -552,6 +592,8 @@ public partial class MobileHud
 		_workshopLines = null; _workshopMesh = null;
 	}
 
+	private readonly List<(Vector3 A, Vector3 B, Color Color)> _wireSegments = new(128);
+
 	private void UpdateWorkshopLines()
 	{
 		if (!CanEditWorkshop || _workshopMode.Length == 0 || LocalPlot is not { } plot || ToolCommon.LocalHandle is not { } handle)
@@ -565,7 +607,8 @@ public partial class MobileHud
 		}
 		var mesh = _workshopMesh!;
 		mesh.ClearSurfaces();
-		var lines = new List<(Vector3 A, Vector3 B, Color Color)>();
+		var lines = _wireSegments;
+		lines.Clear();
 		if (_workshopMode == "region" && _regionCornerA is { } ca)
 		{
 			var cb = _regionCornerB ?? ca;
@@ -693,7 +736,7 @@ public partial class MobileHud
 		}
 		if (_targetTag != null && _targetTag.Visible != showTarget) _targetTag.Visible = showTarget;
 		_wireTimer += delta;
-		if (_wireTimer >= .2) { _wireTimer = 0; UpdateWorkshopLines(); }
+		if (_workshopMode.Length > 0 && _wireTimer >= .2) { _wireTimer = 0; UpdateWorkshopLines(); }
 		_saveTimer += delta;
 		if (_saveTimer >= 30) { _saveTimer = 0; if (IsPlotOwner is true && LocalPlot is { Instances.Count: > 0 }) _ = SaveWorkshopAsync(true); }
 	}
@@ -707,6 +750,12 @@ public partial class MobileHud
 	private async Task SaveWorkshopAsync(bool automatic)
 	{
 		if (_saving || _loading || _worldLoadInFlight || !GSessionManager.IsActive || IsPlotOwner is not true || LocalPlot is not { } plot) return;
+		if (automatic && (_awaitingField != null || _editRequested != null || _releaseRequested != null ||
+		    _pendingBuild != null || _queuedVehicle != null || ToolCommon.LocalHandle?.HasRetainedField == true))
+		{
+			_saveTimer = 25;
+			return;
+		}
 		_saving = true;
 		try
 		{

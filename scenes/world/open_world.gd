@@ -114,6 +114,7 @@ var _foliage_requeue_avoided := 0
 var _cached_phys_focuses: Array[Dictionary] = [] # {pos: Vector2, radius: float}
 
 func _ready() -> void:
+	Engine.set_meta("formnix_water_plane",to_global(Vector3.UP*WorldData.WATER_LEVEL).y)
 	if OS.has_feature("android"):
 		var memory := OS.get_memory_info()
 		if memory.get("available", 0) > 3000000000 and memory.get("physical", 0) >= 8000000000:
@@ -143,6 +144,7 @@ func _ready() -> void:
 	_build_perimeter()
 	_build_water_surface()
 	_build_industrial_zone()
+	preload("res://scenes/world/districts.gd").new().build(self,get_node("IndustrialZone"))
 	_build_clouds()
 
 	# Prebuild immediate Build Hub ring synchronously so spawn is solid on frame 1
@@ -151,6 +153,7 @@ func _ready() -> void:
 	_update_visual_streaming()
 
 func _exit_tree() -> void:
+	Engine.remove_meta("formnix_water_plane")
 	_mutex.lock()
 	_shutting_down = true
 	var tasks := _active_task_ids.duplicate()
@@ -174,18 +177,24 @@ func _exit_tree() -> void:
 func apply_graphics_profile(view_dist: float, lod0_dist: float, lod1_dist: float, foliage_dist: float, water_quality: float, terrain_quality: float, show_clouds: bool) -> void:
 	# Strictly visual-only: NEVER touches _phys_tiles or physics load/unload radii!
 	_view_distance_requested = view_dist
-	var changed := _ultra != (terrain_quality >= .99)
+	var tier := 3 if terrain_quality >= .99 else 2 if terrain_quality > .7 else 1 if terrain_quality > .2 else 0
+	var changed := _grove.tier != tier
+	_grove.set_tier(tier)
+	if _terrain_mat and DisplayServer.get_name() != "headless":
+		_set_surface_maps(tier)
 	_ultra = terrain_quality >= .99
-	_view_distance = minf(view_dist,1200.0 if _ultra else 940.0)
-	MAX_VISUAL_CHUNKS = 144 if _ultra else _regular_cap
+	_view_distance = view_dist if _ultra else minf(view_dist,940.0)
+	MAX_VISUAL_CHUNKS = 225 if _ultra else _regular_cap
 	if changed:
+		for entry in _vis_chunks.values():
+			if entry.has("patches"): _clear_meadow(entry)
 		for item in _foliage_regions.values():
 			item["node"].queue_free()
 		_foliage_regions.clear()
 	if _ultra and _terrain_mat and not _detail and DisplayServer.get_name() != "headless":
 		_detail = NoiseTexture2D.new()
-		_detail.width = 2048
-		_detail.height = 2048
+		_detail.width = 512
+		_detail.height = 512
 		_detail.seamless = true
 		_detail.generate_mipmaps = true
 		var noise := FastNoiseLite.new()
@@ -201,7 +210,7 @@ func apply_graphics_profile(view_dist: float, lod0_dist: float, lod1_dist: float
 	if _water_mat:
 		_water_mat.set_shader_parameter("quality_level", water_quality)
 	if _clouds_node:
-		_clouds_node.visible = show_clouds
+		_clouds_node.visible = false # Clouds are integrated in the panorama.
 	for entry in _foliage_regions.values():
 		var rnode := entry["node"] as Node3D
 		if rnode != null and is_instance_valid(rnode):
@@ -241,30 +250,25 @@ func get_perf_stats() -> Dictionary:
 		"last_build_ms": _last_build_ms,
 	}
 
+func _set_surface_maps(tier: int) -> void:
+	var suffix: String = ["256","512","",""][tier]
+	for key: String in ["grass","dirt","sand","rock","concrete"]:
+		var file := "meadow" if key=="grass" and suffix=="" else key+suffix
+		_terrain_mat.set_shader_parameter(key+"_tex",load("res://assets/dev64/"+file+".png"))
+		var use_map := tier>=2 or tier==1 and key in ["grass","concrete"]
+		_terrain_mat.set_shader_parameter(key+"_pbr",load("res://assets/dev64/"+key+"_pbr.png") if use_map else null)
+	for layer in ["forest","mud","earth"]:
+		_terrain_mat.set_shader_parameter(layer+"_tex",load("res://assets/dev65/"+layer+".jpg") if tier >= 2 else null)
+	var roads := get_node_or_null("RoadNetwork")
+	if roads and roads.has_method("set_surface_maps"):
+		roads.call("set_surface_maps",tier)
+
 func _init_shared_resources() -> void:
 	var terrain_shader := load("res://shaders/open_world_terrain.gdshader") as Shader
 	_terrain_mat = ShaderMaterial.new()
 	_terrain_mat.shader = terrain_shader
-	# One tileable linear map. RG slope, B micro-occlusion, A roughness.
-	var image := Image.create(64,64,false,Image.FORMAT_RGBA8)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 814
-	var heights := PackedFloat32Array()
-	for i in 4096:
-		heights.append(rng.randf())
-	for y in 64:
-		for x in 64:
-			var h := heights[y*64+x]
-			var dx := heights[y*64+(x+1)%64] - h
-			var dz := heights[((y+1)%64)*64+x] - h
-			image.set_pixel(x,y,Color(0.5+0.5*dx,0.5+0.5*dz,0.88+h*0.12,0.74+h*0.25))
-	image.generate_mipmaps()
-	_terrain_mat.set_shader_parameter("micro_map",ImageTexture.create_from_image(image))
-	_terrain_mat.set_shader_parameter("grass_tex", load("res://assets/map/textures/part3/grass_albedo.png"))
-	_terrain_mat.set_shader_parameter("dirt_tex", load("res://assets/map/textures/part3/dirt_albedo.png"))
-	_terrain_mat.set_shader_parameter("sand_tex", load("res://assets/map/textures/part3/sand_albedo.png"))
-	_terrain_mat.set_shader_parameter("rock_tex", load("res://assets/map/textures/part3/rock_albedo.png"))
-	_terrain_mat.set_shader_parameter("concrete_tex", load("res://assets/map/textures/part3/concrete_albedo.png"))
+	if DisplayServer.get_name() != "headless":
+		_set_surface_maps(_grove.tier)
 	_terrain_mat.set_shader_parameter("quality_level", 0.5)
 
 	var water_shader := load("res://shaders/mobile_water.gdshader") as Shader
@@ -434,6 +438,8 @@ func _process(delta: float) -> void:
 	# Priority 2: Apply completed visual chunks
 	var vis_done := 0
 	while vis_done < MAX_VIS_APPLY_PER_FRAME:
+		# Keep physics priority. Always service one queued chunk before deferring.
+		if vis_done>0 and Time.get_ticks_usec()-stream_start>2100: break
 		_mutex.lock()
 		var item: Dictionary = _ready_vis.pop_front() if not _ready_vis.is_empty() else {}
 		if not item.is_empty(): _inflight_vis.erase(item["key"])
@@ -449,6 +455,7 @@ func _process(delta: float) -> void:
 	# Priority 3: Apply completed foliage MultiMesh batches
 	var fol_done := 0
 	while fol_done < MAX_FOL_APPLY_PER_FRAME:
+		if _frame_counter%3!=0 and Time.get_ticks_usec()-stream_start>2600: break
 		_mutex.lock()
 		var item: Dictionary = _ready_fol.pop_front() if not _ready_fol.is_empty() else {}
 		if not item.is_empty(): _inflight_fol.erase(item["key"])
@@ -788,6 +795,8 @@ func _update_visual_streaming() -> void:
 				if _vis_chunks.has(key):
 					_vis_chunks[key]["last_used"] = _frame_counter
 					var cur_lod := int(_vis_chunks[key]["lod"])
+					if cur_lod==0 and _vis_chunks[key].has("patches"):
+						_sync_meadow(_vis_chunks[key],cam_pos,dist)
 					var want_lod := cur_lod
 					if is_hub:
 						want_lod = 0
@@ -813,6 +822,12 @@ func _update_visual_streaming() -> void:
 				if dist <= _foliage_distance + 144.0:
 					if _foliage_regions.has(key):
 						_foliage_regions[key]["last_used"] = _frame_counter
+						var region:Dictionary=_foliage_regions[key]
+						var edge:=_region_distance(key,cam_pos)
+						if region.has("far") and ((region.far and edge<_grove.card_distance()+38.) or (not region.far and edge>_grove.card_distance()+74.)):
+							region.node.queue_free()
+							_foliage_regions.erase(key)
+							_apply_foliage_data(region.data)
 					elif _empty_foliage_regions.has(key):
 						_foliage_requeue_avoided += 1
 					else:
@@ -910,6 +925,8 @@ func _compute_visual_chunk_data(key: Vector2i, lod: int) -> Dictionary:
 
 	var grid_v := PackedVector3Array()
 	var grid_c := PackedColorArray()
+	var grass_cells := PackedByteArray()
+	if lod == 0: grass_cells.resize(row*row)
 	grid_v.resize(row * row)
 	grid_c.resize(row * row)
 
@@ -922,17 +939,21 @@ func _compute_visual_chunk_data(key: Vector2i, lod: int) -> Dictionary:
 			var w := WorldData._get_biome_weights_with_road(x, z, rinfo.x, rinfo.y, rinfo.z > 0.5)
 			grid_v[gz * row + gx] = Vector3(x, y, z)
 			grid_c[gz * row + gx] = Color(w.x, w.y, w.z, w.w)
+			if lod == 0 and rinfo.x>rinfo.y*.5+2.25 and y>WorldData.WATER_LEVEL+.45 and y<76 and w.w<.32 and w.y<.41 and w.z<.52 and w.x<.52 and not (x>-44 and x< -8 and z< -228 and z> -417):
+				grass_cells[gz*row+gx] = 1
 
 	var main_tris := divs * divs * 6
 	var skirt_tris := divs * 4 * 6
-	var verts := PackedVector3Array()
-	var cols := PackedColorArray()
+	var verts := grid_v.duplicate()
+	var cols := grid_c.duplicate()
 	var norms := PackedVector3Array()
-	verts.resize(main_tris + skirt_tris)
-	cols.resize(main_tris + skirt_tris)
-	norms.resize(main_tris + skirt_tris)
-
-	var idx := 0
+	var indices := PackedInt32Array()
+	var idx := row*row
+	verts.resize(idx+skirt_tris)
+	cols.resize(idx+skirt_tris)
+	norms.resize(idx+skirt_tris)
+	indices.resize(main_tris+skirt_tris)
+	var cursor:=0
 	for gz in divs:
 		for gx in divs:
 			var i0 := gz * row + gx
@@ -943,13 +964,19 @@ func _compute_visual_chunk_data(key: Vector2i, lod: int) -> Dictionary:
 			var n1 := (v2 - v0).cross(v1 - v0).normalized()
 			var n2 := (v3 - v0).cross(v2 - v0).normalized()
 
-			verts[idx] = v0; cols[idx] = grid_c[i0]; norms[idx] = n1; idx += 1
-			verts[idx] = v1; cols[idx] = grid_c[i1]; norms[idx] = n1; idx += 1
-			verts[idx] = v2; cols[idx] = grid_c[i2]; norms[idx] = n1; idx += 1
-
-			verts[idx] = v0; cols[idx] = grid_c[i0]; norms[idx] = n2; idx += 1
-			verts[idx] = v2; cols[idx] = grid_c[i2]; norms[idx] = n2; idx += 1
-			verts[idx] = v3; cols[idx] = grid_c[i3]; norms[idx] = n2; idx += 1
+			norms[i0]+=n1+n2
+			norms[i1]+=n1
+			norms[i2]+=n1+n2
+			norms[i3]+=n2
+			indices[cursor]=i0
+			indices[cursor+1]=i1
+			indices[cursor+2]=i2
+			indices[cursor+3]=i0
+			indices[cursor+4]=i2
+			indices[cursor+5]=i3
+			cursor+=6
+	for j in idx: norms[j]=norms[j].normalized()
+	for j in skirt_tris: indices[cursor+j]=idx+j
 
 	# Vertical edge skirts hide cracks seamlessly across LOD0 <-> LOD1 <-> LOD2 transitions
 	var drop := Vector3(0.0, -SKIRT_DEPTH, 0.0)
@@ -967,7 +994,35 @@ func _compute_visual_chunk_data(key: Vector2i, lod: int) -> Dictionary:
 		var e0 := i * row + divs; var e1 := (i + 1) * row + divs
 		idx = _emit_skirt(verts, cols, norms, idx, grid_v[e0], grid_v[e1], grid_c[e0], grid_c[e1], drop, Vector3.RIGHT)
 
-	return {"key": key, "lod": lod, "verts": verts, "cols": cols, "norms": norms}
+	return {"key": key, "lod": lod, "indices":indices, "verts": verts, "cols": cols, "norms": norms,
+		"patches": _cached_meadow(key,grid_v,grass_cells,row) if lod==0 else {}}
+
+# Sample the rendered triangles. Reuse their heights and road mask without extra noise calls.
+static func _meadow(key: Vector2i, grid: PackedVector3Array, mask: PackedByteArray, row: int) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 46159 + key.x*991 + key.y*173
+	var patches := {}
+	for z in row-1:
+		for x in row-1:
+			var i := z*row+x
+			if mask[i]+mask[i+1]+mask[i+row]+mask[i+row+1] < 3:
+				continue
+			var a := grid[i]
+			if absf(a.y-grid[i+row+1].y)>2.7: continue
+			var cell := Vector2i(x/10,z/10)
+			for j in 3:
+				var u := rng.randf()
+				var v := rng.randf()
+				var p := a*(1-maxf(u,v))+grid[i+row+1]*minf(u,v)
+				p += grid[i+1 if u>v else i+row]*absf(u-v)
+				if mask[i]+mask[i+1]+mask[i+row]+mask[i+row+1] < 4:
+					var road := WorldData._get_road_info_raw(p.x,p.z)
+					if road.x<road.y*.5+2. or p.y<WorldData.WATER_LEVEL+.4 or WorldData.is_in_build_hub(p.x,p.z) or WorldData.is_in_industrial_zone(p.x,p.z): continue
+				p.y -= .035
+				var scale_factor := rng.randf_range(.7,1.35)
+				if not patches.has(cell): patches[cell] = []
+				patches[cell].append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(scale_factor*1.6,scale_factor,scale_factor*1.6)),p))
+	return patches
 
 static func _emit_skirt(verts: PackedVector3Array, cols: PackedColorArray, norms: PackedVector3Array, idx: int, a: Vector3, b: Vector3, ca: Color, cb: Color, drop: Vector3, n: Vector3) -> int:
 	var ad := a + drop
@@ -990,6 +1045,7 @@ func _apply_visual_chunk_data(data: Dictionary) -> void:
 	arrays[Mesh.ARRAY_VERTEX] = data["verts"]
 	arrays[Mesh.ARRAY_NORMAL] = data["norms"]
 	arrays[Mesh.ARRAY_COLOR] = data["cols"]
+	arrays[Mesh.ARRAY_INDEX] = data["indices"]
 
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
@@ -1008,6 +1064,11 @@ func _apply_visual_chunk_data(data: Dictionary) -> void:
 		_vis_chunks[key] = entry
 
 	(entry["mesh_node"] as MeshInstance3D).mesh = mesh
+	if DisplayServer.get_name() != "headless":
+		_clear_meadow(entry)
+		entry["patches"] = data.get("patches",{})
+		var focus := _collect_visual_focus()
+		_sync_meadow(entry,focus,_chunk_center(key).distance_to(focus))
 	entry["lod"] = lod
 	entry["last_used"] = _frame_counter
 	_last_build_ms = float(Time.get_ticks_usec() - t0) / 1000.0
@@ -1043,9 +1104,11 @@ func _scatter(key: Vector2i) -> Dictionary:
 	var rocks: Array[Transform3D] = []
 	var cacti: Array[Transform3D] = []
 
-	for _i in 32:
+	for _i in 244:
 		var x := rng.randf_range(min_x + 4.0, min_x + WorldData.CHUNK_SIZE - 4.0)
 		var z := rng.randf_range(min_z + 4.0, min_z + WorldData.CHUNK_SIZE - 4.0)
+		if (absf(x-460)<8 and z>710 and z<840):
+			continue
 		if WorldData.is_in_build_hub(x, z, 28.0) or WorldData.is_in_industrial_zone(x, z, 20.0):
 			continue
 		var rinfo := WorldData._get_road_info_raw(x, z)
@@ -1069,8 +1132,9 @@ func _scatter(key: Vector2i) -> Dictionary:
 			if rng.randf() < 0.55:
 				rocks.append(base_t.scaled_local(Vector3(rng.randf_range(1.0, 2.4), rng.randf_range(0.8, 1.8), rng.randf_range(1.0, 2.1))))
 		else:
-			var is_forest := (x > 260.0 and z < 320.0)
-			if is_forest or rng.randf() < 0.35:
+			var grove := sin(.038*x+.011*z) * cos(.025*z) + .46*sin(.061*z-.017*x)
+			var density := (.85 if x>260. and z<320. else .41) + .49*grove
+			if rng.randf() < density:
 				if rng.randf() < 0.62:
 					pines.append(base_t)
 				else:
@@ -1079,6 +1143,12 @@ func _scatter(key: Vector2i) -> Dictionary:
 				rocks.append(base_t)
 
 	return {"key": key, "pines": pines, "broads": broads, "rocks": rocks, "cacti": cacti}
+
+# Only build fine cells where the camera could see a full tree. Use the
+# nearest edge, not just the center, to keep diagonal approaches consistent.
+func _region_distance(key:Vector2i,focus:Vector2) -> float:
+	var gap:=(_chunk_center(key)-focus).abs()-Vector2.ONE*(WorldData.CHUNK_SIZE*.5)
+	return gap.max(Vector2.ZERO).length()
 
 func _apply_foliage_data(data: Dictionary) -> void:
 	var key: Vector2i = data["key"]
@@ -1092,23 +1162,21 @@ func _apply_foliage_data(data: Dictionary) -> void:
 		_empty_foliage_regions[key] = true
 		return
 
+	var far := _region_distance(key,_collect_visual_focus())>_grove.card_distance()+52.
 	var region_node := Node3D.new()
+	region_node.visible = show_trees
 	region_node.name = "Fol_%d_%d" % [key.x, key.y]
 	_foliage_root.add_child(region_node)
 
-	if not pines.is_empty():
-		_add_mm(region_node, _pine_trunk_mesh, pines, Vector3(0, 1.65, 0))
-		_add_mm(region_node, _pine_crown_mesh, pines, Vector3(0, 5.2, 0))
-	if not broads.is_empty():
-		_add_mm(region_node, _broad_trunk_mesh, broads, Vector3(0, 1.75, 0))
-		_add_mm(region_node, _broad_crown_mesh, broads, Vector3(0, 4.8, 0))
-	if not rocks.is_empty():
-		_add_mm(region_node, _rock_mesh, rocks, Vector3(0, 0.55, 0))
+	if DisplayServer.get_name() != "headless":
+		_grove.place(region_node,pines,"pine",_foliage_distance,far)
+		_grove.place(region_node,broads,"broad",_foliage_distance,far)
+		_grove.place(region_node,rocks,"rock",_foliage_distance)
 	if not cacti.is_empty():
 		_add_mm(region_node, _cactus_mesh, cacti, Vector3.ZERO)
 
-	_dress(region_node,data)
-	_foliage_regions[key] = {"node": region_node, "last_used": _frame_counter}
+	if not far: _dress(region_node,data)
+	_foliage_regions[key] = {"node": region_node, "last_used": _frame_counter, "far":far, "data":data}
 
 func _add_mm(parent: Node3D, mesh: Mesh, transforms: Array, local_offset: Vector3) -> void:
 	var mm := MultiMesh.new()
@@ -1200,9 +1268,9 @@ func _build_industrial_zone() -> void:
 
 	for lx in [-18.0, 18.0]:
 		for lz in [-10.0, 10.0]:
-			_add_static_box(ind, "CraneLeg", Vector3(lx, 10.0, 48.0 + lz), Vector3(1.6, 20.0, 1.6), _ind_steel_mat)
-	_add_static_box(ind, "CraneBeamFront", Vector3(0, 20.5, 38.0), Vector3(40.0, 2.0, 1.8), _ind_steel_mat, false)
-	_add_static_box(ind, "CraneBeamBack", Vector3(0, 20.5, 58.0), Vector3(40.0, 2.0, 1.8), _ind_steel_mat, false)
+			_add_static_box(ind, "CraneLeg", Vector3(lx - 26.0, 10.0, 68.0 + lz), Vector3(1.6, 20.0, 1.6), _ind_steel_mat)
+	_add_static_box(ind, "CraneBeamFront", Vector3(-26, 20.5, 58.0), Vector3(40.0, 2.0, 1.8), _ind_steel_mat, false)
+	_add_static_box(ind, "CraneBeamBack", Vector3(-26, 20.5, 78.0), Vector3(40.0, 2.0, 1.8), _ind_steel_mat, false)
 
 	_add_static_box(ind, "MachineryPad", Vector3(0, -0.05, 0), Vector3(240, 0.2, 210), _ind_concrete_mat, false)
 
@@ -1240,6 +1308,7 @@ var _scatters := {}
 var _stones := PackedVector3Array()
 var _grass_mesh: Mesh
 var _ultra := false
+var _grove := preload("res://scenes/world/grove.gd").new()
 var _detail: NoiseTexture2D
 var _regular_cap := 85
 
@@ -1340,16 +1409,84 @@ func _nature(kind: int) -> Mesh:
 			prev = ring
 	return st.commit()
 
+var show_grass := true
+var show_trees := true
+var _patch_cache:Dictionary={}
+var _patch_lock:=Mutex.new()
+
+# Worker threads publish immutable transforms. FIFO cap bounds retained memory
+# across map traversal and quality changes. Never share scene nodes with workers.
+func _cached_meadow(key:Vector2i, grid:PackedVector3Array, mask:PackedByteArray, row:int) -> Dictionary:
+	_patch_lock.lock()
+	var hit = _patch_cache.get(key)
+	_patch_lock.unlock()
+	if hit != null: return hit
+	var patches := _meadow(key,grid,mask,row)
+	_patch_lock.lock()
+	if _patch_cache.size()>=24: _patch_cache.erase(_patch_cache.keys()[0])
+	_patch_cache[key]=patches
+	_patch_lock.unlock()
+	return patches
+
+func _clear_meadow(entry:Dictionary) -> void:
+	if entry.has("grass"):
+		entry.grass.queue_free()
+		entry.erase("grass")
+		entry.erase("cells")
+
+func _sync_meadow(entry:Dictionary,focus:Vector2,dist:float) -> void:
+	if entry.patches.is_empty(): return
+	if dist > _grove.reach()+190.:
+		_clear_meadow(entry)
+		return
+	if not show_grass or dist>_grove.reach()+145.: return
+	if not entry.has("grass"):
+		entry.grass=Node3D.new()
+		entry.grass.visible=show_grass
+		entry.root.add_child(entry.grass)
+		entry.cells={}
+	var split:float=[19.,24.,30.,35.][_grove.tier]
+	for key in entry.patches:
+		var items:Array=entry.patches[key]
+		var pos:Vector3=items[0].origin
+		# Map origin -1500 lies half a cell away from a multiple of 40.
+		var center:=Vector2(roundf(pos.x/40.)*40.,roundf(pos.z/40.)*40.)
+		var d:=center.distance_to(focus)
+		var node:MultiMeshInstance3D=entry.cells.get(key)
+		if d>_grove.reach()+32.:
+			if node: node.visible=false
+			continue
+		if not node:
+			node=_grove.grass_cell(entry.grass,items)
+			entry.cells[key]=node
+		node.visible=true
+		_grove.grass_lod(node,d<split+ (7. if node.multimesh.visible_instance_count==-1 else 0.))
+
+func set_visual_probe(kind:String,active:bool) -> void:
+	if kind=="grass":
+		show_grass=active
+		for entry in _vis_chunks.values():
+			if entry.has("grass"): entry.grass.visible=active
+		for entry in _foliage_regions.values():
+			if entry.node.has_node("Understory"): entry.node.get_node("Understory").visible=active
+	elif kind=="trees":
+		show_trees=active
+		for entry in _foliage_regions.values(): entry.node.visible=active
+
 func _dress(region: Node3D, data: Dictionary) -> void:
 	var tufts: Array[Transform3D] = []
-	if _ultra:
+	if DisplayServer.get_name() != "headless":
 		for tr: Transform3D in data["pines"]+data["broads"]:
-			for i in 12:
+			for i: int in [1,2,3,4][_grove.tier]:
 				var p := tr.origin + Vector3.RIGHT.rotated(Vector3.UP,float(i)*2.4)*(.95+.25*i)
-				p.y = WorldData.get_height(p.x,p.z)-.04
+				p.y = tr.origin.y-.04 if i<2 else WorldData.get_height(p.x,p.z)-.04
 				tufts.append(Transform3D(Basis(Vector3.UP,float(i)),p))
 	if not tufts.is_empty():
-		_add_mm(region,_grass_mesh,tufts,Vector3.ZERO)
+		var cover:=Node3D.new()
+		cover.name="Understory"
+		cover.visible=show_grass
+		region.add_child(cover)
+		_grove.place(cover,tufts,"cover",_foliage_distance)
 
 # No per-tick particle nodes. Recycle up to eight brief tire trails.
 var _sprays: Array[GPUParticles3D] = []

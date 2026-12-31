@@ -7,10 +7,16 @@ import android.util.Log;
 
 // Called from the Godot render thread on setting changes and resume.
 public final class FramePolicy {
+    private static volatile int thermal = -1;
+    public static int getThermal() { return thermal; }
     public static void request(Activity activity, int fps) {
         if (activity == null) return;
         activity.runOnUiThread(() -> {
             try {
+                if (Build.VERSION.SDK_INT >= 29) {
+                    android.os.PowerManager pm = activity.getSystemService(android.os.PowerManager.class);
+                    if (pm != null) thermal = pm.getCurrentThermalStatus();
+                }
                 Window window = activity.getWindow();
                 View root = window.getDecorView();
                 Display screen = root.getDisplay();
@@ -26,8 +32,22 @@ public final class FramePolicy {
                 }
                 float target = fps<=0 ? highest : Math.min(fps,highest);
                 WindowManager.LayoutParams flags = window.getAttributes();
-                flags.preferredRefreshRate = match>0 ? match : highest;
-                window.setAttributes(flags);
+                float preference = match>0 ? match : highest;
+                int chosen = 0;
+                for (Display.Mode mode : screen.getSupportedModes()) {
+                    if (mode.getPhysicalWidth()==current.getPhysicalWidth() &&
+                        mode.getPhysicalHeight()==current.getPhysicalHeight() &&
+                        Math.abs(mode.getRefreshRate()-preference)<.51f) {
+                        chosen=mode.getModeId();
+                        break;
+                    }
+                }
+                if (Math.abs(flags.preferredRefreshRate-preference) > .1f ||
+                        flags.preferredDisplayModeId!=chosen) {
+                    flags.preferredDisplayModeId=chosen;
+                    flags.preferredRefreshRate = preference;
+                    window.setAttributes(flags);
+                }
                 if (Build.VERSION.SDK_INT>=30) vote(root,target);
                 Log.i("EnsembleHz","request="+fps+" target="+target+" active="+screen.getRefreshRate());
             } catch (RuntimeException e) { Log.w("EnsembleHz","Display preference unavailable",e); }

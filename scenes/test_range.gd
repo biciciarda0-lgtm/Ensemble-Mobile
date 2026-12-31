@@ -50,14 +50,21 @@ func _add_surface_pad(node_name: String, center: Vector3, size: Vector3, frictio
 	body.physics_material_override = phys
 
 	var col := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = size
-	col.shape = box
+	# Keep the grip surface flush with the continuous hub floor.
+	var hull := ConvexPolygonShape3D.new()
+	var corners:=PackedVector3Array()
+	for sx in [-1.,1.]:
+		for sz in [-1.,1.]:
+			corners.append(Vector3(sx*size.x*.5,-size.y*.5,sz*size.z*.5))
+			corners.append(Vector3(sx*size.x*.5,-center.y,sz*size.z*.5))
+	hull.points=corners
+	hull.margin=.001
+	col.shape = hull
 	col.position = center
 	body.add_child(col)
 
 	var bm := BoxMesh.new()
-	bm.size = Vector3(size.x, 0.06, size.z)
+	bm.size = Vector3(size.x, 0.02, size.z)
 	var mat := StandardMaterial3D.new()
 	var tex := load(tex_path) as Texture2D
 	if tex:
@@ -69,7 +76,7 @@ func _add_surface_pad(node_name: String, center: Vector3, size: Vector3, frictio
 	var mi := MeshInstance3D.new()
 	mi.mesh = bm
 	mi.material_override = mat
-	mi.position = Vector3(center.x, 0.03, center.z)
+	mi.position = Vector3(center.x, 0.001, center.z)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	body.add_child(mi)
 

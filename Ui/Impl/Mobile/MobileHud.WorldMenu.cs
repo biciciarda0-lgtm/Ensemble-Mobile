@@ -32,7 +32,7 @@ public partial class MobileHud
 			Visible = false,
 			MouseFilter = Control.MouseFilterEnum.Stop
 		};
-		_worldMenuPopup.AddThemeStyleboxOverride("panel", MakeStyle(new Color(0.07f, 0.09f, 0.14f, 0.96f), 12));
+		_worldMenuPopup.AddThemeStyleboxOverride("panel",Art("panels/dialog",24));
 		_worldMenuPopup.AnchorLeft = 0.0f;
 		_worldMenuPopup.AnchorTop = 0.0f;
 		_worldMenuPopup.OffsetLeft = 36;

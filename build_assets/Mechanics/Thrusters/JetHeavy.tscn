@@ -1,0 +1,107 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://build_assets/Mechanics/Thrusters/JetEngine.cs" id="1"]
+[sub_resource type="StandardMaterial3D" id="metal"]
+albedo_color = Color(0.16,0.22,0.29,1)
+metallic = 0.68
+roughness = 0.37
+[sub_resource type="StandardMaterial3D" id="rim"]
+albedo_color = Color(0.52,0.69,0.74,1)
+metallic = 0.75
+[sub_resource type="StandardMaterial3D" id="light"]
+shading_mode = 0
+albedo_color = Color(0.1,0.94,0.85,1)
+[sub_resource type="StandardMaterial3D" id="flame"]
+transparency = 1
+shading_mode = 0
+albedo_color = Color(0.23,0.78,1,0.68)
+[sub_resource type="CylinderMesh" id="Hull"]
+material = SubResource("metal")
+top_radius = 0.7124999999999999
+bottom_radius = 0.7124999999999999
+height = 1.925
+radial_segments = 16
+rings = 1
+[sub_resource type="CylinderMesh" id="Intake"]
+material = SubResource("rim")
+top_radius = 0.75
+bottom_radius = 0.72
+height = 0.25
+radial_segments = 16
+rings = 1
+[sub_resource type="CylinderMesh" id="Fan"]
+material = SubResource("metal")
+top_radius = 0.5625
+bottom_radius = 0.5625
+height = 0.03
+radial_segments = 16
+rings = 1
+[sub_resource type="CylinderMesh" id="Collar"]
+material = SubResource("light")
+top_radius = 0.72
+bottom_radius = 0.7124999999999999
+height = 0.13
+radial_segments = 16
+rings = 1
+[sub_resource type="CylinderMesh" id="Exhaust"]
+material = SubResource("rim")
+top_radius = 0.72
+bottom_radius = 0.51
+height = 0.42500000000000004
+radial_segments = 16
+rings = 1
+[sub_resource type="CylinderMesh" id="Glow"]
+material = SubResource("light")
+top_radius = 0.41250000000000003
+bottom_radius = 0.41250000000000003
+height = 0.012
+radial_segments = 16
+rings = 1
+[sub_resource type="CylinderMesh" id="Fire"]
+material = SubResource("flame")
+top_radius = 0.42000000000000004
+bottom_radius = 0
+height = 2.0749999999999997
+radial_segments = 16
+rings = 1
+[sub_resource type="BoxShape3D" id="box"]
+size = Vector3(1.5,1.5,2.5)
+[node name="Heavy Jet" type="StaticBody3D"]
+script = ExtResource("1")
+AssetId = 242
+AssetName = &"Heavy Jet"
+Description = &"W thrust / S cut. Exhaust points along +Z. Stops under water."
+Properties = Dictionary[StringName, Variant]({
+&"controlBus": 0,
+&"maxForce": 14000.0,
+&"powerUpKey": 87,
+&"powerDownKey": 83
+})
+MaxInstanceCount = 64
+Density = 74.0
+[node name="Collider" type="CollisionShape3D" parent="."]
+shape = SubResource("box")
+[node name="Plume" type="Node3D" parent="."]
+visible = false
+position = Vector3(0,0,1.25)
+[node name="Hull" type="MeshInstance3D" parent="."]
+transform = Transform3D(1,0,0,0,0,1,0,-1,0,0,0,-0.08750000000000001)
+mesh = SubResource("Hull")
+[node name="Intake" type="MeshInstance3D" parent="."]
+transform = Transform3D(1,0,0,0,0,1,0,-1,0,0,0,-1.125)
+mesh = SubResource("Intake")
+[node name="Fan" type="MeshInstance3D" parent="."]
+transform = Transform3D(1,0,0,0,0,1,0,-1,0,0,0,-1.2349999999999999)
+mesh = SubResource("Fan")
+[node name="Collar" type="MeshInstance3D" parent="."]
+transform = Transform3D(1,0,0,0,0,1,0,-1,0,0,0,0.75)
+mesh = SubResource("Collar")
+[node name="Exhaust" type="MeshInstance3D" parent="."]
+transform = Transform3D(1,0,0,0,0,1,0,-1,0,0,0,1.0374999999999999)
+mesh = SubResource("Exhaust")
+[node name="Glow" type="MeshInstance3D" parent="."]
+transform = Transform3D(1,0,0,0,0,1,0,-1,0,0,0,1.245)
+mesh = SubResource("Glow")
+[node name="Fire" type="MeshInstance3D" parent="Plume"]
+transform = Transform3D(1,0,0,0,0,1,0,-1,0,0,0,1.0374999999999999)
+mesh = SubResource("Fire")

@@ -21,7 +21,10 @@ public partial class MobileHud
 	private bool CanStartBuild => GSessionManager.IsActive && BuildMember && LocalPlot != null && !IsLocalPlayerSeated();
 	private Action? _pendingBuild;
 	private int? _buildTarget;
-	private ulong _idleReleaseAt;
+	private ulong _previewDeadline;
+	private int? _deleteTarget;
+	private Action? _afterRelease, _queuedAim;
+	private int? _switchTarget;
 	private int _waitPreview;
 
 	private void RequestGarage()
@@ -32,8 +35,21 @@ public partial class MobileHud
 	// Defer a tool gesture across the server confirmation and the first static preview.
 	private bool PrepareBuild(Action action)
 	{
-		if (_awaitingField != null || _editRequested != null || _pendingBuild != null) return true;
-		_idleReleaseAt = Time.GetTicksMsec() + 6000;
+		if (_awaitingField != null || _editRequested != null || _pendingBuild != null || _afterRelease != null) return true;
+		if (CanEditWorkshop && ToolCommon.LocalHandle?.HasRetainedField == true && !Engine.IsInPhysicsFrame())
+		{
+			_queuedAim ??= action;
+			return true;
+		}
+		if (CanEditWorkshop && ToolCommon.LocalHandle is { HasRetainedField: true } active &&
+		    AimAtInteractivePart() is { IsLive: true } retained && ToolCommon.IsHandleLocal(retained) &&
+		    active.IsRetainedFieldInstance(retained.InstanceId))
+		{
+			_switchTarget = retained.InstanceId;
+			_afterRelease = action;
+			_releaseRequested = active;
+			return true;
+		}
 		if (IsLocalPlotSpawned is not true) return false;
 		if (!CanStartBuild || ToolCommon.LocalHandle is not { } plot) return true;
 		_pendingBuild = action;
@@ -53,16 +69,29 @@ public partial class MobileHud
 	{
 		_releaseRequested = _editRequested = _awaitingField = null;
 		_requestedSeat = _editEpoch = null;
-		_pendingBuild = null;
+		_pendingBuild = _afterRelease = _queuedAim = null;
+		_switchTarget = _deleteTarget = null;
 		_buildTarget = null;
 		_waitPreview = 0;
-		_idleReleaseAt = 0;
 	}
 
 	// The HUD never writes physics bodies or uses the old reset-to-garage path.
 	// Wait for the confirmed transition before resolving a rebuilt seat by ID.
 	private void FieldPhysics()
 	{
+		if (_queuedAim is { } gestureToCheck)
+		{
+			_queuedAim = null;
+			if (CanStartBuild && !PanelOpen && !_loading) gestureToCheck();
+		}
+		if (_deleteTarget is int idToRemove)
+		{
+			_deleteTarget = null;
+			if (CanEditWorkshop && !_hand && GToolManager.IsEnabled<DestructTool>() &&
+			    AimAtInteractivePart() is { IsLive: false } partToRemove &&
+			    partToRemove.InstanceId == idToRemove && ToolCommon.IsHandleLocal(partToRemove))
+				GToolManager.Destruct.TryRemoveHovered();
+		}
 		if (_joinTarget)
 		{
 			_joinTarget = false;
@@ -76,25 +105,22 @@ public partial class MobileHud
 		}
 		if (_waitPreview > 0 && --_waitPreview == 0)
 		{
+			var ready = (CanEditWorkshop || IsLocalPlotSpawned is true) &&
+				(_buildTarget == null || AimAtInteractivePart() is { } aimed &&
+				 aimed.InstanceId == _buildTarget && ToolCommon.IsHandleLocal(aimed));
+			if (!ready && Time.GetTicksMsec() < _previewDeadline)
+			{
+				_waitPreview = 1;
+				return;
+			}
 			var gesture = _pendingBuild;
 			_pendingBuild = null;
-			if (CanEditWorkshop && (_buildTarget == null || AimAtInteractivePart() is { } aimed &&
-			    aimed.InstanceId == _buildTarget && ToolCommon.IsHandleLocal(aimed))) gesture?.Invoke();
 			_buildTarget = null;
+			if (ready) gesture?.Invoke();
+			else WorkshopMessage(L("Hedef değişti, tekrar seç.", "Target moved. Select again."));
 		}
-		if (IsPlotOwner is true && CanEditWorkshop && ToolCommon.LocalHandle is { } editing &&
-		    editing.LastBuildActivity != 0 && PlotHandle.IsStreaming)
-		{
-			_idleReleaseAt = Math.Max(_idleReleaseAt, editing.LastBuildActivity + 6000);
-			editing.LastBuildActivity = 0;
-		}
-		if (_idleReleaseAt != 0 && Time.GetTicksMsec() >= _idleReleaseAt && IsPlotOwner is true && CanEditWorkshop &&
-		    _workshopMode.Length == 0 && _garage?.Visible != true && !PanelOpen && !_loading && !_worldLoadInFlight &&
-		    _queuedVehicle == null && _pendingBuild == null && _awaitingField == null && LocalPlot is { Instances.Count: > 0 })
-		{
-			_idleReleaseAt = 0;
-			_releaseRequested = ToolCommon.LocalHandle;
-		}
+		// Only explicit release / seat entry starts physics. A pause in building
+		// must never drop a structure while the user is choosing another part.
 		var plot = _awaitingField ?? _editRequested ?? _releaseRequested;
 		if (plot is null) return;
 		if (!IsInstanceValid(plot) || !ReferenceEquals(ToolCommon.LocalHandle, plot) ||
@@ -163,17 +189,30 @@ public partial class MobileHud
 			}
 			return;
 		}
+		var continuation = _afterRelease;
+		var switchTarget = _switchTarget;
 		var seatId = _requestedSeat;
 		var pending = _pendingBuild;
 		var targetId = _buildTarget;
 		CancelFieldRequest();
+		if (_awaitingLive && continuation != null)
+		{
+			if (switchTarget == null) continuation();
+			else
+			{
+				_pendingBuild = continuation;
+				_buildTarget = switchTarget;
+				_previewDeadline = Time.GetTicksMsec() + 550;
+			_waitPreview = 2;
+			}
+		}
 		if (!_awaitingLive && pending != null)
 		{
 			_pendingBuild = pending;
 			_buildTarget = targetId;
-			_waitPreview = 3;
-			_idleReleaseAt = Time.GetTicksMsec() + 6000;
-			if (_hotbarAssetIds[_selectedHotbarSlot] is >= 0 and not 200 && !GToolManager.IsEnabled<ConstructTool>())
+			_previewDeadline = Time.GetTicksMsec() + 550;
+			_waitPreview = 2;
+			if (!_hand && _hotbarAssetIds[_selectedHotbarSlot] is >= 0 and not 200 && !GToolManager.IsEnabled<ConstructTool>())
 			{
 				GToolManager.Construct.SetAsset(_hotbarAssetIds[_selectedHotbarSlot]);
 				GToolManager.Toggle<ConstructTool>();

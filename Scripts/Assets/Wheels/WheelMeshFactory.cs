@@ -40,7 +40,7 @@ public static class WheelMeshFactory
 		if (_rubberMaterial is not null && GodotObject.IsInstanceValid(_rubberMaterial))
 			return _rubberMaterial;
 
-		var tex = GD.Load<Texture2D>("res://assets/textures/rubber_tire_tread.png");
+		var tex = Main.IsHeadlessServer ? null : GD.Load<Texture2D>("res://assets/dev65/rubber.jpg");
 		_rubberMaterial = new StandardMaterial3D
 		{
 			DiffuseMode = BaseMaterial3D.DiffuseModeEnum.Burley,
@@ -48,7 +48,11 @@ public static class WheelMeshFactory
 			ShadingMode = BaseMaterial3D.ShadingModeEnum.PerPixel,
 			AlbedoColor = new Color(0.24f, 0.24f, 0.26f),
 			AlbedoTexture = tex,
-			Roughness = 0.90f,
+			Roughness = 0.9f,
+			NormalEnabled = true,
+			NormalScale = .38f,
+			NormalTexture = Main.IsHeadlessServer ? null : GD.Load<Texture2D>("res://assets/dev65/rubber_NormalGL.jpg"),
+			RoughnessTexture = Main.IsHeadlessServer ? null : GD.Load<Texture2D>("res://assets/dev65/rubber_Roughness.jpg"),
 			Metallic = 0.04f,
 			Uv1Triplanar = true,
 			Uv1Scale = new Vector3(2.0f, 2.0f, 2.0f)
@@ -58,7 +62,7 @@ public static class WheelMeshFactory
 
 	public static StandardMaterial3D GetRimMaterial(WheelArchetype archetype)
 	{
-		var metalTex = GD.Load<Texture2D>("res://assets/textures/metal_brushed.png");
+		var metalTex = GD.Load<Texture2D>("res://assets/dev64/alloy.png");
 
 		return archetype switch
 		{

@@ -88,7 +88,7 @@ public partial class MobileHud
 			Visible = false,
 			MouseFilter = Control.MouseFilterEnum.Stop
 		};
-		_inventoryOverlay.AddThemeStyleboxOverride("panel", MakeStyle(new Color(0.06f, 0.08f, 0.12f, 0.96f), 14));
+		_inventoryOverlay.AddThemeStyleboxOverride("panel",Art("panels/window_wide",24));
 		_inventoryOverlay.AnchorLeft = 0.05f;
 		_inventoryOverlay.AnchorRight = 0.95f;
 		_inventoryOverlay.AnchorTop = 0.07f;
@@ -161,7 +161,7 @@ public partial class MobileHud
 			CustomMinimumSize = new Vector2(280, 0),
 			ClipContents = true
 		};
-		previewPanel.AddThemeStyleboxOverride("panel", MakeStyle(new Color(0.09f, 0.12f, 0.17f, 0.94f), 12));
+		previewPanel.AddThemeStyleboxOverride("panel",Art("panels/card_normal",24));
 		var previewVBox = new VBoxContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill };
 		previewVBox.AddThemeConstantOverride("separation", 8);
 		previewPanel.AddChild(previewVBox);
@@ -273,7 +273,7 @@ public partial class MobileHud
 		foreach (var child in _partGrid.GetChildren())
 			child.QueueFree();
 
-		var entries = GAssets.GetAll().Where(static a => a.Id != 200)
+		var entries = GAssets.GetAll()
 			.Select(static asset =>
 			{
 				var rawCat = GAssetManager.GetCategory(asset.Id);
@@ -297,8 +297,7 @@ public partial class MobileHud
 				SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
 				MouseFilter = Control.MouseFilterEnum.Stop
 			};
-			card.AddThemeStyleboxOverride("panel",
-				MakeStyle(isSelected ? new Color(0.18f, 0.42f, 0.72f, 0.96f) : new Color(0.11f, 0.14f, 0.20f, 0.90f), 10));
+			card.AddThemeStyleboxOverride("panel",Art("panels/dialog",24));
 
 			var vbox = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
 			vbox.AddThemeConstantOverride("separation", 4);
@@ -369,7 +368,7 @@ public partial class MobileHud
 		if (_previewInfoLabel is not null)
 		{
 			var rawDesc = GAssetManager.GetDescription(entry.AssetId);
-			var desc = MobileLanguage.DescribePart(entry.AssetId, rawDesc);
+			var desc = MobileLanguage.DescribePart(entry.AssetId, rawDesc ?? string.Empty);
 			var bounds = GAssetManager.GetBoundary(entry.AssetId).Size;
 			_previewInfoLabel.Text = string.Create(CultureInfo.InvariantCulture,
 				$"{bounds.X:0.0} × {bounds.Y:0.0} × {bounds.Z:0.0} m") +

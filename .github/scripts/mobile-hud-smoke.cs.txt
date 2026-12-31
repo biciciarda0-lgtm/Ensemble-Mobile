@@ -53,7 +53,15 @@ public partial class MobileHud
 			/ suv62.Single(x => x.AssetId == 202).Properties["ratio"].AsDouble();
 		Require(rear62 < 0 && suv62.Where(x => x.AssetId == 220).All(x => Math.Abs(Math.Abs(x.Properties["speed"].AsDouble()) + rear62) < 5), "4x4 shaft mismatch");
 		var truck62 = VehicleTemplateLibrary.CreateTruck6x6(Vector3.Zero);
-		Require(truck62.Count(x => x.AssetId == 224 && x.Properties["speed"].AsDouble() < 0) == 2 && truck62.Count(x => x.AssetId == 202 && x.Properties["ratio"].AsDouble() == 1) == 2, "truck axle ratios");
+		var truckMotors = truck62.Where(x => x.AssetId == 224).ToArray();
+		var truckReducers = truck62.Where(x => x.AssetId == 202).ToArray();
+		Require(truckMotors.Length == 2 && truckReducers.Length == 2, "truck drive pair count");
+		for (var axle = 0; axle < 2; axle++)
+		{
+			var reduction = truckReducers[axle].Properties["ratio"].AsDouble();
+			var shaftSpeed = truckMotors[axle].Properties["speed"].AsDouble();
+			Require(Math.Abs(reduction - 1.2) < .001 && Math.Abs(shaftSpeed / reduction + 145) < .1, "truck axle ratios");
+		}
 		var loader = VehicleTemplateLibrary.CreateHydraulicLoader(Vector3.Zero);
 		var servos = loader.Where(s => s.AssetId == 15).ToArray();
 		Require(servos.Length == 2, "pair count");
@@ -129,6 +137,7 @@ public partial class MobileHud
 			if (_garage?.IsVisibleInTree() != true) throw new InvalidOperationException("Tune did not open");
 			CloseGarage();
 			SetProcess(false); // Keep the simulated seat state for two layout frames.
+			SetPhysicsProcess(false); // The seat state is now also refreshed on physics ticks.
 			SetDriving(true);
 			await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
 			await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
@@ -156,6 +165,7 @@ public partial class MobileHud
 				throw new InvalidOperationException("Release affected another finger");
 			FitDisplay();
 			SetDriving(false);
+			SetPhysicsProcess(true);
 			if (TouchInput.HeldKeys.Count != 0 || !_joystickArea.Visible || _drive.Visible)
 				throw new InvalidOperationException("Controls did not reset");
 			SetWorldMenuVisible(true);

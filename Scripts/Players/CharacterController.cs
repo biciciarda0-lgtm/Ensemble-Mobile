@@ -25,6 +25,8 @@ public partial class CharacterController : CharacterBody3D
 	private CollisionShape3D? _collider;
 	private CapsuleShape3D? _capsule;
 	private Node3D? _meshNode;
+	private bool _flightPose;
+	internal void PlayBuildPose() => _meshNode?.SetMeta("build_until", (long)Time.GetTicksMsec() + 380L);
 	private CapsuleShape3D? _standCheckShape;
 	private PhysicsShapeQueryParameters3D? _standCheckQuery;
 	private bool _crouchKeyToggleHeld;
@@ -108,6 +110,12 @@ public partial class CharacterController : CharacterBody3D
 		Visible = !isFirstPerson;
 
 		_stepLag = Mathf.MoveToward(_stepLag, 0, (float)delta * 3.8f);
+		var flight = TouchInput.Flying && !IsSeated;
+		if (_flightPose != flight)
+		{
+			_flightPose = flight;
+			_meshNode?.SetMeta("flight", flight);
+		}
 		if (IsSeated)
 		{
 			TouchInput.Flying = false;
@@ -170,7 +178,16 @@ public partial class CharacterController : CharacterBody3D
 		if (isFirstPerson && !IsMovementPausedForFreeCam)
 			Rotation = Rotation with { Y = Mathf.Wrap(cameraYaw + float.Pi, -float.Pi, float.Pi) };
 
-		if (TouchInput.Flying)
+		var depth = EnsembleRoot.Scripts.Creations.WaterPhysics.Height - GlobalPosition.Y;
+		var swimming = depth > -.12f && !TouchInput.Flying;
+		if (swimming)
+		{
+			var verticalInput = InputSink.IsSunk || IsMovementPausedForFreeCam ? 0 :
+				(TouchInput.JumpPressed || Input.IsActionPressed(JumpAction) ? 1 : 0) - (wantsCrouch ? 1 : 0);
+			var verticalTarget = verticalInput != 0 ? 2.8f * verticalInput : Math.Clamp(depth * 4f, -.75f, 1.6f);
+			velocity = Velocity.MoveToward(new Vector3(velocity.X * .5f, verticalTarget, velocity.Z * .5f), 12f * (float)delta);
+		}
+		else if (TouchInput.Flying)
 		{
 			var vertical = InputSink.IsSunk || IsMovementPausedForFreeCam ? 0 :
 				(TouchInput.JumpPressed ? 1 : 0) - (TouchInput.Descend ? 1 : 0);
@@ -183,8 +200,8 @@ public partial class CharacterController : CharacterBody3D
 		Velocity = velocity;
 		MoveAndSlide();
 
-		if (!TouchInput.Flying) PressOnFloor();
-		if (IsOnFloor() && !TouchInput.Flying && inputDirection != Vector2.Zero)
+		if (!TouchInput.Flying && !swimming) PressOnFloor();
+		if (!swimming && IsOnFloor() && !TouchInput.Flying && inputDirection != Vector2.Zero)
 		{
 			var travel = GetPositionDelta();
 			_stride += new Vector2(travel.X, travel.Z).Length();

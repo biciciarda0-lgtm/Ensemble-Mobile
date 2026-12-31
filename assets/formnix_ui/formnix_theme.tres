@@ -1,0 +1,106 @@
+[gd_resource type="Theme" load_steps=14 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/formnix_ui/controls/button_disabled.png" id="tex_button_disabled"]
+[ext_resource type="Texture2D" path="res://assets/formnix_ui/controls/button_normal.png" id="tex_button_normal"]
+[ext_resource type="Texture2D" path="res://assets/formnix_ui/controls/button_pressed.png" id="tex_button_pressed"]
+[ext_resource type="Texture2D" path="res://assets/formnix_ui/controls/button_selected.png" id="tex_button_selected"]
+[ext_resource type="Texture2D" path="res://assets/formnix_ui/panels/dialog.png" id="tex_panel"]
+
+[sub_resource type="StyleBoxTexture" id="style_normal"]
+texture = ExtResource("tex_button_normal")
+texture_margin_left = 38.0
+texture_margin_top = 38.0
+texture_margin_right = 38.0
+texture_margin_bottom = 38.0
+content_margin_left = 14.0
+content_margin_right = 14.0
+content_margin_top = 8.0
+content_margin_bottom = 8.0
+
+[sub_resource type="StyleBoxTexture" id="style_pressed"]
+texture = ExtResource("tex_button_pressed")
+texture_margin_left = 38.0
+texture_margin_top = 38.0
+texture_margin_right = 38.0
+texture_margin_bottom = 38.0
+content_margin_left = 14.0
+content_margin_right = 14.0
+content_margin_top = 8.0
+content_margin_bottom = 8.0
+
+[sub_resource type="StyleBoxTexture" id="style_hover"]
+texture = ExtResource("tex_button_normal")
+texture_margin_left = 38.0
+texture_margin_top = 38.0
+texture_margin_right = 38.0
+texture_margin_bottom = 38.0
+content_margin_left = 14.0
+content_margin_right = 14.0
+content_margin_top = 8.0
+content_margin_bottom = 8.0
+
+[sub_resource type="StyleBoxTexture" id="style_disabled"]
+texture = ExtResource("tex_button_disabled")
+texture_margin_left = 38.0
+texture_margin_top = 38.0
+texture_margin_right = 38.0
+texture_margin_bottom = 38.0
+content_margin_left = 14.0
+content_margin_right = 14.0
+content_margin_top = 8.0
+content_margin_bottom = 8.0
+
+[sub_resource type="StyleBoxFlat" id="style_focus"]
+bg_color = Color(0, 0, 0, 0)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.1, 0.75, 0.8, 1)
+corner_radius_top_left = 9
+corner_radius_top_right = 9
+corner_radius_bottom_left = 9
+corner_radius_bottom_right = 9
+
+[sub_resource type="StyleBoxFlat" id="style_panel"]
+bg_color = Color(0.08, 0.11, 0.14, 0.94)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.25, 0.3, 0.34, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_left = 10
+corner_radius_bottom_right = 10
+content_margin_left = 16.0
+content_margin_right = 16.0
+content_margin_top = 12.0
+content_margin_bottom = 12.0
+
+[sub_resource type="StyleBoxFlat" id="progress_background"]
+bg_color = Color(0.15, 0.19, 0.22, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_left = 6
+corner_radius_bottom_right = 6
+
+[sub_resource type="StyleBoxFlat" id="progress_fill"]
+bg_color = Color(0.0, 0.70, 0.76, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_left = 6
+corner_radius_bottom_right = 6
+[resource]
+default_font_size = 20
+Button/colors/font_color = Color(0.92, 0.94, 0.95, 1)
+Button/colors/font_disabled_color = Color(0.48, 0.52, 0.56, 1)
+Button/styles/normal = SubResource("style_normal")
+Button/styles/pressed = SubResource("style_pressed")
+Button/styles/hover = SubResource("style_hover")
+Button/styles/disabled = SubResource("style_disabled")
+Button/styles/focus = SubResource("style_focus")
+Panel/styles/panel = SubResource("style_panel")
+PanelContainer/styles/panel = SubResource("style_panel")
+ProgressBar/styles/background = SubResource("progress_background")
+ProgressBar/styles/fill = SubResource("progress_fill")

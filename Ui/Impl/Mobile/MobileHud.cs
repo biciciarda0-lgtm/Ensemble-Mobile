@@ -43,8 +43,8 @@ public partial class MobileHud : Node, IAutoload
 	private const float JoystickDeadzone = 0.12f;
 
 	private static readonly Color PanelBg = new(0.08f, 0.10f, 0.14f, 0.78f);
-	private static readonly Color ButtonBg = new(0.14f, 0.18f, 0.24f, 0.85f);
-	private static readonly Color ActiveBg = new(0.20f, 0.52f, 0.90f, 0.95f);
+	private static readonly Color ButtonBg = new(0.065f, 0.115f, 0.15f, 0.75f);
+	private static readonly Color ActiveBg = new(0.015f, 0.57f, 0.54f, 0.86f);
 	private static readonly Color DangerBg = new(0.72f, 0.20f, 0.22f, 0.90f);
 	private static readonly Color AccentBg = new(0.16f, 0.62f, 0.42f, 0.92f);
 
@@ -216,6 +216,7 @@ public partial class MobileHud : Node, IAutoload
 	}
 	public override void _Process(double delta)
 	{
+		RoadEffects();
 		_refreshCheck += delta;
 		if (_refreshCheck >= 2)
 		{
@@ -281,7 +282,7 @@ public partial class MobileHud : Node, IAutoload
 		{
 			_lastStatsFps = fpsInt;
 			_lastStatsRes = res;
-			_statsLabel.Text = string.Create(CultureInfo.InvariantCulture, $"{fpsInt} FPS | {res}");
+			if (_statsLabel is not null) _statsLabel.Text = string.Create(CultureInfo.InvariantCulture, $"{fpsInt} FPS | {res}");
 		}
 		RefreshBuildAuxState();
 	}
@@ -309,6 +310,7 @@ public partial class MobileHud : Node, IAutoload
 		CancelFieldRequest();
 		CleanupChat();
 		_liveLift.Clear();
+		_hand = true;
 		ClearPendingVehicleRequests();
 		StopFeedbackAudio();
 		if (_guide != null) _guide.Visible=false;
@@ -342,7 +344,7 @@ public partial class MobileHud : Node, IAutoload
 
 	private void EquipAfterClaim()
 	{
-		if (IsInsideTree() && IsLocalPlotSpawned is false && _assetsLoaded && _hotbarAssetIds[_selectedHotbarSlot] >= 0)
+		if (!_hand && IsInsideTree() && IsLocalPlotSpawned is false && _assetsLoaded && _hotbarAssetIds[_selectedHotbarSlot] >= 0)
 			EquipAsset(_hotbarAssetIds[_selectedHotbarSlot]);
 	}
 
@@ -423,9 +425,11 @@ public partial class MobileHud : Node, IAutoload
 		BuildActionButtons(_playLayer);
 		BuildBuildAuxBar(_playLayer);
 		BuildHotbar(_playLayer);
+		BuildQuickTools(_playLayer);
 		BuildGarage(_playLayer, _root);
 		BuildWorkshop(_playLayer);
 		BuildTelemetryPanel(_playLayer);
+		BuildRoadKit(_playLayer);
 		BuildKit(_root);
 		BuildInventoryOverlay(_root);
 		BuildPauseOverlay(_root);
@@ -553,7 +557,7 @@ public partial class MobileHud : Node, IAutoload
 		topBar.AddChild(_cameraButton);
 
 		var statsPanel = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-		statsPanel.AddThemeStyleboxOverride("panel", MakeStyle(PanelBg, 8));
+		statsPanel.AddThemeStyleboxOverride("panel",Art("panels/dialog",24));
 		_lastStatsFps = -1;
 		_lastStatsRes = null;
 		_statsLabel = new Label
@@ -755,7 +759,7 @@ public partial class MobileHud : Node, IAutoload
 		_deleteButton = MakeButton("DEL", 106, 64, DangerBg);
 		_deleteButton.ButtonDown += () => { _deleteHeld = true; _deleteDelay = .58; OnDeletePressed(); };
 		_deleteButton.ButtonUp += () => _deleteHeld = false;
-		_actionGrid.AddChild(_deleteButton);
+		
 
 		_placeButton = MakeButton("PLACE", 106, 64, ActiveBg);
 		_placeButton.ButtonDown += () =>
@@ -766,6 +770,7 @@ public partial class MobileHud : Node, IAutoload
 		};
 		_placeButton.ButtonUp += () => _placeHeld = false;
 		_actionGrid.AddChild(_placeButton);
+		_actionGrid.AddChild(_deleteButton);
 
 		var useBtn = MakeButton("EXIT SEAT", 118, 56, ButtonBg);
 		useBtn.Pressed += OnUsePressed;
@@ -871,9 +876,9 @@ public partial class MobileHud : Node, IAutoload
 	private SymmetryAxes? _lastSymmetryAxes;
 	private BatchBuildMode? _lastBatchMode;
 	private bool? _lastBuildAuxTurkish;
-	private StyleBoxFlat? _buildAuxNormalStyle;
-	private StyleBoxFlat? _buildAuxActiveStyle;
-	private StyleBoxFlat? _buildAuxDangerStyle;
+	private StyleBox? _buildAuxNormalStyle;
+	private StyleBox? _buildAuxActiveStyle;
+	private StyleBox? _buildAuxDangerStyle;
 
 	private void RefreshBuildAuxState()
 	{
@@ -916,11 +921,13 @@ public partial class MobileHud : Node, IAutoload
 		var inBuild = !seated && LocalPlot != null;
 		if (_crouchButton is null || _jump is null) return;
 		_crouchButton.Visible = _jump.Visible = !seated;
-		_actionGrid!.Visible = inBuild && _workshopMode.Length == 0;
+		_actionGrid!.Visible = inBuild && !_hand && _workshopMode.Length == 0;
+		if (_quickTools != null) _quickTools.Visible = inBuild || TouchInput.RemoteActive;
+		RefreshQuickTools();
 		_inventoryKey.Visible = !seated;
 		if (_playLayer?.GetNodeOrNull<Control>("Hotbar") is { } bar) bar.Visible = inBuild;
 		if (_buildAuxBar != null) _buildAuxBar.Visible = inBuild;
-		if (_rotateAxisBar != null) _rotateAxisBar.Visible = inBuild;
+		if (_rotateAxisBar != null) _rotateAxisBar.Visible = inBuild && !_hand && _workshopMode.Length == 0;
 		_history.Visible = inBuild;
 		_toolsKey.Visible = inBuild;
 		ApplyControlLayout();
@@ -966,7 +973,7 @@ public partial class MobileHud : Node, IAutoload
 			Visible = false,
 			MouseFilter = Control.MouseFilterEnum.Stop
 		};
-		_pauseOverlay.AddThemeStyleboxOverride("panel", MakeStyle(new Color(0.06f, 0.08f, 0.12f, 0.96f), 12));
+		_pauseOverlay.AddThemeStyleboxOverride("panel",Art("panels/window_medium",24));
 		_pauseOverlay.AnchorLeft = 0.14f;
 		_pauseOverlay.AnchorRight = 0.86f;
 		_pauseOverlay.AnchorTop = 0.08f;
@@ -1067,6 +1074,23 @@ public partial class MobileHud : Node, IAutoload
 		}
 		else timing.AddChild(sync);
 		timing.AddChild(new Label { Text = L("Tek oyuncu fiziği", "Solo physics") });
+		var climate = new HFlowContainer();
+		vbox.AddChild(climate);
+		void ChooseWorld(string key, string[] choices)
+		{
+			var current=Math.Clamp(UserData.GetValue(Section,key,0).AsInt32(),0,2);
+			Engine.Singleton.SetMeta(key,current);
+			var select=MakeButton(choices[current],268,48,ButtonBg);
+			climate.AddChild(select);
+			select.Pressed+=()=>{
+				current=(current+1)%3;
+				select.Text=choices[current];
+				Engine.Singleton.SetMeta(key,current);
+				UserData.SetValue(Section,key,current);
+			};
+		}
+		ChooseWorld("formnix_day",[L("Saat • Döngü","Time • Cycle"),L("Saat • Gündüz","Time • Day"),L("Saat • Gece","Time • Night")]);
+		ChooseWorld("formnix_weather",[L("Hava • Otomatik","Weather • Auto"),L("Hava • Açık","Weather • Clear"),L("Hava • Yağmur","Weather • Rain")]);
 		var rates = new ButtonGroup();
 		foreach (var hz in new[] {60,90,120})
 		{
@@ -1410,8 +1434,7 @@ public partial class MobileHud : Node, IAutoload
 				if (btn.Icon is null) _thumbnailCache?.Request(id);
 				else btn.Text = "";
 			}
-			var bg = i == _selectedHotbarSlot && !_isDestructMode ? ActiveBg : ButtonBg;
-			btn.AddThemeStyleboxOverride("normal", MakeStyle(bg, 8));
+			btn.AddThemeStyleboxOverride("normal", Art(!_hand && i==_selectedHotbarSlot && !_isDestructMode ? "controls/slot_selected":"controls/slot_normal",12));
 		}
 	}
 
@@ -1429,7 +1452,11 @@ public partial class MobileHud : Node, IAutoload
 
 	private void EquipAsset(int assetId)
 	{
-		if (assetId == 200 || PrepareBuild(() => EquipAsset(assetId))) return;
+		_hand = false;
+		if (_workshopMode.Length > 0) SetWorkshopMode("");
+		RefreshHudModeVisibility();
+		RefreshHotbarVisuals();
+		if (PrepareBuild(() => EquipAsset(assetId))) return;
 		_isDestructMode = false;
 		if (LocalPlot is null)
 		{
@@ -1462,7 +1489,7 @@ public partial class MobileHud : Node, IAutoload
 
 	private void OnPlacePressed()
 	{
-		if (PrepareBuild(OnPlacePressed)) return;
+		if (_hand || PrepareBuild(OnPlacePressed)) return;
 		if (LocalPlot is null)
 		{
 			OnClaimPlotPressed();
@@ -1479,11 +1506,19 @@ public partial class MobileHud : Node, IAutoload
 
 		_isDestructMode = false;
 		RefreshHotbarVisuals();
+		if (EnsembleRoot.Scripts.Players.PlayerManager.Instance?.LocalHandle?.Body is EnsembleRoot.Scripts.Players.CharacterController avatar)
+			avatar.PlayBuildPose();
 		GToolManager.Construct.TryPlace();
 	}
 
 	private void OnDeletePressed()
 	{
+		if (_hand) return;
+		if (!Engine.IsInPhysicsFrame())
+		{
+			_queuedAim ??= OnDeletePressed;
+			return;
+		}
 		if (PrepareBuild(OnDeletePressed)) return;
 		if (LocalPlot is null)
 			return;
@@ -1491,6 +1526,9 @@ public partial class MobileHud : Node, IAutoload
 		if (!GToolManager.IsEnabled<DestructTool>())
 		{
 			GToolManager.Toggle<DestructTool>();
+			// DestructTool needs an updated ray. Never reuse a previous selection.
+			if (AimAtInteractivePart() is { IsLive: false } hit && ToolCommon.IsHandleLocal(hit))
+				_deleteTarget = hit.InstanceId;
 			_isDestructMode = true;
 			RefreshHotbarVisuals();
 			return;
@@ -1551,31 +1589,29 @@ public partial class MobileHud : Node, IAutoload
 		btn.ButtonDown += Feedback;
 		btn.AddThemeStyleboxOverride("normal", MakeStyle(bg, 8));
 		btn.AddThemeStyleboxOverride("hover", MakeStyle(bg.Lightened(0.1f), 8));
-		btn.AddThemeStyleboxOverride("pressed", MakeStyle(bg.Darkened(0.18f), 8));
+		btn.AddThemeStyleboxOverride("pressed", Art("controls/button_pressed",16));
+		btn.AddThemeStyleboxOverride("disabled",Art("controls/button_disabled",16));
 		return btn;
 	}
 
-	private static StyleBoxFlat MakeStyle(Color color, int radius) =>
-		new()
-		{
-			BgColor = color,
-			CornerRadiusTopLeft = radius,
-			CornerRadiusTopRight = radius,
-			CornerRadiusBottomLeft = radius,
-			CornerRadiusBottomRight = radius,
-			ContentMarginLeft = 8,
-			ContentMarginRight = 8,
-			ContentMarginTop = 6,
-			ContentMarginBottom = 6
-		};
-
-	private static StyleBoxFlat MakeCircleStyle(Color color, int radius) =>
-		new()
-		{
-			BgColor = color,
-			CornerRadiusTopLeft = radius,
-			CornerRadiusTopRight = radius,
-			CornerRadiusBottomLeft = radius,
-			CornerRadiusBottomRight = radius
-		};
+	private const string SkinRoot = "res://assets/formnix_ui/";
+	private static readonly Dictionary<string, StyleBoxTexture> ArtCache = [];
+	private static StyleBoxTexture Art(string name, int edge=0)
+	{
+		if(ArtCache.TryGetValue(name,out var old) && GodotObject.IsInstanceValid(old)) return old;
+		var tex=GD.Load<Texture2D>(SkinRoot+name+".png");
+		var box=new StyleBoxTexture { Texture=tex,
+			TextureMarginLeft=edge,TextureMarginRight=edge,TextureMarginTop=edge,TextureMarginBottom=edge,
+			ContentMarginLeft=edge>0?8:0, ContentMarginRight=edge>0?8:0,
+			ContentMarginTop=edge>0?5:0, ContentMarginBottom=edge>0?5:0 };
+		return ArtCache[name]=box;
+	}
+	private static StyleBox MakeStyle(Color color,int radius)
+	{
+		if (color.R>color.G*1.35f || color.B>color.G*1.6f && color.B>.58f)
+			return new StyleBoxFlat { BgColor=color,CornerRadiusTopLeft=10,CornerRadiusTopRight=10,CornerRadiusBottomLeft=10,CornerRadiusBottomRight=10 };
+		return Art(color.G>color.R*1.5f && color.G>.32f ? "controls/button_selected":"controls/button_normal",16);
+	}
+	private static StyleBox MakeCircleStyle(Color color,int radius) =>
+		Art(color.A>.4f ? "driving/joystick_thumb":"driving/joystick_base");
 }

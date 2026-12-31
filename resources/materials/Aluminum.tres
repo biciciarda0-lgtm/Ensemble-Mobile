@@ -1,12 +1,19 @@
 [gd_resource type="Resource" script_class="AssetMaterial" format=3 uid="uid://dlwou2qaklyve"]
 
 [ext_resource type="Script" uid="uid://ctgp55iclfbsa" path="res://Scripts/Assets/Materials/AssetMaterial.cs" id="1_script"]
-[ext_resource type="Texture2D" path="res://assets/textures/metal_brushed.png" id="2_tex"]
+[ext_resource type="Texture2D" path="res://assets/dev64/alloy.png" id="2_tex"]
+
+[ext_resource type="Texture2D" path="res://assets/dev64/alloy_n.png" id="3_n"]
+[ext_resource type="Texture2D" path="res://assets/dev64/alloy_r.png" id="4_r"]
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_aluminum"]
 albedo_texture = ExtResource("2_tex")
 metallic = 0.45
 roughness = 0.35
+normal_enabled = true
+normal_scale = 0.35
+normal_texture = ExtResource("3_n")
+roughness_texture = ExtResource("4_r")
 uv1_scale = Vector3(2, 2, 2)
 uv1_triplanar = true
 

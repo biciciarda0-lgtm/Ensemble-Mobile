@@ -54,7 +54,7 @@ public partial class MobileHud
 		root.AddChild(_kit);
 		_kit.SetAnchorsPreset(Control.LayoutPreset.Center);
 		_kit.OffsetLeft=-335; _kit.OffsetRight=335; _kit.OffsetTop=-310; _kit.OffsetBottom=310;
-		_kit.AddThemeStyleboxOverride("panel",MakeStyle(new Color(.055f,.09f,.14f,.98f),24));
+		_kit.AddThemeStyleboxOverride("panel",Art("panels/dialog",24));
 		var col=new VBoxContainer { Alignment=BoxContainer.AlignmentMode.Center };
 		col.AddThemeConstantOverride("separation",14);
 		_kit.AddChild(col);
@@ -109,6 +109,18 @@ public partial class MobileHud
 	private Texture2D Symbol(string key)
 	{
 		if (_symbols.TryGetValue(key,out var tex)) return tex;
+		var asset=key switch {
+			"world"=>"multiplayer","tools"=>"mechanics","pad"=>"remote","block"=>"place_block",
+			"bag"=>"inventory","bin"=>"remove_block","exit"=>"exit_seat","rotate"=>"rotate_block",
+			_=>key };
+		var file=SkinRoot+"icons/"+asset+".png";
+		if (ResourceLoader.Exists(file))
+		{
+			var icon=GD.Load<Texture2D>(file).GetImage();
+			if(icon.IsCompressed()) icon.Decompress();
+			icon.Resize(48,48,Image.Interpolation.Lanczos);
+			return _symbols[key]=ImageTexture.CreateFromImage(icon);
+		}
 		string path=key switch
 		{
 			"menu"=>"M5 7H27 M5 16H27 M5 25H27",
@@ -129,6 +141,7 @@ public partial class MobileHud
 			"down"=>"M5 5L16 16 27 5 M5 15L16 26 27 15",
 			"left"=>"M22 5L10 16 22 27",
 			"right"=>"M10 5L22 16 10 27",
+			"hand"=>"M7 16V8Q9 5 11 8V15V5Q13 2 15 5V14V4Q17 1 19 4V15V7Q21 4 23 7V19L26 15Q31 14 28 20L22 28H12L4 19Q3 15 7 16Z",
 			"lift"=>"M4 27H28 M6 21H26 M16 21V4 M9 11L16 4 23 11",
 			"wire"=>"M5 5H11V11H5Z M21 21H27V27H21Z M8 11V16H24V21",
 			"pad"=>"M4 12Q5 8 11 9H21Q27 8 28 12L30 23 27 25 21 20H11L5 25 2 23Z M8 15H14 M11 12V18 M21 16H22 M24 13H25",

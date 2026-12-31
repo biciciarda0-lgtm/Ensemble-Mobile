@@ -26,7 +26,7 @@ public partial class MobileHud
 			MouseFilter = Control.MouseFilterEnum.Stop,
 			ClipContents = true
 		};
-		_telemetryPanel.AddThemeStyleboxOverride("panel", MakeStyle(new Color(0.04f, 0.07f, 0.11f, 0.88f), 10));
+		_telemetryPanel.AddThemeStyleboxOverride("panel",Art("panels/dialog",24));
 		_telemetryPanel.AnchorLeft = 1.0f;
 		_telemetryPanel.AnchorRight = 1.0f;
 		_telemetryPanel.AnchorTop = 0.0f;

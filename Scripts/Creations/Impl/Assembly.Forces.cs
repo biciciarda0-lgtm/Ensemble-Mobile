@@ -36,6 +36,18 @@ public partial class Assembly
 	// creation should fall asleep.
 	internal void EndTick()
 	{
+		if (IsFree && !Sleeping && float.IsFinite(WaterPhysics.Height))
+		{
+			var surface = WaterPhysics.Height;
+			var centerY = _state?.Transform.Origin.Y ?? GlobalPosition.Y;
+			var radius = Math.Max(.15f, Bounds.Size.Y * .5f);
+			if (centerY < surface + radius)
+			{
+				var submerged = WaterPhysics.Immersion(centerY, radius, surface);
+				// Partial displacement. Limit drag impulses during high speed water entry.
+				Force += (Vector3.Up * 7.5f - State.LinearVelocity.LimitLength(32f) * 2.4f) * (_mass * submerged);
+			}
+		}
 		_state = null;
 
 		if (Force != Vector3.Zero)

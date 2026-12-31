@@ -31,18 +31,31 @@ public partial class MobileHud
 		root.AddChild(_launch);
 		_launch.SetAnchorsPreset(Control.LayoutPreset.FullRect);
 
-		var center = new CenterContainer { MouseFilter = Control.MouseFilterEnum.Stop };
+		EnsembleRoot.Common.Diagnostics.BootTrace.Mark("mobile launch menu begin");
+		// Android startup deliberately avoids the second 3D world/viewport. The real map is unchanged.
+		if (!OS.HasFeature("android"))
+		{
+			var backdrop=GD.Load<PackedScene>(SkinRoot+"menu_backdrop.tscn").Instantiate<Control>();
+			_launch.AddChild(backdrop);
+			backdrop.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+			_launch.VisibilityChanged+=()=> {
+				var view=backdrop.GetNode<SubViewport>("SubViewport");
+				view.RenderTargetUpdateMode=_launch.Visible?SubViewport.UpdateMode.WhenVisible:SubViewport.UpdateMode.Disabled;
+			};
+		}
+		var center = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
 		_launch.AddChild(center);
-		center.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+		center.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+		center.OffsetLeft=48;
 
-		var row = new HBoxContainer();
+		var row = new HBoxContainer { SizeFlagsVertical=Control.SizeFlags.ShrinkCenter };
 		row.AddThemeConstantOverride("separation", 64);
 		center.AddChild(row);
 
 		VBoxContainer Card(float minWidth)
 		{
 			var panel = new PanelContainer { CustomMinimumSize = new Vector2(minWidth, 0), MouseFilter = Control.MouseFilterEnum.Stop };
-			panel.AddThemeStyleboxOverride("panel", MakeStyle(new Color(0.06f, 0.10f, 0.16f, 0.96f), 20));
+			panel.AddThemeStyleboxOverride("panel",Art("panels/sidebar",24));
 			row.AddChild(panel);
 			var box = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
 			box.AddThemeConstantOverride("separation", 14);
@@ -53,12 +66,13 @@ public partial class MobileHud
 		var local = Card(470);
 		var net = Card(470);
 
-		var title = new Label { Text = "ENSEMBLE", Modulate = new Color(0.38f, 0.94f, 0.78f) };
-		title.AddThemeFontSizeOverride("font_size", 58);
-		local.AddChild(title);
+		net.GetParent<Control>().Visible=false;
+		local.AddChild(new TextureRect { Texture=GD.Load<Texture2D>(SkinRoot+"branding/formnix_logo.png"),
+			CustomMinimumSize=new Vector2(380,110),ExpandMode=TextureRect.ExpandModeEnum.IgnoreSize,
+			StretchMode=TextureRect.StretchModeEnum.KeepAspectCentered });
 		var versionLabel = new Label
 		{
-			Text = "MOBILE  ·  ALPHA 0.4.2",
+			Text = "ALPHA   /   DEV 6.8     •     9 km²",
 			Modulate = new Color(0.68f, 0.78f, 0.90f)
 		};
 		versionLabel.AddThemeFontSizeOverride("font_size", 18);
@@ -66,6 +80,9 @@ public partial class MobileHud
 
 		var single = MakeButton(L("Tek oyunculu", "Single player"), 420, 78, AccentBg);
 		local.AddChild(single);
+		var network=MakeButton(L("Çok oyunculu","Multiplayer"),420,64,ButtonBg);
+		local.AddChild(network);
+		network.Pressed+=()=>net.GetParent<Control>().Visible=!net.GetParent<Control>().Visible;
 
 		var options = MakeButton(L("Ayarlar", "Settings"), 420, 66, ButtonBg);
 		local.AddChild(options);
@@ -87,6 +104,13 @@ public partial class MobileHud
 
 		var exitApp = MakeButton(L("Çıkış", "Exit"), 420, 58, DangerBg);
 		local.AddChild(exitApp);
+		if (OS.HasFeature("android"))
+		{
+			var logs = MakeButton(L("Açılış kaydını kopyala", "Copy startup log"), 420, 44, ButtonBg);
+			local.AddChild(logs);
+			logs.Pressed += () => { DisplayServer.ClipboardSet(EnsembleRoot.Common.Diagnostics.BootTrace.Read()); LaunchError(L("Kayıt kopyalandı", "Log copied")); };
+		}
+
 		exitApp.Pressed += () => GetTree().Quit();
 
 		var netTitle = new Label
@@ -123,10 +147,10 @@ public partial class MobileHud
 		_connection = new Label
 		{
 			AutowrapMode = TextServer.AutowrapMode.WordSmart,
-			CustomMinimumSize = new Vector2(420, 56),
+			CustomMinimumSize = new Vector2(420, 30),
 			Modulate = new Color(0.95f, 0.85f, 0.45f)
 		};
-		net.AddChild(_connection);
+		local.AddChild(_connection);
 
 		void Start(Action action)
 		{
@@ -144,6 +168,7 @@ public partial class MobileHud
 		single.Pressed += () => Start(() => GSessionManager.StartSinglePlayer());
 		host.Pressed += () => Start(() => GSessionManager.HostMultiPlayer(
 			new HostConfig(7777, _roomPassword.Text, 1, false, false, null, null)));
+		EnsembleRoot.Common.Diagnostics.BootTrace.Mark("mobile launch menu ready");
 		join.Pressed += () =>
 		{
 			if (!HostEndPoint.TryParse(address.Text.Trim(), out var endpoint))

@@ -90,7 +90,7 @@ public static class MobileGraphicsSettings
 				_glowEnabled = false;
 				break;
 			case GraphicsProfile.Medium:
-				_shadowsEnabled = false;
+				_shadowsEnabled = true;
 				_glowEnabled = false;
 				break;
 			case GraphicsProfile.High:

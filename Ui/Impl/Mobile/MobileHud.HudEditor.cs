@@ -36,7 +36,7 @@ public partial class MobileHud
 			Visible = false,
 			MouseFilter = Control.MouseFilterEnum.Stop
 		};
-		_hudEditorBar.AddThemeStyleboxOverride("panel", MakeStyle(new Color(0.05f, 0.08f, 0.14f, 0.94f), 14));
+		_hudEditorBar.AddThemeStyleboxOverride("panel",Art("panels/status_bar",24));
 		_hudEditorBar.SetAnchorsPreset(Control.LayoutPreset.CenterTop);
 		_hudEditorBar.OffsetLeft = -380;
 		_hudEditorBar.OffsetRight = 380;

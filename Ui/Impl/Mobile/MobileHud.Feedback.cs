@@ -14,7 +14,7 @@ public partial class MobileHud
 {
 	private Button? _guide;
 	private int _lesson;
-	private AudioStreamPlayer? _jetSound;
+
 	private AudioStreamPlayer? _ambientWindSound;
 	private const int MaxMotorVoices = 4;
 	private const float MaxMotorAudioDistanceSq = 48f * 48f;
@@ -261,7 +261,7 @@ public partial class MobileHud
 	private void StopFeedbackAudio()
 	{
 		StopVehicleAudio();
-		_jetSound?.Stop();
+
 		_ambientWindSound?.Stop();
 		_soundClock = 0;
 	}
@@ -291,6 +291,11 @@ public partial class MobileHud
 			_ => 0.90f
 		};
 		var gain = _ambientLevel * (0.38f + altBoost * 0.45f + (biome == WorldBiomeKind.Forest ? 0.16f : 0f));
+		if (playerPos.Y < WaterPhysics.Height)
+		{
+			biomePitch = .36f;
+			gain *= .55f;
+		}
 		var targetDb = Mathf.LinearToDb(Math.Clamp(gain, 0.02f, 1f)) - 14f;
 		if (MathF.Abs(biomePitch - _lastAmbientPitch) > 0.005f)
 		{
@@ -362,15 +367,6 @@ public partial class MobileHud
 		var playerPos = player.Body.GlobalPosition;
 		UpdateAmbientAudio(playerPos);
 
-		if (TouchInput.Flying && _soundLevel > 0)
-		{
-			if (_jetSound == null) { _jetSound=new AudioStreamPlayer { Stream=Loop(false) }; AddChild(_jetSound); }
-			_jetSound.VolumeDb=Mathf.LinearToDb(_soundLevel)-9;
-			_jetSound.PitchScale=TouchInput.JumpPressed ? 1.24f : .87f;
-			if (!_jetSound.Playing) _jetSound.Play();
-		}
-		else _jetSound?.Stop();
-
 		_motorCandidateCount = 0;
 		TelemetrySample telemetrySample = default;
 		// Buses are already populated by the live creation. Enumerate current entries
@@ -387,13 +383,14 @@ public partial class MobileHud
 					    !IsInstanceValid(motor.Base) || !IsInstanceValid(motor.Head) || !IsInstanceValid(motor.Hinge) ||
 					    motor.Head.Assembly is not { } head || motor.Base.Assembly is not { } body ||
 					    !IsInstanceValid(head) || !IsInstanceValid(body) || ReferenceEquals(head, body)) continue;
+					var pos = motor.Base.GlobalPosition;
+					var distanceSquared = pos.DistanceSquaredTo(playerPos);
+					if (!float.IsFinite(distanceSquared) || distanceSquared > MaxMotorAudioDistanceSq) continue;
 					// A free-rolling shaft is not ignition. Proxy vehicles can lack local throttle telemetry.
+					if (pos.Y < WaterPhysics.Height - .08f) continue;
 					if (!motor.HasPowerCommand && (plot.IsSimulatedLocally ||
 					    !live.Seats.Any(s => s.Occupant != null && s.Handle.Assembly?.ControlGroup == body.ControlGroup)
 					    && live.RemoteGroup != body.ControlGroup)) continue;
-					var pos = body.GlobalPosition;
-					var distanceSquared = pos.DistanceSquaredTo(playerPos);
-					if (!float.IsFinite(distanceSquared) || distanceSquared > MaxMotorAudioDistanceSq) continue;
 					var spin = MotorAudioSpin(head.AngularVelocity, body.AngularVelocity, motor.Hinge.GlobalBasis.Z);
 					var assetId = motor.Instance.Asset.Id;
 					var refRpm = (float)(MotorProfiles.Get(assetId)?.DefaultRpm ?? 200.0);
@@ -456,6 +453,8 @@ public partial class MobileHud
 				AddChild(voice);
 			}
 			var targetPitch = Math.Clamp(MotorProfiles.GetPitchScale(c.AssetId, c.RpmRatio), 0.45f, 3.0f);
+			if (_voiceMotorIds[i] == c.MotorId && _voiceLastPitch[i] > 0f)
+				targetPitch = Mathf.Lerp(_voiceLastPitch[i], targetPitch, 1f - MathF.Exp(-12f * sampleSeconds));
 			var targetDb = MotorProfiles.GetMotorGainDb(c.AssetId, c.RpmRatio, c.LoadFactor, _soundLevel);
 			if (_voiceMotorIds[i] != c.MotorId || voice.GlobalPosition.DistanceSquaredTo(c.Position) > 0.01f)
 				voice.GlobalPosition = c.Position;

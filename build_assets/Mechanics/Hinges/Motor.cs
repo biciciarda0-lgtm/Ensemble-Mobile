@@ -91,11 +91,22 @@ public partial class Motor : DrivenHinge, ITelemetrySource, IDriveConstraint
 		ApplyMotorCommand(0f);
 	}
 
+	private bool _flooded;
 	protected override void Drive(bool isDirectionChanged, in SimulationTick tick)
 	{
 		if (Head.Assembly is null || Base.Assembly is null)
 			return;
 
+		var wasWet = _flooded;
+		_flooded = WaterPhysics.Flooded(Base.GlobalPosition.Y, WaterPhysics.Height, wasWet);
+		if (_flooded)
+		{
+			if (!wasWet || tick.IsResuming) Hinge.SetFlag(HingeJoint3D.Flag.EnableMotor, false);
+			TorqueLimitNm = TargetRpm = _driveTarget = _applied = 0f;
+			_isBrakingBeforeReverse = false;
+			return;
+		}
+		isDirectionChanged |= wasWet;
 		var axis = Hinge.GlobalBasis.Z.LengthSquared() > 1e-6f ? Hinge.GlobalBasis.Z.Normalized() : Vector3.Right;
 		var spin = ReadRelativeSpin(axis);
 		UpdateSlipTelemetry(axis, spin);
@@ -263,8 +274,8 @@ public partial class Motor : DrivenHinge, ITelemetrySource, IDriveConstraint
 			Torque, _brakeMultiplier, brakeFirst, Direction is 0 && _brakesWhenIdle,
 			_hasTorqueFalloff && Direction is not 0, spin, Direction * Speed);
 
-	internal bool HasPowerCommand => Direction != 0 && SpeedRpm != 0 && Torque > 0;
-	internal bool DriveRequested => _external && Direction != 0;
+	internal bool HasPowerCommand => !_flooded && Direction != 0 && SpeedRpm != 0 && Torque > 0;
+	internal bool DriveRequested => !_flooded && _external && Direction != 0;
 	private bool _external;
 	private Vector3 _driveAxis;
 	private float _driveTarget, _applied, _step, _gain, _lastTorqueDelta;
@@ -290,6 +301,58 @@ public partial class Motor : DrivenHinge, ITelemetrySource, IDriveConstraint
 			body.AddTorque(-_driveAxis * _applied);
 		}
 		return _gain > 0;
+	}
+
+	private readonly List<(Transmission Row, float Multiplier)> _path = [];
+	internal void SeedShaftLoad(List<IDriveConstraint> active)
+	{
+		if (!_external || _driveTarget == 0 || _gain <= 0 || TorqueLimitNm <= 0) return;
+		var body = Base.Assembly!;
+		var rotor = Head.Assembly!;
+		var axis = _driveAxis;
+		var ratio = 1f;
+		var lever = 1f;
+		var cap = TorqueLimitNm;
+		_path.Clear();
+		for (var depth = 0; depth < 12; depth++)
+		{
+			Transmission? link = null;
+			foreach (var row in active)
+			{
+				if (row is not Transmission candidate || candidate.InputRotor != rotor) continue;
+				if (link != null) return;
+				link = candidate;
+			}
+			if (link == null) break;
+			if (link.Housing != body || link.Ratio <= 0 || link.Lever <= 0) return;
+			foreach (var seen in _path) if (seen.Row == link) return;
+			var dot = axis.Dot(link.AxisIn);
+			if (MathF.Abs(dot) < .9999f) return;
+			var orientation = MathF.Sign(dot);
+			lever *= orientation;
+			cap = MathF.Min(cap, link.Capacity / MathF.Abs(lever));
+			_path.Add((link, lever));
+			ratio *= orientation * link.Ratio;
+			lever *= link.Lever;
+			axis = link.AxisOut;
+			rotor = link.OutputRotor;
+			if (link.Split) break;
+		}
+		if (_path.Count == 0 || MathF.Abs(ratio)<.001f || !float.IsFinite(lever)) return;
+		var end = _path[^1].Row;
+		var target = _driveTarget / ratio;
+		var difference = target - end.RelativeOutput;
+		if (difference * target <= 0 || end.OutputResponse <= 0) return;
+		// Work in the output frame, limiting this predictor to 75% of available
+		// torque. Scalar iterations resolve the remaining housing/rotor motion.
+		var estimate = (end.OutputTorqueNm + difference / (_step * end.OutputResponse)) / lever;
+		if (!float.IsFinite(estimate) || estimate * _driveTarget <= 0) return;
+		var seed = Math.Clamp(estimate, -cap*.75f, cap*.75f);
+		var change = _driveAxis * (seed - _applied);
+		Head.Assembly!.AddTorque(change);
+		body.AddTorque(-change);
+		_applied = seed;
+		foreach (var entry in _path) entry.Row.SeedForward(seed * entry.Multiplier);
 	}
 
 	void IDriveConstraint.SolveDrive()

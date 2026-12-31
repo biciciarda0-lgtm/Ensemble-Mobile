@@ -56,7 +56,10 @@ public partial class PlotHandle
 				.OrderByDescending(b => chassis.Contains(b)).ThenBy(b => b.TireRadius > 0f)
 				.ThenByDescending(b => b.Mass).ThenBy(b => b.Id).First();
 			// The selected empty vehicle becomes static at the captured pose. Never bypass clearance.
-			if (!root.TryReadChassis(root.IsSimulated && root.LinearVelocity.LengthSquared() <= 16f, out var current)) return false;
+			// This is a local, unoccupied group only. Capture a coasting or overturned
+			// chassis at its current pose. Clearance is checked on the complete captured pose before parking.
+			if (!root.TryReadChassis(root.IsSimulated && root.LinearVelocity.IsFinite() && root.AngularVelocity.IsFinite(), out var current)
+			    || !current.IsFinite()) return false;
 			changes[selectedGroup] = OriginTransform.AffineInverse() * live.FieldDelta(root, current) * OriginTransform;
 		}
 		var poses = new List<ParkedPose>(items.Count);

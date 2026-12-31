@@ -60,7 +60,7 @@ public sealed class InventoryCatalog
 	/// <summary>Automatically classifies any asset (including future assets) into an inventory category.</summary>
 	public static string Classify(int assetId, string assetName, string rawFolderCategory)
 	{
-		if (assetId is >= 220 and <= 225 or >= 230 and <= 235) return InventoryCategories.Motors;
+		if (assetId is >= 220 and <= 225 or >= 230 and <= 235 or >= 240 and <= 242) return InventoryCategories.Motors;
 		if (assetId is >= 200 and <= 210) return InventoryCategories.Joints;
 		if (assetId is >= 328 and <= 330 or 337 or 338 or 339 or 321) return InventoryCategories.Decorative;
 		if (assetId is >= 300 and <= 336) return InventoryCategories.Blocks;

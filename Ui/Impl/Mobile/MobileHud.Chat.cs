@@ -60,7 +60,7 @@ public partial class MobileHud
 			Visible = false,
 			CustomMinimumSize = new Vector2(360, 250)
 		};
-		_chatPanel.AddThemeStyleboxOverride("panel", MakeStyle(new Color(0.05f, 0.08f, 0.13f, 0.94f), 12));
+		_chatPanel.AddThemeStyleboxOverride("panel",Art("panels/details_panel",24));
 		Pin(parent, _chatPanel, 16, 260);
 
 		var vbox = new VBoxContainer();

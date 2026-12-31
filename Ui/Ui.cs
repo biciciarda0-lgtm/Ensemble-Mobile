@@ -51,6 +51,7 @@ public partial class Ui : Control
 	private static bool _isAntialiased = true;
 
 	private DispatcherService? _dispatcher;
+	private Godot.Control? _splash;
 	private AvaloniaControl _host = null!;
 	private double _lastUiProcessTime;
 	private ulong _processStartTicks;
@@ -68,6 +69,7 @@ public partial class Ui : Control
 
 		Dispatcher.UIThread.UnhandledException += OnAvaloniaUnhandledException;
 
+		EnsembleRoot.Common.Diagnostics.BootTrace.Mark("Ui loading screen begin");
 		Console.WriteLine($"Starting {nameof(Ui)} (loading screen)...");
 		var stopwatch = Stopwatch.StartNew();
 
@@ -90,6 +92,13 @@ public partial class Ui : Control
 			SetRenderScale(GetRenderScale(GetWindow().Size));
 			_host.Control = CreateLoadingScreen();
 			AddChild(_host);
+			if (OS.HasFeature("android"))
+			{
+				_splash=GD.Load<PackedScene>("res://assets/formnix_ui/loading_screen.tscn").Instantiate<Godot.Control>();
+				AddChild(_splash);
+				_splash.SetAnchorsAndOffsetsPreset(Godot.Control.LayoutPreset.FullRect);
+				_splash.GetNode<Godot.ProgressBar>("Progress").Indeterminate=true;
+			}
 
 			// Popups render in the top level's overlay layer, outside every view, so they inherit from here
 			ApplyAntialiasing(_host.GetTopLevel());
@@ -98,6 +107,7 @@ public partial class Ui : Control
 			Console.WriteLine(string.Create(
 				CultureInfo.InvariantCulture, $"Started {nameof(Ui)} in {stopwatch.Elapsed.TotalMilliseconds:F3} ms"));
 
+			EnsembleRoot.Common.Diagnostics.BootTrace.Mark("Ui loading screen ready");
 			RegisterMessages();
 			Tray.Show(() => _viewModel?.OpenTerminalCommand.Execute(null));
 
@@ -182,7 +192,7 @@ public partial class Ui : Control
 	private static TextBlock CreateLoadingScreen() =>
 		new()
 		{
-			Text = $"Loading {GameName}'s Autoloads\u2026\nThis shouldn't take long.",
+			Text = "FORMNIX   /   Dev 6.8",
 			FontFamily = new FontFamily("sans-serif"),
 			FontWeight = FontWeight.Regular,
 			FontSize = 48,
@@ -288,6 +298,7 @@ public partial class Ui : Control
 
 	private void SwapToRealUi()
 	{
+		EnsembleRoot.Common.Diagnostics.BootTrace.Mark("Ui swap begin");
 		Log.Debug("Swapping loading UI to real UI...");
 		var stopwatch = Stopwatch.StartNew();
 
@@ -316,8 +327,11 @@ public partial class Ui : Control
 
 			var viewModel = _viewModel = services.Create<MainViewModel>();
 			_host.Control = locator.Build(viewModel);
+			_splash?.QueueFree();
+			_splash=null;
 
 			_host.Visible = viewModel.IsRendered;
+			EnsembleRoot.Common.Diagnostics.BootTrace.Mark("Ui swap ready");
 			viewModel.PropertyChanged += OnViewModelPropertyChanged;
 
 			stopwatch.Stop();

@@ -25,6 +25,14 @@ public partial class Transmission : AssetHandle, ISimulationTicked, IReplicatedS
 	private float _limit, _ratio, _efficiency, _engagement, _lock;
 	private Key _plus, _minus;
 	private bool _valid;
+	private bool _upHeld, _downHeld;
+	public static int ShiftGear(int current, bool up, bool down, ref bool upHeld, ref bool downHeld)
+	{
+		var step = up == down ? 0 : up && !upHeld ? 1 : down && !downHeld ? -1 : 0;
+		upHeld = up;
+		downHeld = down;
+		return Math.Clamp(current + step, -1, 4);
+	}
 	private float _seedInput, _seedOutput, _seedRatio;
 	private bool _seedReverse;
 	public static float GearRatio(float first, int gear) => first * (gear switch
@@ -114,13 +122,14 @@ public partial class Transmission : AssetHandle, ISimulationTicked, IReplicatedS
 		_seedOutput = OutputTorqueNm;
 		_seedReverse = _lastGain == _reverseGain;
 		InputTorqueNm = OutputTorqueNm = 0;
-		// Legacy gearboxes retain their housing and work as fixed reducers.
+		if (AssetId == 200)
+			Gear = ShiftGear(Gear, tick.Input.IsPressed(_plus), tick.Input.IsPressed(_minus), ref _upHeld, ref _downHeld);
 		if (AssetId == 205)
 			_engagement = Math.Clamp(_engagement + dt * 2 * ((tick.Input.IsPressed(_plus) ? 1 : 0) - (tick.Input.IsPressed(_minus) ? 1 : 0)), 0, 1);
 		_currentRatio = AssetId switch
 		{
 			203 or 205 or 207 => 1f,
-			200 => _ratio,
+			200 => GearRatio(_ratio, Gear),
 			_ => _ratio
 		};
 	}
@@ -145,7 +154,7 @@ public partial class Transmission : AssetHandle, ISimulationTicked, IReplicatedS
 		    _output.Torque == Vector3.Zero && _case.Torque == Vector3.Zero &&
 		    (_second is null || _second.Torque == Vector3.Zero) &&
 		    !_input.Creation.DriveRequested(_input.ControlGroup)) return false;
-		if (_input.Sleeping && _output.Sleeping && (_second is null || _second.Sleeping) && _case.Sleeping)
+		if (!_input.Creation.DriveRequested(_input.ControlGroup) && _input.Sleeping && _output.Sleeping && (_second is null || _second.Sleeping) && _case.Sleeping)
 			return false;
 		_dt = dt;
 		_capacity = _limit * _engagement;
@@ -191,6 +200,47 @@ public partial class Transmission : AssetHandle, ISimulationTicked, IReplicatedS
 			else { _output.AddTorque(output * .5f); _second.AddTorque(output * .5f); }
 		}
 		return _gain > 0;
+	}
+
+	// A powered chain can be very ill-conditioned: a tiny rotor between two
+	// massive wheels consumes almost all the scalar Gauss-Seidel correction.
+	// Seed a distributed impulse along an unbranched path. The scalar rows
+	// still solve slip, differential bias, backdrive and capacity every tick.
+	internal Assembly InputRotor => _input;
+	internal Assembly OutputRotor => _output;
+	internal Assembly Housing => _case;
+	internal bool Split => _second != null;
+	internal Vector3 AxisIn => _axisA;
+	internal Vector3 AxisOut => _axisB;
+	internal float Ratio => _currentRatio;
+	internal float Lever => _currentRatio * _efficiency;
+	internal float Capacity => _capacity;
+	internal float OutputResponse => _outResponse;
+	internal float RelativeOutput
+	{
+		get
+		{
+			var speed = _output.PredictedSpin(_dt);
+			if (_second != null) speed = (speed + _second.PredictedSpin(_dt)) * .5f;
+			return (speed - _case.PredictedSpin(_dt)).Dot(_axisB);
+		}
+	}
+	internal void SeedForward(float input)
+	{
+		var output = input * Lever;
+		var da = -input - InputTorqueNm;
+		var db = output - OutputTorqueNm;
+		_input.AddTorque(_axisA * da);
+		_case.AddTorque(-_axisA * da - _axisB * db);
+		if (_second == null) _output.AddTorque(_axisB * db);
+		else
+		{
+			_output.AddTorque(_axisB * (.5f * db));
+			_second.AddTorque(_axisB * (.5f * db));
+		}
+		InputTorqueNm = -input;
+		OutputTorqueNm = output;
+		_lastGain = _gain = _forwardGain;
 	}
 
 	void IDriveConstraint.SolveDrive()

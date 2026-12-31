@@ -45,6 +45,14 @@ public partial class MobileHud
 	public override void _Input(InputEvent input)
 	{
 		if (HandleHudEditorInput(input)) return;
+		if (input is InputEventKey { Pressed: true, Echo: false } keyEvent && !_hudEditorActive && !PanelOpen &&
+		    _quickTools?.IsVisibleInTree() == true && GetViewport().GuiGetFocusOwner() is not (LineEdit or TextEdit) &&
+		    keyEvent.Keycode is Key.F6 or Key.F7 or Key.F8)
+		{
+			QuickTool(keyEvent.Keycode == Key.F6 ? 0 : keyEvent.Keycode == Key.F7 ? 1 : 2);
+			GetViewport().SetInputAsHandled();
+			return;
+		}
 		if (_hudEditorActive || PanelOpen || _driving != true || _playLayer?.IsVisibleInTree() != true) return;
 		if (input is InputEventScreenTouch touch)
 		{
@@ -185,6 +193,15 @@ public partial class MobileHud
 			_pedals.Add(button, key);
 			if (key is Key.A or Key.D or Key.W or Key.S)
 				Glyph(button,key switch { Key.A=>"left", Key.D=>"right", Key.W=>"up", _=>"down" },96);
+			var image=key switch {Key.A=>"left",Key.D=>"right",Key.W=>"accelerator",Key.S=>"reverse",Key.Space=>"brake",_=>""};
+			if(image!="")
+			{
+				button.Icon=null;
+				button.Text="";
+				button.SetMeta("glyph",image);
+				foreach(var state in new[]{"normal","hover","pressed","hover_pressed"})
+					button.AddThemeStyleboxOverride(state,Art("driving/"+image+(state.EndsWith("pressed",StringComparison.Ordinal)?"_pressed":"_normal")));
+			}
 			button.ButtonDown += () => TouchInput.HeldKeys.Add(key);
 			button.ButtonUp += () => ReleasePedal(button);
 			button.Pressed += () => button.SetPressedNoSignal(_driveFingers.ContainsValue(button));
@@ -254,7 +271,7 @@ public partial class MobileHud
 		_dynamicAuxBar.AddThemeConstantOverride("separation", 8);
 		_dynamicAuxScroll.AddChild(_dynamicAuxBar);
 		_garage = new PanelContainer { Visible = false };
-		_garage.AddThemeStyleboxOverride("panel", MakeStyle(new Color(.055f, .08f, .12f, .98f), 16));
+		_garage.AddThemeStyleboxOverride("panel",Art("panels/window_large",24));
 		root.AddChild(_garage);
 		_garage.AnchorLeft = .15f;
 		_garage.AnchorRight = .85f;
@@ -451,6 +468,8 @@ public partial class MobileHud
 	{
 		if (_layer is { Visible: true } && GSessionManager.IsActive)
 		{
+            // Resolve a seat change before the next render update can clear newly pressed pedals.
+            SetDriving(IsLocalPlayerSeated() || TouchInput.RemoteActive && CanRemote);
 			PlaceQueuedVehicle();
 			FieldPhysics();
 			ContextInteractTick(delta);

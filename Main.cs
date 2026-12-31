@@ -163,6 +163,7 @@ public partial class Main : Node
 	public override void _EnterTree()
 	{
 		Instance = this;
+		BootTrace.Mark("Main enter tree");
 
 		AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
 		TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
@@ -172,11 +173,14 @@ public partial class Main : Node
 	{
 		SetProcess(false); // telemetry opt-in only
 		Console.WriteLine($"Starting {nameof(Main)}... (IsHeadlessServer={IsHeadlessServer})");
+		BootTrace.Mark("Main ready");
 		Volume.Restore();
 		AppCulture.Restore();
 		if (!IsHeadlessServer)
 		{
+			BootTrace.Mark("Graphics settings begin");
 			MobileGraphicsSettings.Apply(GetTree());
+			BootTrace.Mark("Graphics settings done");
 			MobileGraphicsSettings.SettingsChanged += OnGraphicsSettingsChanged;
 			GetTree().Root.SizeChanged += OnGraphicsSettingsChanged;
 		}
@@ -265,7 +269,8 @@ public partial class Main : Node
 
 	public static void FailFast(Exception? exception = null)
 	{
-		if (!IsHeadlessServer)
+		BootTrace.Mark("FATAL: " + (exception?.ToString() ?? "explicit FailFast"));
+		if (!IsHeadlessServer && !OS.HasFeature("android"))
 			ShowCrashPopup();
 
 		PCall(Log.CloseAndFlush);
@@ -275,7 +280,7 @@ public partial class Main : Node
 	public static bool AskUser(string title, string message)
 	{
 		// No one can answer a headless process, where tinyfd would wait on the console, so it answers No
-		if (IsHeadlessServer)
+		if (IsHeadlessServer || OS.HasFeature("android"))
 			return false;
 
 		var token = new object();
@@ -488,12 +493,14 @@ public partial class Main : Node
 			return;
 
 		Console.WriteLine($"Starting {nameof(Main)} loading sequence (boot-load autoloads)...");
+		BootTrace.Mark("autoloads begin");
 		LoadAutoloads();
 
 		Log.Debug("Finished {Class} loading sequence. Emitting {Event}...", nameof(Main), nameof(AutoloadsReady));
 
 		AreAutoloadsLoaded = true;
 		AutoloadsReady?.Invoke();
+		BootTrace.Mark("autoloads ready");
 	}
 
 	private void LoadAutoloads()
@@ -518,6 +525,7 @@ public partial class Main : Node
 	private bool LoadAutoload(AutoloadDefinition definition)
 	{
 		var fullName = definition.Type.FullName!;
+		BootTrace.Mark("autoload begin " + fullName);
 		var stage = AutoloadLoadStage.Factory;
 		Node? instance = null;
 
@@ -543,10 +551,12 @@ public partial class Main : Node
 			stopwatch.Stop();
 			Log.Debug("Loaded {Type} in {ElapsedMs:F3} ms", fullName, stopwatch.Elapsed.TotalMilliseconds);
 
+			BootTrace.Mark("autoload ready " + fullName);
 			return true;
 		}
 		catch (Exception exception)
 		{
+			BootTrace.Mark("autoload failed " + fullName + ": " + exception);
 			instance?.QueueFree();
 			OnAutoloadFailed(definition, stage, exception);
 

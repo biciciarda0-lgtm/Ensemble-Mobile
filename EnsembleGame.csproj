@@ -130,6 +130,16 @@
     </Reference>
   </ItemGroup>
 
+  <!-- Prefer the Android/Bionic HarfBuzz asset over transitive desktop fallbacks. -->
+  <ItemGroup Condition="'$(GodotTargetPlatform)' == 'android'">
+    <PackageDownload Include="HarfBuzzSharp.NativeAssets.Android" Version="[8.3.1.5]"/>
+  </ItemGroup>
+  <Target Name="FixAndroidNativePublish" AfterTargets="Publish" Condition="'$(GodotTargetPlatform)' == 'android' and '$(RuntimeIdentifier)' == 'android-arm64'">
+    <Copy SourceFiles="$(NuGetPackageRoot)/harfbuzzsharp.nativeassets.android/8.3.1.5/runtimes/android-arm64/native/libHarfBuzzSharp.so" DestinationFolder="$(PublishDir)"/>
+    <!-- The optional desktop PTY is glibc-linked and not supported on Android. -->
+    <Delete Files="$(PublishDir)libporta_pty.so"/>
+  </Target>
+
   <!-- Published beside the executable, for the in-game document viewer -->
   <ItemGroup>
     <None Include="$(MSBuildThisFileDirectory)LICENSE.md" CopyToPublishDirectory="PreserveNewest"/>
