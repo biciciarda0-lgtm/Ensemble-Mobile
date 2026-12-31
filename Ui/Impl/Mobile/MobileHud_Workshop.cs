@@ -71,6 +71,8 @@ public partial class MobileHud
 		// outside scrolling content and reserve the right side for the minimap.
 		_closeWorkshop = MakeButton(L("İptal", "Cancel"), 112, 66, ButtonBg);
 		_closeWorkshop.Visible = false;
+		_closeWorkshop.ZIndex = 20;
+		_closeWorkshop.Name = "WorkshopCancel";
 		_closeWorkshop.Pressed += () => SetWorkshopMode("");
 		Pin(parent, _closeWorkshop, 24, 116);
 		_workshopScroll = new ScrollContainer
@@ -115,6 +117,7 @@ public partial class MobileHud
 			if (child != _workshopStatus) { _workshopBar.RemoveChild(child); child.QueueFree(); }
 		_closeWorkshop!.Visible = _workshopScroll!.Visible = _workshopBar.Visible = mode.Length != 0;
 		_workshopScroll.ScrollHorizontal = 0;
+		if (mode.Length != 0) _closeWorkshop.MoveToFront();
 		if (mode.Length == 0) return;
 		void Button(string label, Action action)
 		{

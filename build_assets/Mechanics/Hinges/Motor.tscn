@@ -6,6 +6,8 @@
 [ext_resource type="Texture2D" path="res://assets/textures/metal_brushed.png" id="99_tex2"]
 [ext_resource type="Script" path="res://scenes/rotation_arrow.gd" id="arrow"]
 
+[ext_resource type="ArrayMesh" path="res://assets/dev68/Hub69.tres" id="hub69"]
+
 [sub_resource type="BoxShape3D" id="BoxShape3D_1dwf4"]
 size = Vector3(0.5, 0.1, 0.5)
 
@@ -44,14 +46,6 @@ material = SubResource("StandardMaterial3D_opxt8")
 top_radius = 0.22
 bottom_radius = 0.22
 height = 0.1
-radial_segments = 24
-rings = 0
-
-[sub_resource type="CylinderMesh" id="HeadHubMesh"]
-material = SubResource("StandardMaterial3D_opxt8")
-top_radius = 0.14
-bottom_radius = 0.155
-height = 0.24
 radial_segments = 24
 rings = 0
 
@@ -131,7 +125,9 @@ mesh = SubResource("HeadDiscMesh")
 
 [node name="Head Hub" type="MeshInstance3D" parent="Head"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.13, 0)
-mesh = SubResource("HeadHubMesh")
+scale = Vector3(0.155, 0.24, 0.155)
+material_override = SubResource("StandardMaterial3D_opxt8")
+mesh = ExtResource("hub69")
 
 [node name="Hinge" type="HingeJoint3D" parent="." unique_id=1995524983]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 0, 0, 0)

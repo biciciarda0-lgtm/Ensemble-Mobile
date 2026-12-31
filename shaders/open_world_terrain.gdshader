@@ -1,4 +1,5 @@
 shader_type spatial;
+global uniform vec4 weather69;
 render_mode cull_back, diffuse_burley, specular_schlick_ggx;
 
 uniform sampler2D forest_tex : source_color, filter_linear_mipmap, repeat_enable;
@@ -62,6 +63,14 @@ void fragment() {
 	grass_col *= mix(vec3(0.86, 0.96, 0.78), vec3(1.06, 1.01, 0.84), macro2);
 
 	vec3 col = grass_col;
+	if (quality_level>.7 && v_cam_dist<65. && w.a<.98) {
+		float h = texture(grass_pbr,uv_near).b-.8;
+		float k = 1.-smoothstep(15.,65.,v_cam_dist);
+		w.rgb = clamp(w.rgb-2.*h*k*w.rgb*(1.-w.rgb),vec3(0.),vec3(1.));
+		// Single-step near relief: no displacement of collision vertices.
+		vec2 offset = (mat3(INV_VIEW_MATRIX)*VIEW).xz*h*k*.039;
+		col = mix(col,texture(grass_tex,uv_near+offset).rgb,.38*k);
+	}
 	if (quality_level>.7 && v_cam_dist<180.0 && w.a<.2) {
 		float near_mask = 1.0-smoothstep(75.,180.,v_cam_dist);
 		float woodland = smoothstep(320.,560.,v_local.x)*(1.-smoothstep(260.,460.,v_local.y));
@@ -136,5 +145,9 @@ void fragment() {
 		AO *= 1.0+min(fine,0.)*.36*fade_detail;
 	}
 	METALLIC = 0.0;
-	SPECULAR = 0.12;
+	float wet=weather69.y*(1.-snow_mask);
+	float pool=smoothstep(.62,.94,macro2)*(1.-smoothstep(.001,.04,slope));
+	ALBEDO *= 1.-wet*(.16+pool*.11);
+	ROUGHNESS=mix(ROUGHNESS,.54-.39*pool,wet);
+	SPECULAR=.12+wet*(.19+.27*pool);
 }

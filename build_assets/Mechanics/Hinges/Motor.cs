@@ -151,7 +151,7 @@ public partial class Motor : DrivenHinge, ITelemetrySource, IDriveConstraint
 				MathF.Max(_tcsSlipLimit + 0.40f, TractionControl.DefaultSlipMax),
 				TractionControl.MinTorqueFloor);
 			// Smooth TCS response to avoid rapid torque chatter at 120 Hz
-			_tcsFactor = Mathf.Lerp(_tcsFactor, targetFactor, 0.25f);
+			_tcsFactor = Mathf.Lerp(_tcsFactor, targetFactor, 1f - MathF.Pow(.75f, (float)tick.Delta * 120f));
 			rawTorque *= _tcsFactor;
 		}
 		else

@@ -132,10 +132,18 @@ public partial class Transmission : AssetHandle, ISimulationTicked, IReplicatedS
 			200 => GearRatio(_ratio, Gear),
 			_ => _ratio
 		};
+		// Avoid an instantaneous full-load impulse after shifting or resuming.
+		if (AssetId is 200 or 202)
+		{
+			if (tick.IsResuming || (_seedRatio != _currentRatio && AssetId == 200))
+				_coupling = .25f;
+			_coupling = MathF.Min(1f, _coupling + dt * 7.5f);
+		}
 	}
 
 	private Vector3 _axisA, _axisB;
 	private float _outResponse, _caseCross, _caseOut;
+	private float _coupling = 1f;
 	private float _currentRatio, _dt, _bias, _splitGain, _capacity, _gain, _lastGain, _forwardGain, _reverseGain, _lastTorqueDelta;
 	float IDriveConstraint.LastTorqueDelta => _lastTorqueDelta;
 
@@ -157,7 +165,7 @@ public partial class Transmission : AssetHandle, ISimulationTicked, IReplicatedS
 		if (!_input.Creation.DriveRequested(_input.ControlGroup) && _input.Sleeping && _output.Sleeping && (_second is null || _second.Sleeping) && _case.Sleeping)
 			return false;
 		_dt = dt;
-		_capacity = _limit * _engagement;
+		_capacity = _limit * _engagement * _coupling;
 		_input.PrepareRotor();
 		_output.PrepareRotor();
 		_second?.PrepareRotor();

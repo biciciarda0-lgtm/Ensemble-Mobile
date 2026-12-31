@@ -3,7 +3,7 @@ name: Create Source Release
 on:
   push:
     branches-ignore:
-      - alpha-0.6.0-dev68-test
+      - alpha-0.6.0-dev69-test
       - alpha-0.6.0-dev54-test
       - alpha-0.6.0-dev6-test
       - alpha-0.6.0-dev61-test

@@ -1,7 +1,12 @@
 shader_type spatial;
-render_mode cull_disabled, diffuse_lambert;
+global uniform vec4 weather69;
+render_mode cull_disabled, unshaded;
 uniform sampler2D atlas : source_color, filter_linear_mipmap, repeat_disable;
+uniform float split = 0.;
+varying float cover69;
 void vertex(){
+	cover69 = smoothstep(split-16.,split+16.,distance(CAMERA_POSITION_WORLD,MODEL_MATRIX[3].xyz));
+
 	vec3 to_eye = CAMERA_POSITION_WORLD - MODEL_MATRIX[3].xyz;
 	vec3 facing = normalize(vec3(to_eye.x,0.,to_eye.z+0.0001));
 	vec3 side = vec3(facing.z,0.,-facing.x);
@@ -12,9 +17,14 @@ void vertex(){
 	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(wp,1.);
 	NORMAL = vec3(0.,1.,0.);
 }
-void fragment(){
+void fragment() {
+	float noise69 = fract(52.982 * fract(dot(floor(FRAGCOORD.xy), vec2(.06711056,.00583715))));
+	if (cover69 <= noise69) discard;
 	vec4 tex = texture(atlas,UV);
-	ALBEDO = tex.rgb;
+	// Atlas already includes the baked key light. Retain depth fog, avoid relighting it.
+	vec3 base = min(tex.rgb*1.24,vec3(.32,.40,.24));
+	vec3 night = base*vec3(.16,.23,.36)+vec3(.005,.009,.016);
+	ALBEDO = mix(night,base*(1.-.38*weather69.w),weather69.x);
 	ALPHA = tex.a;
 	ALPHA_SCISSOR_THRESHOLD = .36;
 	ROUGHNESS = 1.;

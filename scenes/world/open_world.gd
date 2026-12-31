@@ -184,6 +184,7 @@ func apply_graphics_profile(view_dist: float, lod0_dist: float, lod1_dist: float
 		_set_surface_maps(tier)
 	_ultra = terrain_quality >= .99
 	_view_distance = view_dist if _ultra else minf(view_dist,940.0)
+	MAX_FOLIAGE_REGIONS = 74 if _ultra else 48
 	MAX_VISUAL_CHUNKS = 225 if _ultra else _regular_cap
 	if changed:
 		for entry in _vis_chunks.values():
@@ -240,6 +241,8 @@ func get_perf_stats() -> Dictionary:
 		"max_foliage": MAX_FOLIAGE_REGIONS,
 		"inflight_jobs": inflight,
 		"ready_jobs": queued_phys + queued_vis + queued_fol,
+		"grass_queue":_pending_grass.size(),
+		"tree_queue":_pending_regions.size(),
 		"phys_tiles_queued": queued_phys,
 		"vis_chunks_queued": queued_vis,
 		"fol_regions_queued": queued_fol,
@@ -414,6 +417,34 @@ func _prebuild_hub() -> void:
 	# Guarantee immediate surrounding physics ring is ready on frame 0
 	ensure_ground_ready(Vector3.ZERO)
 
+var _pending_grass:Array[Array]=[]
+var _pending_regions:Dictionary={}
+var _previous_focus:=Vector2.INF
+var _ahead:=Vector2.ZERO
+
+func _service_greenery(start:int) -> void:
+	# Do not invalidate resident foliage until its replacement can be attached.
+	if not _pending_regions.is_empty() and Time.get_ticks_usec()-start<1850:
+		var k:Vector2i=_pending_regions.keys()[0]
+		_pending_regions.erase(k)
+		if _foliage_regions.has(k):
+			var old:Dictionary=_foliage_regions[k]
+			var focus:=_collect_visual_focus()
+			var far:=minf(_region_distance(k,focus+_ahead),_region_distance(k,focus))>_grove.card_distance()+52.
+			if far!=old.far:
+				_foliage_regions.erase(k)
+				old.node.visible=false
+				old.node.queue_free()
+				_apply_foliage_data(old.data)
+	for i in 3:
+		if _pending_grass.is_empty(): break
+		if (i>0 or _frame_counter%3!=0) and Time.get_ticks_usec()-start>2200: break
+		var job:Array=_pending_grass.pop_front()
+		var parent=instance_from_id(job[0])
+		if not is_instance_valid(parent) or parent.is_queued_for_deletion(): continue
+		var cells:Dictionary=job[1]
+		cells[job[2]]=_grove.grass_cell(parent,job[3])
+
 func _process(delta: float) -> void:
 	var stream_start := Time.get_ticks_usec()
 	_frame_counter += 1
@@ -475,8 +506,13 @@ func _process(delta: float) -> void:
 
 	_stream_timer += delta
 	if _stream_timer >= 0.35:
+		var focus:=_collect_visual_focus()
+		var movement:=focus-_previous_focus
+		_ahead=(movement*.95/_stream_timer).limit_length(49.) if movement.length_squared()<3600. else Vector2.ZERO
+		_previous_focus=focus
 		_stream_timer = 0.0
 		_update_visual_streaming()
+	_service_greenery(stream_start)
 	_stream_peak_us = maxi(_stream_peak_us, Time.get_ticks_usec() - stream_start)
 
 func _reap_completed_tasks() -> void:
@@ -614,9 +650,12 @@ func _update_physics_streaming() -> void:
 	var needed := _needed_physics_tiles(raw_focuses)
 
 	# Guarantee each active body's immediate center tile exists synchronously (no spawn/teleport void!)
+	var checked:Dictionary={}
 	for f in raw_focuses:
 		var fpos: Vector2 = f["pos"]
 		var center_tk := _world_to_phys_tile(fpos.x, fpos.y)
+		if checked.has(center_tk): continue
+		checked[center_tk]=true
 		var ctc := _phys_tile_center(center_tk)
 		if not WorldData.is_in_build_hub(ctc.x, ctc.y, -25.0) and not _phys_tiles.has(center_tk):
 			_apply_physics_tile_data(_compute_phys_tile_data(center_tk))
@@ -788,7 +827,7 @@ func _update_visual_streaming() -> void:
 		for cz in WorldData.CHUNKS_PER_AXIS:
 			var key := Vector2i(cx, cz)
 			var center := _chunk_center(key)
-			var dist := center.distance_to(cam_pos)
+			var dist := minf(center.distance_to(cam_pos),center.distance_to(cam_pos+_ahead))
 			var is_hub := (cx >= 6 and cx <= 8 and cz >= 6 and cz <= 8)
 
 			if is_hub or dist <= _view_distance:
@@ -823,11 +862,9 @@ func _update_visual_streaming() -> void:
 					if _foliage_regions.has(key):
 						_foliage_regions[key]["last_used"] = _frame_counter
 						var region:Dictionary=_foliage_regions[key]
-						var edge:=_region_distance(key,cam_pos)
+						var edge:=minf(_region_distance(key,cam_pos),_region_distance(key,cam_pos+_ahead))
 						if region.has("far") and ((region.far and edge<_grove.card_distance()+38.) or (not region.far and edge>_grove.card_distance()+74.)):
-							region.node.queue_free()
-							_foliage_regions.erase(key)
-							_apply_foliage_data(region.data)
+							_pending_regions[key]=true
 					elif _empty_foliage_regions.has(key):
 						_foliage_requeue_avoided += 1
 					else:
@@ -1005,7 +1042,7 @@ static func _meadow(key: Vector2i, grid: PackedVector3Array, mask: PackedByteArr
 	for z in row-1:
 		for x in row-1:
 			var i := z*row+x
-			if mask[i]+mask[i+1]+mask[i+row]+mask[i+row+1] < 3:
+			if mask[i]+mask[i+1]+mask[i+row]+mask[i+row+1] < 2:
 				continue
 			var a := grid[i]
 			if absf(a.y-grid[i+row+1].y)>2.7: continue
@@ -1048,7 +1085,7 @@ func _apply_visual_chunk_data(data: Dictionary) -> void:
 	arrays[Mesh.ARRAY_INDEX] = data["indices"]
 
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES if lod>0 else 0)
 
 	var entry: Dictionary = _vis_chunks.get(key, {})
 	if entry.is_empty():
@@ -1142,7 +1179,13 @@ func _scatter(key: Vector2i) -> Dictionary:
 			elif rng.randf() < 0.18:
 				rocks.append(base_t)
 
-	return {"key": key, "pines": pines, "broads": broads, "rocks": rocks, "cacti": cacti}
+	var cover:Array[Transform3D]=[]
+	for i in 4:
+		for tr:Transform3D in pines+broads:
+			var p:=tr.origin+Vector3.RIGHT.rotated(Vector3.UP,float(i)*2.4)*(.95+.25*i)
+			p.y=WorldData.get_height(p.x,p.z)-.04
+			cover.append(Transform3D(Basis(Vector3.UP,float(i)),p))
+	return {"cover":cover,"key": key, "pines": pines, "broads": broads, "rocks": rocks, "cacti": cacti}
 
 # Only build fine cells where the camera could see a full tree. Use the
 # nearest edge, not just the center, to keep diagonal approaches consistent.
@@ -1162,7 +1205,8 @@ func _apply_foliage_data(data: Dictionary) -> void:
 		_empty_foliage_regions[key] = true
 		return
 
-	var far := _region_distance(key,_collect_visual_focus())>_grove.card_distance()+52.
+	var focus:=_collect_visual_focus()
+	var far := minf(_region_distance(key,focus+_ahead),_region_distance(key,focus))>_grove.card_distance()+52.
 	var region_node := Node3D.new()
 	region_node.visible = show_trees
 	region_node.name = "Fol_%d_%d" % [key.x, key.y]
@@ -1242,6 +1286,13 @@ func _add_static_box(parent: Node3D, node_name: String, pos: Vector3, size: Vect
 	mi.material_override = mat
 	mi.position = pos
 	parent.add_child(mi)
+	if with_col and size.y>4. and minf(size.x,size.z)>4.:
+		var blocker:=OccluderInstance3D.new()
+		var box:=BoxOccluder3D.new()
+		box.size=size-Vector3.ONE*.3
+		blocker.occluder=box
+		blocker.position=pos
+		parent.add_child(blocker)
 	if with_col:
 		var col := CollisionShape3D.new()
 		var bs := BoxShape3D.new()
@@ -1445,22 +1496,18 @@ func _sync_meadow(entry:Dictionary,focus:Vector2,dist:float) -> void:
 		entry.grass.visible=show_grass
 		entry.root.add_child(entry.grass)
 		entry.cells={}
-	var split:float=[19.,24.,30.,35.][_grove.tier]
+	var projected:=focus+_ahead
 	for key in entry.patches:
+		if entry.cells.has(key): continue
 		var items:Array=entry.patches[key]
 		var pos:Vector3=items[0].origin
 		# Map origin -1500 lies half a cell away from a multiple of 40.
 		var center:=Vector2(roundf(pos.x/40.)*40.,roundf(pos.z/40.)*40.)
-		var d:=center.distance_to(focus)
-		var node:MultiMeshInstance3D=entry.cells.get(key)
-		if d>_grove.reach()+32.:
-			if node: node.visible=false
-			continue
-		if not node:
-			node=_grove.grass_cell(entry.grass,items)
-			entry.cells[key]=node
-		node.visible=true
-		_grove.grass_lod(node,d<split+ (7. if node.multimesh.visible_instance_count==-1 else 0.))
+		if minf(center.distance_to(focus),center.distance_to(projected))>_grove.reach()+45.: continue
+		entry.cells[key]=null
+		var task:Array=[entry.grass.get_instance_id(),entry.cells,key,items]
+		if center.distance_squared_to(focus)<8100.: _pending_grass.push_front(task)
+		else: _pending_grass.append(task)
 
 func set_visual_probe(kind:String,active:bool) -> void:
 	if kind=="grass":
@@ -1474,13 +1521,8 @@ func set_visual_probe(kind:String,active:bool) -> void:
 		for entry in _foliage_regions.values(): entry.node.visible=active
 
 func _dress(region: Node3D, data: Dictionary) -> void:
-	var tufts: Array[Transform3D] = []
-	if DisplayServer.get_name() != "headless":
-		for tr: Transform3D in data["pines"]+data["broads"]:
-			for i: int in [1,2,3,4][_grove.tier]:
-				var p := tr.origin + Vector3.RIGHT.rotated(Vector3.UP,float(i)*2.4)*(.95+.25*i)
-				p.y = tr.origin.y-.04 if i<2 else WorldData.get_height(p.x,p.z)-.04
-				tufts.append(Transform3D(Basis(Vector3.UP,float(i)),p))
+	var count:int=(data.pines.size()+data.broads.size())*(_grove.tier+1)
+	var tufts:Array=data.get("cover",[]).slice(0,count)
 	if not tufts.is_empty():
 		var cover:=Node3D.new()
 		cover.name="Understory"
@@ -1503,6 +1545,7 @@ func _spray(rb: RigidBody3D, p: Vector3) -> void:
 	if absf(p.y-float(rb.get_meta("tire_radius"))-base)>.32:
 		return
 	var surface := WorldData.get_surface_type(p.x,p.z)
+	if not wet and surface in [2,3,4,6]: _imprint(rb,p,ground)
 	if not wet and surface<2:
 		return
 	if _sprays.size()<8:
@@ -1540,3 +1583,36 @@ func _spray(rb: RigidBody3D, p: Vector3) -> void:
 	var pm := fx.process_material as ParticleProcessMaterial
 	pm.color = Color(.64,.86,1,.6) if wet else Color(.94,.9,.84,.43) if surface==6 else Color(.69,.49,.26,.33)
 	fx.restart()
+
+# Ring buffer of tyre imprints. One draw, no per-track scene nodes.
+var _tracks:MultiMesh
+var _last_mark:Dictionary={}
+var _slot:=0
+func _imprint(body:RigidBody3D,p:Vector3,h:float) -> void:
+	var id:=body.get_instance_id()
+	var here:=Vector3(p.x,h+.038,p.z)
+	var prev:Vector3=_last_mark.get(id,here)
+	if _last_mark.size()>96: _last_mark.clear()
+	_last_mark[id]=here
+	var step:=here-prev
+	if step.x*step.x+step.z*step.z<.05 or step.length_squared()>25. or absf(step.y)>.48: return
+	if not _tracks:
+		_tracks=MultiMesh.new()
+		_tracks.transform_format=MultiMesh.TRANSFORM_3D
+		var strip:=PlaneMesh.new()
+		strip.size=Vector2(.19,1.)
+		var paint:=StandardMaterial3D.new()
+		paint.albedo_color=Color(.095,.068,.04,.38)
+		paint.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+		strip.material=paint
+		_tracks.mesh=strip
+		_tracks.instance_count=160
+		_tracks.visible_instance_count=0
+		var batch:=MultiMeshInstance3D.new()
+		batch.multimesh=_tracks
+		batch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(batch)
+	var axes:=Basis.looking_at(step.normalized(),Vector3.UP).scaled_local(Vector3(1,1,step.length()+.015))
+	_tracks.set_instance_transform(_slot,Transform3D(axes,(prev+here)*.5))
+	_slot=(_slot+1)%160
+	if _tracks.visible_instance_count<160: _tracks.visible_instance_count+=1

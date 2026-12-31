@@ -35,6 +35,7 @@ func _asset(id: String) -> Dictionary:
 			var foliage := ShaderMaterial.new()
 			foliage.shader = load("res://shaders/grove.gdshader")
 			foliage.set_shader_parameter("leaf",mat.albedo_texture)
+			if tree: foliage.set_shader_parameter("split",card_distance())
 			foliage.set_shader_parameter("wind",[0.,.009,.017,.023][tier] * (1.0 if tree else 5.0))
 			mesh.surface_set_material(i,foliage)
 		else:
@@ -57,6 +58,7 @@ func _tuft(coarse:bool) -> Mesh:
 		var mat := ShaderMaterial.new()
 		mat.shader = load("res://shaders/meadow67.gdshader")
 		mat.set_shader_parameter("reach",reach())
+		mat.set_shader_parameter("extra_layer",not coarse)
 		mat.set_shader_parameter("breeze",[0.,.018,.033,.052][tier])
 		mesh.surface_set_material(0,mat)
 		cache[key] = mesh
@@ -87,18 +89,12 @@ func _batch(parent:Node3D, items:Array, mesh:Mesh, local:Transform3D, limit:floa
 	return node
 
 func grass_cell(parent:Node3D, items:Array) -> MultiMeshInstance3D:
-	# Deterministic interleaving keeps the reduced prefix spread across the cell.
 	var stride:int = [8,4,2,1][tier]
-	var ordered := items.slice(0,items.size(),stride*2)
-	ordered.append_array(items.slice(stride,items.size(),stride*2))
-	return _batch(parent,ordered,_tuft(true),Transform3D.IDENTITY,reach()+31.,false)
-
-func grass_lod(node:MultiMeshInstance3D, detail:bool) -> void:
-	var mm := node.multimesh
-	var mesh := _tuft(not detail)
-	if mm.mesh != mesh: mm.mesh = mesh
-	var count := -1 if detail else ceili(mm.instance_count*.5)
-	if mm.visible_instance_count != count: mm.visible_instance_count = count
+	var base := _batch(parent,items.slice(0,items.size(),stride*2),_tuft(true),Transform3D.IDENTITY,reach()+31.,false)
+	# Both buffers have a stable lifetime. Only the additional layer bends away.
+	var layer := _batch(base,items.slice(0,items.size(),stride),_tuft(false),Transform3D.IDENTITY,minf(reach(),85.)+31.,false)
+	layer.name="Detail"
+	return base
 
 func _card(kind:String) -> QuadMesh:
 	var id := "atlas_"+kind
@@ -109,6 +105,7 @@ func _card(kind:String) -> QuadMesh:
 	mesh.center_offset = Vector3.UP*height*.5
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://shaders/tree_atlas.gdshader")
+	mat.set_shader_parameter("split",card_distance())
 	mat.set_shader_parameter("atlas",load("res://assets/dev68/"+kind+".png"))
 	mesh.material = mat
 	cache[id]=mesh
@@ -159,7 +156,7 @@ func place(parent:Node3D, transforms:Array, kind:String, distance:float, far:boo
 				middle.custom_aabb=bounds
 				middle.lod_bias=[.09,.14,.2,.32][tier]
 				middle.visibility_range_begin=close_range
-				middle.visibility_range_end=split
+				middle.visibility_range_end=split+56.
 				middle.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				group.add_child(middle)
 				node.visibility_range_end=close_range
@@ -169,5 +166,5 @@ func place(parent:Node3D, transforms:Array, kind:String, distance:float, far:boo
 		if tree:
 			var proxy:=_batch(group,items,_card(kind),Transform3D.IDENTITY,distance+144.,false)
 			proxy.custom_aabb=bounds
-			proxy.visibility_range_begin=split
+			proxy.visibility_range_begin=maxf(1.,split-56.)
 			proxy.visibility_range_begin_margin=0.

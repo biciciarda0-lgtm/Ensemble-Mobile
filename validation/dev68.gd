@@ -17,8 +17,8 @@ func _initialize():
 		var lod:=root3.get_child(0)
 		assert(lod.get_child(0).visibility_range_end==125.)
 		assert(lod.get_child(1).multimesh==lod.get_child(0).multimesh)
-		assert(lod.get_child(1).visibility_range_begin==125. and lod.get_child(1).visibility_range_end==250.)
-		assert(lod.get_child(-1).visibility_range_begin==250.)
+		assert(lod.get_child(1).visibility_range_begin==125. and lod.get_child(1).visibility_range_end==306.)
+		assert(lod.get_child(-1).visibility_range_begin==194.)
 		var card:Mesh=lod.get_child(-1).multimesh.mesh
 		assert(card.get_faces().size()==6)
 		assert(card.surface_get_material(0).get_shader_parameter("atlas").get_width()==1024)

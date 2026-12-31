@@ -134,6 +134,7 @@ func sit(mode: int, rim: Node3D) -> void:
 	wheel = rim
 	pose = mode
 	set_meta("steer",0)
+	set_meta("pedal",0)
 	steer = 0
 
 func _process(dt: float) -> void:
@@ -155,6 +156,8 @@ func _process(dt: float) -> void:
 	blend = move_toward(blend,clampf(walking*.34,0,1) if pose==0 else 0,dt*9)
 	phase += dt*clampf(walking*2.7,6,15)
 	if pilot:
+		pilot.set("wheel",wheel if is_instance_valid(wheel) else null)
+		pilot.set("pedal",move_toward(float(pilot.get("pedal")),float(get_meta("pedal",0)),dt*6.))
 		pilot.call("animate",dt,pose,phase,blend,jumping,steer,
 			bool(get_meta("flight",false)),int(get_meta("build_until",0))>Time.get_ticks_msec())
 		return

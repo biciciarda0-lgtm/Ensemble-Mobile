@@ -51,17 +51,19 @@ func _add_surface_pad(node_name: String, center: Vector3, size: Vector3, frictio
 
 	var col := CollisionShape3D.new()
 	# Keep the grip surface flush with the continuous hub floor.
-	var hull := ConvexPolygonShape3D.new()
-	var corners:=PackedVector3Array()
-	for sx in [-1.,1.]:
-		for sz in [-1.,1.]:
-			corners.append(Vector3(sx*size.x*.5,-size.y*.5,sz*size.z*.5))
-			corners.append(Vector3(sx*size.x*.5,-center.y,sz*size.z*.5))
-	hull.points=corners
-	hull.margin=.001
+	# Only the contact plane matters. A vertical edge on a second convex
+	# floor can catch a spinning cylinder even when the tops are coplanar.
+	var hull := ConcavePolygonShape3D.new()
+	var a:=Vector3(-size.x*.5,-center.y,-size.z*.5)
+	var b:=Vector3(size.x*.5,-center.y,-size.z*.5)
+	var c:=Vector3(size.x*.5,-center.y,size.z*.5)
+	var d:=Vector3(-size.x*.5,-center.y,size.z*.5)
+	hull.set_faces(PackedVector3Array([a,b,c,a,c,d]))
 	col.shape = hull
 	col.position = center
-	body.add_child(col)
+	# The acceleration straight shares the uninterrupted hub slab.
+	if node_name=="AccelerationStrip": col.free()
+	else: body.add_child(col)
 
 	var bm := BoxMesh.new()
 	bm.size = Vector3(size.x, 0.02, size.z)

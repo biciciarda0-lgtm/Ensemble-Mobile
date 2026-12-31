@@ -3,7 +3,7 @@ name: Upload Source Lines of Code
 on:
   push:
     branches-ignore:
-      - alpha-0.6.0-dev68-test
+      - alpha-0.6.0-dev69-test
       - 'dependabot/**'
 
 permissions:

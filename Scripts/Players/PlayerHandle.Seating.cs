@@ -55,6 +55,7 @@ public partial class PlayerHandle
 		Seat = seat;
 		_lastTurn = int.MinValue;
 		seat.Occupant = this;
+		_lastTurn = _lastPedal = 0;
 		var rim = seat.Handle.GetNodeOrNull<Node3D>("Steering/Wheel");
 		Body.GetNode<Node3D>("Mesh").Call("sit",seat.HasControls ? 2 : 1,Variant.From(rim));
 
@@ -130,11 +131,14 @@ public partial class PlayerHandle
 		if (!Seat.HasControls || Seat.Handle.Assembly is not { } body ||
 		    !body.Creation.Drives.TryGetValue(body.ControlGroup,out var drive)) return;
 		int turn = (drive.Current.IsPressed(Key.A) ? 1 : 0) - (drive.Current.IsPressed(Key.D) ? 1 : 0);
-		if (_lastTurn == turn) return;
+		int pedal = (drive.Current.IsPressed(Key.W) ? 1 : 0) - (drive.Current.IsPressed(Key.S) ? 1 : 0);
+		if (_lastTurn == turn && _lastPedal == pedal) return;
+		_lastPedal = pedal;
+		Body.GetNode<Node3D>("Mesh").SetMeta("pedal",pedal);
 		_lastTurn = turn;
 		Body.GetNode<Node3D>("Mesh").SetMeta("steer",turn);
 	}
-	private int _lastTurn;
+	private int _lastTurn, _lastPedal;
 
 	private void UpdateSeatLeave()
 	{

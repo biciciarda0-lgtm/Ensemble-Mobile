@@ -1,5 +1,7 @@
 extends Node3D
 
+var wheel:Node3D
+var pedal:=0.
 var rig: Skeleton3D
 var player: AnimationPlayer
 var joints: Array[int] = []
@@ -77,3 +79,41 @@ func animate(dt: float, mode: int, stride: float, blend: float, jumping: bool, s
 			var parent := rig.get_bone_parent(j)
 			var axis := rig.get_bone_global_pose(parent).basis.orthonormalized().inverse()*Vector3.RIGHT
 			rig.set_bone_pose_rotation(j,Quaternion(axis.normalized(),angles[k])*rig.get_bone_pose_rotation(j))
+
+	if mode==2 and is_instance_valid(wheel):
+		var seat:=wheel.get_parent().get_parent() as Node3D
+		for i in 2:
+			var sign_x:=float(2*i-1)
+			_reach(i*4+2,wheel.to_global(Vector3(.186*sign_x,0,0)),seat.global_basis*Vector3(sign_x,-1,-.35))
+			var travel:=maxf(0.,pedal*sign_x)
+			_reach(i*4,seat.to_global(Vector3(.143*sign_x,-.34-.045*travel,.37+.055*travel)),seat.global_basis*Vector3(sign_x*.17,1,.5))
+
+# Two-link IK. All targets are transformed into the imported skeleton's space.
+func _align_bone(id:int,source:Vector3,target:Vector3) -> void:
+	if source.length_squared()<.000001 or target.length_squared()<.000001: return
+	var parent:=rig.get_bone_parent(id)
+	var axes:=rig.get_bone_global_pose(parent).basis.orthonormalized().inverse()
+	var q:=Quaternion((axes*source).normalized(),(axes*target).normalized())
+	rig.set_bone_pose_rotation(id,Quaternion.IDENTITY.slerp(q,seat_blend)*rig.get_bone_pose_rotation(id))
+
+func _reach(offset:int,goal:Vector3,pole:Vector3) -> void:
+	var a:=joints[offset]
+	var b:=joints[offset+1]
+	var ends:=rig.get_bone_children(b)
+	if ends.is_empty(): return
+	var start:=rig.get_bone_global_pose(a).origin
+	var joint:=rig.get_bone_global_pose(b).origin
+	var end:=rig.get_bone_global_pose(ends[0]).origin
+	var upper:=joint.distance_to(start)
+	var lower:=end.distance_to(joint)
+	var delta:=rig.to_local(goal)-start
+	if minf(upper,lower)<.001 or delta.length_squared()<.000001: return
+	var d:=clampf(delta.length(),absf(upper-lower)+.0001,upper+lower-.0001)
+	var axis:=delta.normalized()
+	var along:=(d*d+upper*upper-lower*lower)/(2.*d)
+	var bend:=(rig.global_basis.inverse()*pole).slide(axis).normalized()
+	var elbow:=axis*along+bend*sqrt(maxf(0.,upper*upper-along*along))
+	_align_bone(a,joint-start,elbow)
+	joint=rig.get_bone_global_pose(b).origin
+	end=rig.get_bone_global_pose(ends[0]).origin
+	_align_bone(b,end-joint,start+axis*d-joint)

@@ -19,6 +19,7 @@ func check():
 	var entry:Dictionary={"root":Node3D.new(),"patches":chunk.patches}
 	var focus:=world._chunk_center(sample)
 	world._sync_meadow(entry,focus,0)
+	while not world._pending_grass.is_empty(): world._service_greenery(Time.get_ticks_usec())
 	assert(entry.cells.size()==chunk.patches.size() and not entry.cells.is_empty())
 	var before:=0
 	var after:=0
@@ -28,15 +29,16 @@ func check():
 	for k in entry.cells:
 		var node:MultiMeshInstance3D=entry.cells[k]
 		var mm:=node.multimesh
-		assert(mm.instance_count==chunk.patches[k].size())
+		assert(mm.instance_count==ceili(chunk.patches[k].size()*.5))
 		var n:=mm.instance_count if mm.visible_instance_count<0 else mm.visible_instance_count
 		tufts+=mm.instance_count
 		before+=old_faces*mm.instance_count
 		after+=n*(mm.mesh.get_faces().size()/3)
-		grove.grass_lod(node,true)
-		assert(mm.mesh.get_faces().size()==48 and mm.visible_instance_count==-1)
-		grove.grass_lod(node,false)
-		assert(mm.mesh.get_faces().size()==15 and mm.visible_instance_count==ceili(mm.instance_count*.5))
+		var layer:MultiMesh=node.get_node("Detail").multimesh
+		assert(layer.instance_count==chunk.patches[k].size() and layer.mesh.get_faces().size()==48)
+		assert(mm.mesh.get_faces().size()==15 and mm.visible_instance_count==-1)
+		world._sync_meadow(entry,focus+Vector2(38,0),38)
+		assert(node.get_node("Detail").multimesh==layer and node.multimesh==mm)
 		assert(node.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
 	assert(after<before*.15)
 	print("DEV67 grass sample ",tufts," tufts, base LOD triangles ",before," -> ",after)

@@ -1,4 +1,5 @@
 shader_type spatial;
+global uniform vec4 weather69;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx, shadows_disabled;
 
 uniform vec3 shallow_color : source_color = vec3(0.18, 0.56, 0.64);
@@ -17,7 +18,7 @@ void vertex() {
 	vec4 wp = MODEL_MATRIX * vec4(VERTEX, 1.0);
 	float t = TIME * wave_speed;
 	float ripple = (sin(wp.x * wave_scale + t) * cos(wp.z * wave_scale * 0.9 + t * 0.7)) * 0.12 * quality_level;
-	VERTEX.y += ripple;
+	VERTEX.y += ripple*weather69.z;
 	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
@@ -54,6 +55,12 @@ void fragment() {
 		NORMAL = -NORMAL;
 		float beams = pow(max(0.,wave),4.);
 		base = mix(vec3(.028,.17,.24),vec3(.19,.68,.70),beams*.7);
+	}
+	if (weather69.w>.01 && ripple_weight>0. && quality_level>.7) {
+		vec2 cell=v_world_pos.xz*1.8;
+		float age=fract(TIME*1.7+dot(floor(cell),vec2(.717,.213)));
+		float ring=1.-smoothstep(.012,.057,abs(length(fract(cell)-.5)-age*.48));
+		base+=vec3(.09)*ring*(1.-age)*weather69.w*ripple_weight;
 	}
 	ALBEDO = base;
 	ROUGHNESS = mix(0.14, 0.26, edge_mask);

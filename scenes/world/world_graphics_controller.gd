@@ -95,7 +95,14 @@ func _process(delta:float) -> void:
 	_weather_step-=delta
 	if _weather_step>0 and submerged==_under: return
 	_weather_step=.1
+	if submerged!=_under: _submerge(submerged)
+	if DisplayServer.get_name()!="headless":
+		var dist:=Vector2(at.x,at.z).distance_to(WorldData.INDUSTRIAL_CENTER)
+		var vp:=get_viewport()
+		var want:=_last_profile>=2 and dist<(265. if vp.use_occlusion_culling else 195.)
+		if vp.use_occlusion_culling!=want: vp.use_occlusion_culling=want
 	_under=submerged
+	if submerged and _bubbles: _bubbles.global_position=cam.global_position+Vector3.DOWN*1.5
 	var env:=_world_env.environment
 	if not _captured:
 		_dry_color=env.fog_light_color
@@ -107,15 +114,22 @@ func _process(delta:float) -> void:
 	var light:=smoothstep(-.28,.36,cos(_clock*TAU/1440.)) if hour==0 else (1. if hour==1 else .0)
 	var mode:=int(Engine.get_meta("formnix_weather",0))
 	var rain:=mode==2 or (mode==0 and fmod(_clock,480.)>394.)
-	var haze:=.003 if rain else .0
+	_storm=move_toward(_storm,float(rain),.045)
+	_wetness=move_toward(_wetness,float(rain),.016 if rain else .0035)
+	var gust:=1.+.21*sin(_clock*.81)+.11*sin(_clock*1.57)+_storm*.82
+	RenderingServer.global_shader_parameter_set("weather69",Vector4(light,_wetness,gust,_storm))
+	env.adjustment_enabled=_last_profile>=2
+	env.adjustment_saturation=1.04-_storm*.14
+	env.adjustment_contrast=1.035
+	var haze:=.003*_storm
 	env.fog_enabled=true
 	env.fog_density=(.079+clampf((WorldData.WATER_LEVEL-at.y)*.006,0.,.06)) if submerged else FOG_DENSITIES[maxi(0,_last_profile)]+haze
 	env.fog_sky_affect=1. if submerged else (.76 if rain else .35)
 	env.fog_light_color=Color("086577").lerp(Color("022938"),clampf((WorldData.WATER_LEVEL-at.y)/10.,0.,1.)) if submerged else Color("23364f").lerp(_dry_color,light)
 	env.fog_aerial_perspective=0. if submerged else [.25,.45,.65,.65][maxi(0,_last_profile)]
-	env.background_energy_multiplier=(.04+.96*light)*(.59 if rain else 1.)*(.25 if submerged else 1.)
+	env.background_energy_multiplier=(.04+.96*light)*(1.-.41*_storm)*(.25 if submerged else 1.)
 	if _sun_light:
-		_sun_light.light_energy=_base_light*(.085+.915*light)*(.52 if rain else 1.)
+		_sun_light.light_energy=_base_light*(.085+.915*light)*(1.-.48*_storm)
 		_sun_light.light_color=Color("89b6ff").lerp(Color("fff6e5"),light)
 		_sun_light.rotation_degrees=_base_rotation+Vector3(0.,18.*sin(_clock*TAU/1440.) if hour==0 else 0.,0.)
 	if rain and not submerged and not _rain:
@@ -136,11 +150,61 @@ func _process(delta:float) -> void:
 		line.material=tint
 		_rain.draw_pass_1=line
 		_rain.lifetime=.76
+		_rain.local_coords=true
 		_rain.visibility_aabb=AABB(Vector3(-14,-25,-14),Vector3(28,28,28))
 		_rain.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(_rain)
 	if _rain:
-		_rain.emitting=rain and not submerged
+		_rain.emitting=_storm>0. and not submerged
+		_rain.amount_ratio=_storm
+		(_rain.process_material as ParticleProcessMaterial).direction=Vector3(.16*gust,-1,.06)
 		var density:int=[165,280,510,840][maxi(_last_profile,0)]
 		if _rain.amount!=density: _rain.amount=density
 		_rain.global_position=cam.global_position+Vector3.UP*10.
+
+var _wetness:=0.
+var _storm:=0.
+var _filter:AudioEffectLowPassFilter
+var _bubbles:GPUParticles3D
+
+func _submerge(active:bool) -> void:
+	if active and not _filter:
+		_filter=AudioEffectLowPassFilter.new()
+		_filter.cutoff_hz=940.
+		AudioServer.add_bus_effect(0,_filter)
+	elif not active and _filter:
+		for i in AudioServer.get_bus_effect_count(0):
+			if AudioServer.get_bus_effect(0,i)==_filter:
+				AudioServer.remove_bus_effect(0,i)
+				break
+		_filter=null
+	if active and not _bubbles and DisplayServer.get_name()!="headless":
+		_bubbles=GPUParticles3D.new()
+		var mat:=ParticleProcessMaterial.new()
+		mat.emission_shape=ParticleProcessMaterial.EMISSION_SHAPE_BOX
+		mat.emission_box_extents=Vector3(2,.15,2)
+		mat.gravity=Vector3.UP*1.4
+		mat.scale_min=.45
+		mat.scale_max=1.35
+		_bubbles.process_material=mat
+		var bead:=SphereMesh.new()
+		bead.radius=.018
+		bead.height=.036
+		bead.radial_segments=6
+		bead.rings=3
+		var tint:=StandardMaterial3D.new()
+		tint.albedo_color=Color(.55,.92,.98,.38)
+		tint.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+		bead.material=tint
+		_bubbles.draw_pass_1=bead
+		_bubbles.amount=36
+		_bubbles.lifetime=2.
+		_bubbles.visibility_aabb=AABB(Vector3(-3,-3,-3),Vector3(6,8,6))
+		_bubbles.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_bubbles)
+	if _bubbles: _bubbles.emitting=active
+
+func _exit_tree() -> void:
+	_submerge(false)
+	if is_inside_tree(): get_viewport().use_occlusion_culling=false
+	RenderingServer.global_shader_parameter_set("weather69",Vector4(1,0,1,0))

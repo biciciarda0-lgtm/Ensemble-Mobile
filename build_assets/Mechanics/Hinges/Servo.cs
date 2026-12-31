@@ -193,7 +193,7 @@ public partial class Servo : DrivenHinge, ITelemetrySource
 		if (u >= 1 && MathF.Abs(TrackingError) < .01f) ArrivalSeconds ??= _elapsed;
 		var cap = MathF.Min(ServoMath.MaxAngularSpeedRadPerSec, rate * 1.5f);
 		var velocity = Math.Clamp(ReferenceRate + Gain * (_reference - ReferenceRate * dt - _angle), -cap, cap);
-		if (u >= 1 && MathF.Abs(TrackingError) < SettledAngle) velocity = 0;
+		if (u >= 1 && MathF.Abs(TrackingError) < SettledAngle * (MeasuredRate == 0 ? 2f : 1f)) velocity = 0;
 		SetVelocity(velocity);
 		var lag = _reference - ReferenceRate * dt - _angle;
 		var deficit = (velocity - MeasuredRate) * MathF.Sign(velocity);

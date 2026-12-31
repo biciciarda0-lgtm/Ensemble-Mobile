@@ -1,4 +1,5 @@
 shader_type spatial;
+global uniform vec4 weather69;
 render_mode cull_back, diffuse_burley, specular_schlick_ggx, depth_draw_opaque;
 
 uniform sampler2D surface_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -58,7 +59,16 @@ void fragment() {
 		ROUGHNESS = mix(ROUGHNESS,info.a,.7);
 		AO = info.b;
 	}
-	ALBEDO = col;
+	vec2 p = v_world_pos.xz;
+	float pool = smoothstep(.65,1.65,sin(p.x*.83+p.y*.23)+sin(p.y*1.36+sin(p.x)));
+	float wet = weather69.y * (is_dirt_road ? .6 : 1.);
+	if (relief && !is_dirt_road && length(VERTEX)<50.) {
+		float seam=abs(fract((p.y+.09*sin(p.x*4.)+.03*sin(p.x*15.))*.091)-.5);
+		float aa=max(fwidth(seam),.0008);
+		col *= 1.-.42*(1.-smoothstep(.0004,.0004+aa,seam))*smoothstep(.3,.85,sin(p.x*.81+p.y*.05))*(1.-smoothstep(22.,50.,length(VERTEX)));
+	}
+	ROUGHNESS = mix(ROUGHNESS,mix(.39,.105,pool),wet);
+	ALBEDO = col*(1.-wet*(.21+.09*pool));
 	METALLIC = 0.0;
-	SPECULAR = 0.12;
+	SPECULAR = .12+wet*(.28+.3*pool);
 }

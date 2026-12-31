@@ -136,6 +136,7 @@ func _refresh_metrics() -> void:
 		text += "Vis Chunks: %d / %d\n" % [s["vis_chunks"], s["max_vis_chunks"]]
 		text += "Phys Tiles (1m): %d\n" % s["phys_tiles"]
 		text += "Foliage Regions: %d / %d\n" % [s["foliage_regions"], s["max_foliage"]]
+		text += "LOD grass/tree: %d / %d\n" % [s.get("grass_queue",0),s.get("tree_queue",0)]
 		text += "Jobs (run/ready): %d / %d\n" % [s["inflight_jobs"], s["ready_jobs"]]
 		text += "Active: %d | Sleep: %d\n" % [s.get("active_vehicle_bodies", 0), s.get("sleeping_vehicle_bodies", 0)]
 		text += "Last Build: %.2f ms" % s["last_build_ms"]

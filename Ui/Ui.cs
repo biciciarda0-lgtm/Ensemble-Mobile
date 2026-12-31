@@ -192,7 +192,7 @@ public partial class Ui : Control
 	private static TextBlock CreateLoadingScreen() =>
 		new()
 		{
-			Text = "FORMNIX   /   Dev 6.8",
+			Text = "FORMNIX   /   Dev 6.9",
 			FontFamily = new FontFamily("sans-serif"),
 			FontWeight = FontWeight.Regular,
 			FontSize = 48,
