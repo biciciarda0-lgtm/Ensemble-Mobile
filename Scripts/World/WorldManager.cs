@@ -45,7 +45,9 @@ public partial class WorldManager : Node, IAutoload
 		try
 		{
 			World = WorldScene.Instantiate<WorldHandle>();
+			Watchdog.Watchdog.Heartbeat();
 			AddChild(World);
+			Watchdog.Watchdog.Heartbeat();
 
 			// Godot only logs exceptions thrown in node callbacks, so check that the world's managers registered
 			_ = GPlayerManager;

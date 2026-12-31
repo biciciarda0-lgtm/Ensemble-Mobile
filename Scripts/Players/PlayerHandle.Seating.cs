@@ -53,9 +53,8 @@ public partial class PlayerHandle
 		Vacate();
 
 		Seat = seat;
-		_lastTurn = int.MinValue;
+		_lastTurn = _lastPedal = int.MinValue;
 		seat.Occupant = this;
-		_lastTurn = _lastPedal = 0;
 		var rim = seat.Handle.GetNodeOrNull<Node3D>("Steering/Wheel");
 		Body.GetNode<Node3D>("Mesh").Call("sit",seat.HasControls ? 2 : 1,Variant.From(rim));
 

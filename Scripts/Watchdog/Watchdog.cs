@@ -80,7 +80,7 @@ public partial class Watchdog : Node, IAutoload
 		// Keep the bounded grace through the first present, which follows _Process.
 	}
 
-	private static void Heartbeat() => Volatile.Write(ref _heartbeatFlag, 1);
+	internal static void Heartbeat() => Volatile.Write(ref _heartbeatFlag, 1);
 
 	private static void OnMissed(int missCount)
 	{

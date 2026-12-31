@@ -34,6 +34,8 @@ public partial class AssetManager : Node
 
 		ScanDirectory(BuildAssetsDir);
 		GAssets.Lock();
+		// Registration completed synchronously on the main thread. Keep the normal stall timeout.
+		Watchdog.Watchdog.Heartbeat();
 
 		Log.Debug("Registered {Count} asset(s)", _assetsById.Count);
 	}

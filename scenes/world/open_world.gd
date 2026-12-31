@@ -408,12 +408,14 @@ func _build_perimeter() -> void:
 			barriers.add_child(wall)
 
 func _prebuild_hub() -> void:
-	# Center chunk is (7, 7). Prebuild 3x3 hub chunks synchronously for instant spawn.
+	# Only the spawn cell needs an immediate visual. The independent hub
+	# collider remains continuous even while workers build its eight neighbours.
+	var spawn:=Vector2i(7,7)
+	_apply_visual_chunk_data(_compute_visual_chunk_data(spawn,0))
 	for cx in range(6, 9):
 		for cz in range(6, 9):
 			var key := Vector2i(cx, cz)
-			var data := _compute_visual_chunk_data(key, 0)
-			_apply_visual_chunk_data(data)
+			if key!=spawn: _queue_visual_chunk(key,0)
 	# Guarantee immediate surrounding physics ring is ready on frame 0
 	ensure_ground_ready(Vector3.ZERO)
 
@@ -440,6 +442,7 @@ func _service_greenery(start:int) -> void:
 		if _pending_grass.is_empty(): break
 		if (i>0 or _frame_counter%3!=0) and Time.get_ticks_usec()-start>2200: break
 		var job:Array=_pending_grass.pop_front()
+		if not is_instance_id_valid(job[0]): continue
 		var parent=instance_from_id(job[0])
 		if not is_instance_valid(parent) or parent.is_queued_for_deletion(): continue
 		var cells:Dictionary=job[1]
@@ -1245,14 +1248,22 @@ func _build_water_surface() -> void:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
 	const STEP := 24.0
-	var gx := 120.0
-	while gx < 760.0:
-		var gz := -1080.0
-		while gz < 1360.0:
-			var h00 := WorldData.get_height(gx, gz)
-			var h10 := WorldData.get_height(gx + STEP, gz)
-			var h11 := WorldData.get_height(gx + STEP, gz + STEP)
-			var h01 := WorldData.get_height(gx, gz + STEP)
+	# Cache shared shore samples. Each grid point is evaluated exactly once.
+	const ROW:=103
+	var heights:=PackedFloat64Array()
+	heights.resize(ROW*28)
+	for x in 28:
+		for z in ROW:
+			heights[x*ROW+z]=WorldData.get_height(120.+STEP*x,-1080.+STEP*z)
+	for x in 27:
+		var gx:=120.+STEP*x
+		for z in ROW-1:
+			var gz:=-1080.+STEP*z
+			var i:=x*ROW+z
+			var h00:=heights[i]
+			var h10:=heights[i+ROW]
+			var h11:=heights[i+ROW+1]
+			var h01:=heights[i+1]
 			if minf(minf(h00, h10), minf(h11, h01)) < WorldData.WATER_LEVEL + 0.8:
 				var s00 := clampf(1.0 - (WorldData.WATER_LEVEL - h00) / 5.5, 0.0, 1.0)
 				var s10 := clampf(1.0 - (WorldData.WATER_LEVEL - h10) / 5.5, 0.0, 1.0)
@@ -1266,8 +1277,7 @@ func _build_water_surface() -> void:
 				st.set_color(Color(s00, 0, 0)); st.add_vertex(Vector3(gx, wy, gz))
 				st.set_color(Color(s11, 0, 0)); st.add_vertex(Vector3(gx + STEP, wy, gz + STEP))
 				st.set_color(Color(s01, 0, 0)); st.add_vertex(Vector3(gx, wy, gz + STEP))
-			gz += STEP
-		gx += STEP
+
 
 	st.generate_normals()
 	var water_mi := MeshInstance3D.new()
