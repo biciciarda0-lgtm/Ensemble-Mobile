@@ -627,6 +627,18 @@ public partial class MobileHud
 							if (rows.GetChild(i) is Control row) { row.Hide(); advanced.Add(row); }
 					}
 					CollapseFrom(advancedStart);
+					rows.AddChild(new Label { Text = L("  Servo dönüş yönü", "  Servo rotation direction") });
+					var inverted = Has("invertDirection") && props.GetValue("invertDirection").AsBool();
+					// Keep the signed speed and automatic mount alignment of existing builds.
+					var clockwise = (sign < 0) ^ inverted;
+					Options([L("Saat yönü", "Clockwise"), L("Saat yönünün tersi", "Counterclockwise")],
+						clockwise ? 0 : 1, i => changes["invertDirection"] = (i == 0) ^ (sign < 0));
+					Slider(L("Servo dönüş hızı", "Servo rotation speed") + " RPM", Math.Abs(speed), 0, 1000, 1)
+						.ValueChanged += v =>
+						{
+							changes["speed"] = sign * v;
+							changes["fullTurnTime"] = 0.0;
+						};
 					var fallbackDeg = Number("maxAngle");
 					var useAsym = Has("useAsymmetricAngles") && props.GetValue("useAsymmetricAngles").AsBool();
 					var leftDeg = useAsym && Has("leftAngle") ? Number("leftAngle") : fallbackDeg;

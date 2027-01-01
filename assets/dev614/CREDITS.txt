@@ -1,0 +1,20 @@
+FORMNIX Dev6.14 — environment sources
+Adaptations: selected LODs, normalized transforms, compressed geometry,
+resampled base colors, material and shader changes. Source artists retain credit.
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/
+
+pine_trees_pack_lowpoly_game_ready_lods.glb — LOLIPOP CC BY — https://sketchfab.com/3d-models/pine-trees-pack-lowpoly-game-ready-lods-e1e9c07b8e2e445c943fec660beefba2
+oak_trees_pack_17var_lods_seasons_gameready.glb — LOLIPOP CC BY — https://sketchfab.com/3d-models/oak-trees-pack-17var-lods-seasons-gameready-a5e4e64f9f1d4089bdcc6170a9333393
+beech_trees_free_low_poly.glb — Lady Lion Studios / LordSamueliSolo, ambientCG textures, CC BY — https://sketchfab.com/3d-models/beech-trees-free-low-poly-f59546058ee44e73920e79fa78614f21
+norway-spruce-v1-lod1.glb — Tevy CC0 — https://tevy.dev/models/norway-spruce
+snowy-pine-v1-lod1.glb — Tevy CC0 — https://tevy.dev/models/snowy-pine
+lowpoly_rocks_-_3.glb — Loïc Norgeot CC BY — https://sketchfab.com/3d-models/lowpoly-rocks-3-c985042a860a40859c4d5ac94f1b3479
+set_of_modular_rocks.glb — Cleuza Costa CC BY — https://sketchfab.com/3d-models/set-of-modular-rocks-f435208fadd24363ad285d8e505a794d
+saguaro-cactus-giant-v1-lod1.glb — Tevy CC0 — https://tevy.dev/models/saguaro-cactus-giant
+barrel-cactus-v1-lod1.glb — Tevy CC0 — https://tevy.dev/models/barrel-cactus
+
+Lowpoly Rocks 3 original scans (CC attribution, as listed by Loïc Norgeot):
+@stasik12, @bkilby, @Polygon_Juggler, @markokohv, @nate_sid, @dennis.brooks,
+@calidos, @archaeo3d, @not_lonely, @kudo, @sergio_tyurin, @docfx, @hax.mero,
+@aaadel, @downunder35m, @arlojeremy, @robobear, @shrogg.

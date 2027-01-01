@@ -72,8 +72,8 @@ func apply_profile(profile_index: int) -> void:
 		RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW if idx==3 else RenderingServer.SHADOW_QUALITY_HARD)
 	if _sun_light:
 		_sun_light.directional_shadow_blend_splits=true
-		_sun_light.shadow_normal_bias=.85
-		_sun_light.shadow_bias=.024
+		_sun_light.shadow_normal_bias = .48
+		_sun_light.shadow_bias = .018
 		_sun_light.shadow_blur = 1.3 if idx==3 else 1.0
 		_sun_light.directional_shadow_max_distance = SHADOW_DISTANCES[idx]
 		_sun_light.directional_shadow_mode = (

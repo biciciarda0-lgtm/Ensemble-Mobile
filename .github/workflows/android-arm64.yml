@@ -1,7 +1,7 @@
 name: Android ARM64 test
 on:
   push:
-    branches: [alpha-0.6.0-dev613-test]
+    branches: [alpha-0.6.0-dev613-test, alpha-0.6.0-dev614-test]
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,6 +22,11 @@ jobs:
       - name: Prepare Android debug export in temporary checkout
         run: |
           set -euo pipefail
+          if [[ "$GITHUB_REF_NAME" == alpha-0.6.0-dev614-test ]]; then
+            echo "FORMNIX_TEST_VERSION=Dev6.14" >> "$GITHUB_ENV"
+          else
+            echo "FORMNIX_TEST_VERSION=Dev6.13" >> "$GITHUB_ENV"
+          fi
           echo "GODOT_VERSION=$(sh .github/scripts/godot-version.sh)" >> "$GITHUB_ENV"
           echo "6db6d56e1a28d528c1f32a725414232806634c2fae84f102e60faf0a045c99b4  addons/terrain_3d/bin/libterrain.android.debug.arm64.so" | sha256sum -c -
           # Editor-only plugins are not needed for headless asset import.
@@ -60,8 +65,8 @@ jobs:
         timeout-minutes: 12
         run: |
           set -euo pipefail
-          "$GODOT" --headless --export-debug "Android ARM64" "$PWD/bin/android/FORMNIX-Dev6.13.apk"
-          apk=bin/android/FORMNIX-Dev6.13.apk
+          "$GODOT" --headless --export-debug "Android ARM64" "$PWD/bin/android/FORMNIX-${FORMNIX_TEST_VERSION}.apk"
+          apk="bin/android/FORMNIX-${FORMNIX_TEST_VERSION}.apk"
           tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           # The managed publish selects the Bionic HarfBuzz asset before Godot packages it.
           unzip -p "$apk" lib/arm64-v8a/libHarfBuzzSharp.so > /tmp/hb.so
@@ -76,8 +81,8 @@ jobs:
           du -h "$apk"
       - uses: actions/upload-artifact@v4
         with:
-          name: FORMNIX-Dev6.13-arm64-test
-          path: bin/android/FORMNIX-Dev6.13.apk
+          name: FORMNIX-${{ env.FORMNIX_TEST_VERSION }}-arm64-test
+          path: bin/android/FORMNIX-${{ env.FORMNIX_TEST_VERSION }}.apk
           if-no-files-found: error
           retention-days: 5
 

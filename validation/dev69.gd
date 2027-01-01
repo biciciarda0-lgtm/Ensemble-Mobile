@@ -14,7 +14,7 @@ func run():
 	for level in [1,2]:
 		w._apply_visual_chunk_data(w._compute_visual_chunk_data(key,level))
 		assert(w._vis_chunks[key].mesh_node.mesh.get_surface_count()==1)
-	for name in ["grove","meadow67","mobile_water","open_world_terrain","tree_atlas","road_surface"]:
+	for name in ["grove","meadow67","mobile_water","open_world_terrain","road_surface"]:
 		var shader:Shader=load("res://shaders/"+name+".gdshader")
 		assert(not shader.get_shader_uniform_list().is_empty(),name)
 	var patch:=w._compute_visual_chunk_data(key,0)

@@ -4,12 +4,10 @@ func _initialize():
 	var w:=OpenWorld.new()
 	var grove:=preload("res://scenes/world/grove.gd").new()
 	grove.set_tier(3)
-	for id in ["Pine","Tall","Oak","Birch","Grass","Fern","Shrub","Log","Stump"]:
-		var a:=grove._asset(id)
-		print(id," ",a.local*a.mesh.get_aabb())
-		for i in a.mesh.get_surface_count():
-			var m=a.mesh.surface_get_material(i)
-			if m is ShaderMaterial: print("bark ",m.get_shader_parameter("bark")," ",m.get_shader_parameter("leaf"))
+	for id in ["Pine0", "Oak0", "Beech", "Spruce", "Snow"]:
+		var mesh := grove._model(id)
+		assert(mesh.get_surface_count() > 0)
+		print(id, " ", mesh.get_aabb())
 	var old:Mesh=load("res://assets/dev67/asphalt.res")
 	var new_road:Mesh=load("res://assets/dev611/asphalt.res")
 	assert(old.get_faces()==new_road.get_faces())

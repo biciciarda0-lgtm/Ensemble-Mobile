@@ -8,7 +8,7 @@ varying float tint;
 varying float edge;
 void vertex(){
  vec3 center=MODEL_MATRIX[3].xyz;
- float d=distance(center,CAMERA_POSITION_WORLD);
+ float d=distance(center,MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
  float phase=dot(center.xz,vec2(.21,.47));
  float fade=smoothstep(reach*.64,reach,d);
  tint=.82+.24*fract(phase);
@@ -17,7 +17,7 @@ void vertex(){
  VERTEX*=1.-fade;
 }
 void fragment(){
- vec4 sample_leaf=texture(leaf,UV,.32);
+ vec4 sample_leaf=texture(leaf,UV,.48);
  if(sample_leaf.a<edge) discard;
  ALBEDO=sample_leaf.rgb*tint*vec3(.86,.94,.76);
  ROUGHNESS=.96;

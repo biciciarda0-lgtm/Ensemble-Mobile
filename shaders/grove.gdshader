@@ -2,6 +2,8 @@ shader_type spatial;
 global uniform vec4 weather69;
 render_mode cull_disabled;
 uniform sampler2D leaf : source_color, filter_linear_mipmap, repeat_enable;
+uniform bool card = false;
+uniform bool neutral = false;
 uniform bool bark = false;
 uniform float wind;
 varying float exposure;
@@ -9,7 +11,7 @@ uniform float split = 0.;
 varying float cover69;
 varying float frost;
 void vertex() {
-	frost = smoothstep(78.,108.,MODEL_MATRIX[3].y-80.4);
+	frost = smoothstep(78.,108.,MODEL_MATRIX[3].y);
 	cover69 = smoothstep(split-19.,split+19.,distance(MAIN_CAM_INV_VIEW_MATRIX[3].xyz,MODEL_MATRIX[3].xyz));
 
 	exposure = abs(normalize(MODEL_NORMAL_MATRIX * NORMAL).y);
@@ -19,13 +21,14 @@ void vertex() {
 }
 void fragment() {
 	float noise69 = fract(52.982 * fract(dot(floor(FRAGCOORD.xy), vec2(.06711056,.00583715))));
-	if (split>0. && cover69 > noise69) discard;
+	if (split>0. && (card ? cover69 <= noise69 : cover69 > noise69)) discard;
 	vec4 texel = texture(leaf, UV);
 	if (!bark && texel.a < .42) discard;
 	SPECULAR = .06;
-	vec3 pigment = texel.rgb * mix(vec3(1.), COLOR.rgb, .78);
-	if (!bark) {
-		pigment = min(pigment*vec3(.78,.92,.65),vec3(.14,.25,.09));
+	vec3 pigment = texel.rgb;
+	if (bark && !neutral) pigment *= vec3(.76, .56, .41);
+	if (!bark && !neutral) {
+		pigment = mix(pigment, vec3(dot(pigment, vec3(.21,.72,.07))), .22) * vec3(.82,.90,.76);
 	}
 	float dust = frost * (bark ? .12*exposure : (.34+.61*exposure));
 	ALBEDO = mix(pigment,vec3(.77,.84,.91),dust);

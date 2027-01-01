@@ -24,7 +24,7 @@ func check():
 	var before:=0
 	var after:=0
 	var tufts:=0
-	var old_mesh:Mesh=grove._asset("Grass_Common_Short").mesh
+	var old_mesh:Mesh=grove.herb("short", 0, 48.)
 	var old_faces:=old_mesh.get_faces().size()/3
 	for k in entry.cells:
 		var node:MultiMeshInstance3D=entry.cells[k]

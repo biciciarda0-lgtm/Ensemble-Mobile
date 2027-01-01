@@ -235,7 +235,7 @@ public partial class Assembly : RigidBody3D
 		if (_lastSurface == surface) return;
 		_lastSurface = surface;
 		// One static body welds the seams. Apply the former surface factor at the tire.
-		var factor = surface switch { 0 => 1.05f, 1 => 1.1f, 2 => .78f, 3 => .6f, 4 => .48f, 5 => .88f, 6 => .42f, 7 => .45f, _ => 1f };
+		var factor = surface switch { 0 => 1.05f, 1 => 1.1f, 2 => .78f, 3 => .6f, 4 => .48f, 5 => .88f, 6 => .42f, 7 => .45f, 9 => .49f, 10 => .71f, _ => 1f };
 		var grip = surface == 2 && _roadTire ? MathF.Min(WheelCatalog.MaxGrip, _tireFriction * 1.25f) : _tireFriction;
 		material.Friction = grip * factor;
 	}

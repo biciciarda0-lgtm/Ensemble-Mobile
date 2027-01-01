@@ -40,22 +40,10 @@ const MAX_FOL_APPLY_PER_FRAME := 1
 
 var _terrain_mat: ShaderMaterial
 var _water_mat: ShaderMaterial
-var _trunk_mat: StandardMaterial3D
-var _pine_mat: StandardMaterial3D
-var _leaf_mat: StandardMaterial3D
-var _rock_mat: StandardMaterial3D
-var _cactus_mat: StandardMaterial3D
 var _ind_wall_mat: StandardMaterial3D
 var _ind_roof_mat: StandardMaterial3D
 var _ind_steel_mat: StandardMaterial3D
 var _ind_concrete_mat: StandardMaterial3D
-
-var _pine_trunk_mesh: CylinderMesh
-var _pine_crown_mesh: Mesh
-var _broad_trunk_mesh: CylinderMesh
-var _broad_crown_mesh: Mesh
-var _rock_mesh: Mesh
-var _cactus_mesh: CylinderMesh
 
 # Shared PhysicsMaterials per surface type (zero per-tile allocation)
 var _phys_mats: Dictionary = {}
@@ -322,26 +310,6 @@ func _init_shared_resources() -> void:
 		pm.bounce = 0.0
 		_phys_mats[s_type] = pm
 
-	_trunk_mat = StandardMaterial3D.new()
-	_trunk_mat.albedo_color = Color("5f432c")
-	_trunk_mat.roughness = 0.96
-
-	_pine_mat = StandardMaterial3D.new()
-	_pine_mat.albedo_color = Color("2e6132")
-	_pine_mat.roughness = 0.90
-
-	_leaf_mat = StandardMaterial3D.new()
-	_leaf_mat.albedo_color = Color("4a8038")
-	_leaf_mat.roughness = 0.88
-
-	_rock_mat = StandardMaterial3D.new()
-	_rock_mat.albedo_color = Color("7b6c61")
-	_rock_mat.roughness = 0.94
-
-	_cactus_mat = StandardMaterial3D.new()
-	_cactus_mat.albedo_color = Color("4c7840")
-	_cactus_mat.roughness = 0.92
-
 	_ind_wall_mat = StandardMaterial3D.new()
 	_ind_wall_mat.albedo_color = Color(0.68, 0.71, 0.74)
 	_ind_wall_mat.roughness = 0.85
@@ -361,34 +329,6 @@ func _init_shared_resources() -> void:
 	_ind_concrete_mat.roughness = 0.90
 	_ind_concrete_mat.uv1_scale = Vector3(0.1, 0.1, 1.0)
 	_ind_concrete_mat.uv1_triplanar = true
-
-	_pine_trunk_mesh = CylinderMesh.new()
-	_pine_trunk_mesh.top_radius = 0.25
-	_pine_trunk_mesh.bottom_radius = 0.42
-	_pine_trunk_mesh.height = 3.4
-	_pine_trunk_mesh.radial_segments = 6
-	_pine_trunk_mesh.material = _trunk_mat
-
-	_pine_crown_mesh = _nature(0)
-
-	_broad_trunk_mesh = CylinderMesh.new()
-	_broad_trunk_mesh.top_radius = 0.32
-	_broad_trunk_mesh.bottom_radius = 0.50
-	_broad_trunk_mesh.height = 3.6
-	_broad_trunk_mesh.radial_segments = 6
-	_broad_trunk_mesh.material = _trunk_mat
-
-	_broad_crown_mesh = _nature(1)
-
-	_rock_mesh = _nature(2)
-	_grass_mesh = _nature(3)
-
-	_cactus_mesh = CylinderMesh.new()
-	_cactus_mesh.top_radius = 0.26
-	_cactus_mesh.bottom_radius = 0.32
-	_cactus_mesh.height = 3.2
-	_cactus_mesh.radial_segments = 6
-	_cactus_mesh.material = _cactus_mat
 
 var _step_player: AudioStreamPlayer
 var _steps: Dictionary = {}
@@ -779,11 +719,21 @@ func _compute_phys_tile_data(key: Vector2i) -> Dictionary:
 func tire_surface(point:Vector3) -> int:
 	var p:=to_local(point)
 	var key:=_world_to_phys_tile(p.x,p.z)
-	if not _phys_tiles.has(key): return WorldData.get_surface_type(p.x,p.z)
+	if not _phys_tiles.has(key): return _tire_material(WorldData.get_surface_type(p.x,p.z), p.x)
 	var base:=_phys_tile_center(key)-Vector2(25,25)
 	var x:=clampi(floori((p.x-base.x)/5.),0,9)
 	var z:=clampi(floori((p.z-base.y)/5.),0,9)
-	return _phys_tiles[key].surfaces[x+10*z]
+	return _tire_material(_phys_tiles[key].surfaces[x+10*z], p.x)
+
+# Only the tire response uses the two extra material IDs. Preserve existing
+# biome indices for footsteps, maps, save data and terrain generation.
+static func _tire_material(surface: int, x: float) -> int:
+	if surface == WorldData.SurfaceType.DIRT:
+		if x > 550.:
+			return 9 # forest mud
+		if x < -850.:
+			return 10 # canyon gravel
+	return surface
 
 func trace_contact(point:Vector3,normal:Vector3,detail:String) -> void:
 	var p:=to_local(point)
@@ -1059,11 +1009,11 @@ static func _meadow(key: Vector2i, grid: PackedVector3Array, mask: PackedByteArr
 			if mask[i]+mask[i+1]+mask[i+row]+mask[i+row+1] < 2:
 				continue
 			var a := grid[i]
-			if absf(a.y-grid[i+row+1].y)>2.7: continue
+			if maxf(absf(a.y-grid[i+1].y), absf(a.y-grid[i+row].y)) > 2.25 or absf(a.y-grid[i+row+1].y) > 2.7: continue
 			var shade:=canopy(a)
 			if shade>=9: continue
 			var cell := Vector2i(x/10,z/10)
-			for j in 3:
+			for j in (7 if shade <= 1 else 3):
 				if shade>0 and rng.randi_range(0,8)<shade: continue
 				var u := rng.randf()
 				var v := rng.randf()
@@ -1151,19 +1101,34 @@ func _worker_build_foliage(key: Vector2i) -> void:
 var _stands:Resource=load("res://assets/dev611/stands.res") if ResourceLoader.exists("res://assets/dev611/stands.res") else null
 
 const Forest613=preload("res://scenes/world/forest613.gd")
-func _partition613(data:Dictionary,key:Vector2i)->Dictionary:
-	var flags:PackedByteArray=Forest613.DATA[key.x*15+key.y].hex_decode()
+const Forest614=preload("res://scenes/world/forest614.gd")
+
+func _partition_stands(data: Dictionary, key: Vector2i, from_cache: bool) -> Dictionary:
+	var index := key.x * 15 + key.y
+	var flags: PackedByteArray = Forest613.DATA[index].hex_decode()
+	var retained: PackedByteArray = Forest614.KEEP[index].hex_decode()
 	var n:=0
 	for group in ["pines","broads"]:
 		var near:Array[Transform3D]=[]
 		var fixed:Array[Transform3D]=[]
 		for t:Transform3D in data[group]:
+			var ordinal := n
+			n += 1
+			if from_cache:
+				if (ordinal >> 3) >= retained.size() or (retained[ordinal >> 3] & (1 << (ordinal % 8))) == 0:
+					continue
+			elif absi(hash(t.origin)) % 9 < canopy(t.origin):
+				continue
 			var size:=t.basis.y.length()
 			var target:=clampf(size*1.4, .49, 25./(9.6 if group=="pines" else 8.4))
 			t.basis=t.basis.scaled(Vector3.ONE*target/maxf(size,.001))
-			if n/8<flags.size() and (flags[n>>3] & (1<<(n%8)))!=0: near.append(t)
-			else: fixed.append(t)
-			n+=1
+			var is_near_candidate := (ordinal >> 3) < flags.size() and (flags[ordinal >> 3] & (1 << (ordinal % 8))) != 0
+			if not from_cache:
+				is_near_candidate = canopy(t.origin) <= 2
+			if is_near_candidate:
+				near.append(t)
+			else:
+				fixed.append(t)
 		data[group]=near
 		data[group+"_fixed"]=fixed
 	return data
@@ -1174,8 +1139,8 @@ func _scatter(key: Vector2i, include_cover:=true) -> Dictionary:
 		if _stands.has_meta(name_key):
 			var data:Dictionary=bytes_to_var(_stands.get_meta(name_key))
 			if not include_cover: data.erase("cover")
-			return _partition613(data,key)
-	return _partition613(_generate_scatter(key,include_cover),key)
+			return _partition_stands(data, key, true)
+	return _partition_stands(_generate_scatter(key, include_cover), key, false)
 
 func _generate_scatter(key:Vector2i,include_cover:=true) -> Dictionary:
 	var min_x := -WorldData.HALF_SIZE + float(key.x) * WorldData.CHUNK_SIZE
@@ -1292,26 +1257,10 @@ func _apply_foliage_data(data: Dictionary) -> void:
 		_grove.place(region_node,pines,"pine",_foliage_distance,far)
 		_grove.place(region_node,broads,"broad",_foliage_distance,far)
 		_grove.place(region_node,rocks,"rock",_foliage_distance)
-	if not cacti.is_empty():
-		_add_mm(region_node, _cactus_mesh, cacti, Vector3.ZERO)
+		_grove.place(region_node, cacti, "cactus", _foliage_distance)
 
 	if not far: _dress(region_node,data)
 	_foliage_regions[key] = {"node": region_node, "last_used": _frame_counter, "far":far, "data":data}
-
-func _add_mm(parent: Node3D, mesh: Mesh, transforms: Array, local_offset: Vector3) -> void:
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = mesh
-	mm.instance_count = transforms.size()
-	for i in transforms.size():
-		mm.set_instance_transform(i, (transforms[i] as Transform3D).translated_local(local_offset))
-	var mmi := MultiMeshInstance3D.new()
-	mmi.multimesh = mm
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mmi.visibility_range_end = _foliage_distance + 144.0
-	if _ultra and mesh != _grass_mesh:
-		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	parent.add_child(mmi)
 
 # ------------------------------------------------------------------------------
 # WATER, INDUSTRIAL ZONE, AND CLOUDS (Preserved & shared materials)
@@ -1439,8 +1388,7 @@ func _build_clouds() -> void:
 
 # Shared visual landmarks and server collision shapes use one seeded layout.
 var _scatters := {}
-var _stones := PackedVector3Array()
-var _grass_mesh: Mesh
+var _stone_hulls := {}
 var _ultra := false
 var _grove := preload("res://scenes/world/grove.gd").new()
 var _detail: NoiseTexture2D
@@ -1465,84 +1413,25 @@ func _attach_props(tile: Node3D, key: Vector2i) -> void:
 			var lift := 0.0
 			if kind == "rocks":
 				var stone := ConvexPolygonShape3D.new()
-				stone.points = Transform3D(tr.basis,Vector3.ZERO) * _stones
+				var id := _grove.variant_of(tr, "rock")
+				if not _stone_hulls.has(id):
+					var mesh := _grove.MODELS.get_meta(id) as ArrayMesh
+					_stone_hulls[id] = mesh.create_convex_shape(true, true).points
+				stone.points = Transform3D(tr.basis, Vector3.ZERO) * (_stone_hulls[id] as PackedVector3Array)
 				col.shape = stone
-				lift = .55
+				lift = -.33
 			else:
 				var trunk := CylinderShape3D.new()
 				trunk.radius = (.29 if kind=="cacti" else .36 if kind=="pines" else .42)*tr.basis.x.length()
 				trunk.height = (3.2 if kind=="cacti" else 3.4 if kind=="pines" else 3.6)*tr.basis.y.length()
+				if kind == "cacti":
+					var barrel := _grove.variant_of(tr, "cactus") == "Barrel"
+					trunk.height = (1.0 if barrel else 3.2) * tr.basis.y.length()
+					trunk.radius = (.42 if barrel else .25) * tr.basis.x.length()
 				col.shape = trunk
-				lift = 1.65 if kind=="pines" else 1.75 if kind=="broads" else 0.0
+				lift = 1.65 if kind=="pines" else 1.75 if kind=="broads" else trunk.height / (2. * tr.basis.y.length()) - 1.5
 			col.position = tr.origin + tr.basis.y*lift - tile.position
 			body.add_child(col)
-
-func _face(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, color: Color) -> void:
-	var n := (c-a).cross(b-a).normalized()
-	st.set_normal(n)
-	st.set_color(color)
-	st.add_vertex(a)
-	st.add_vertex(b)
-	st.add_vertex(c)
-
-func _nature(kind: int) -> Mesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 769+kind
-	var tint: Color = [Color("246448"),Color("579746"),Color("897e73"),Color("749b42")][kind]
-	tint = tint.srgb_to_linear()
-	var mat := ShaderMaterial.new()
-	mat.shader = Shader.new()
-	mat.shader.code = """shader_type spatial;
-	render_mode cull_disabled;
-	uniform float breeze;
-	void vertex(){
-		float p = dot(MODEL_MATRIX[3].xz,vec2(.21,.34));
-		VERTEX.x += breeze * max(VERTEX.y + .23,0.) * sin(TIME*1.65+p+VERTEX.y*.24);
-	}
-	void fragment(){ALBEDO=COLOR.rgb; ROUGHNESS=.88;}"""
-	mat.set_shader_parameter("breeze",[.026,.034,0.0,.25][kind])
-	st.set_material(mat)
-	if kind==3:
-		for i in 19:
-			var axis := Vector3.RIGHT.rotated(Vector3.UP,rng.randf()*TAU)
-			var at := axis*rng.randf_range(.02,.72)
-			_face(st,at-axis*.04,at+Vector3.UP*rng.randf_range(.17,.49)+axis*.14,at+axis*.04,tint*rng.randf_range(.71,1.3))
-		return st.commit()
-	for lobe in [4,5,1][kind]:
-		var center := Vector3.ZERO
-		var size := Vector3(1.23,.88,1.0)
-		if kind==0:
-			center.y = -1.61+1.13*lobe
-			size = Vector3(2.6-.42*lobe,1.66-.07*lobe,2.6-.42*lobe)
-		elif kind==1:
-			center = Vector3(1.2,-.28,0).rotated(Vector3.UP,lobe*PI*.5) if lobe<4 else Vector3.UP*.84
-			size = Vector3(1.63,1.46,1.62)
-		var prev := PackedVector3Array()
-		var tone: Color = tint * (.81+.11*lobe)
-		for layer in 4:
-			var ring := PackedVector3Array()
-			var y: float = [-1.0,-.48,.53,1.0][layer]
-			var r: float = ([.09,1.0,.39,.03] if kind==0 else [.54,1.,.86,.39])[layer]
-			for i in 8:
-				var radial := Vector3.RIGHT.rotated(Vector3.UP,TAU*i/8+.12*layer)
-				var point := center+size*(radial*r*rng.randf_range(.81,1.13)+Vector3.UP*(y+rng.randf_range(-.09,.09)))
-				ring.append(point)
-				if kind==2:
-					_stones.append(point)
-			for i in 8:
-				var j := (i+1)%8
-				if layer>0:
-					var color: Color = tone*rng.randf_range(.65,.92)*(.6+.24*layer)
-					_face(st,prev[i],ring[i],ring[j],color)
-					_face(st,prev[i],ring[j],prev[j],color*1.08)
-				if layer==0:
-					_face(st,center-size.y*Vector3.UP,ring[i],ring[j],tone*.51)
-				elif layer==3:
-					_face(st,center+size.y*Vector3.UP,ring[j],ring[i],tone*1.15)
-			prev = ring
-	return st.commit()
 
 var show_grass := true
 var show_trees := true

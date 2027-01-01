@@ -54,7 +54,18 @@ void fragment() {
 	} else {
 		// Soft dirt road edge darkening into meadow
 		float edge_fade = smoothstep(0.0, 0.14, UV.x) * smoothstep(0.0, 0.14, 1.0 - UV.x);
-		col *= mix(0.88, 1.04, edge_fade);
+		// Keep the baked ribbon and its collision grade. Blend local material bands.
+		vec2 location = v_world_pos.xz;
+		float forest = smoothstep(150., 550., location.x);
+		float gravel = 1. - smoothstep(-850., -420., location.x);
+		float variation = sin(location.x*.091 + sin(location.y*.22)) * sin(location.y*.13);
+		float tracks = 1. - smoothstep(.048, .088, abs(abs(UV.x-.5)-.23 + variation*.015));
+		float center_grass = (1.-smoothstep(.04,.155,abs(UV.x-.5))) * smoothstep(.06,.65,variation);
+		vec3 soil = col * mix(vec3(.94,.67,.44), vec3(.54,.35,.22), forest);
+		soil = mix(soil, col * vec3(.91,.87,.80), gravel);
+		soil *= 1. - tracks * (.19 + .22 * weather69.y);
+		col = mix(soil, vec3(.091,.13,.045), center_grass * .68 * (1.-gravel));
+		col *= mix(.82, 1.04, edge_fade);
 		ROUGHNESS = 0.96;
 	}
 

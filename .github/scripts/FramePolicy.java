@@ -10,7 +10,7 @@ public final class FramePolicy {
     private static volatile int thermal = -1;
     public static int getThermal() { return thermal; }
     public static void request(Activity activity, int fps) {
-        if (activity == null) return;
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
         activity.runOnUiThread(() -> {
             try {
                 if (Build.VERSION.SDK_INT >= 29) {
@@ -19,6 +19,10 @@ public final class FramePolicy {
                 }
                 Window window = activity.getWindow();
                 View root = window.getDecorView();
+                if (!root.isAttachedToWindow() || !root.isShown() || activity.isDestroyed()) {
+                    Log.i("EnsembleHz", "Deferred refresh request while surface is detached");
+                    return;
+                }
                 Display screen = root.getDisplay();
                 if (screen == null || Build.VERSION.SDK_INT < 23) return;
                 Display.Mode current = screen.getMode();
@@ -60,14 +64,18 @@ public final class FramePolicy {
                     window.setAttributes(flags);
                 }
                 if (Build.VERSION.SDK_INT>=30) vote(root,preference);
-                Log.i("EnsembleHz","request="+fps+" target="+target+" active="+screen.getRefreshRate());
+                Log.i("EnsembleHz","request="+fps+" target="+target+" preferred="+preference+" active="+screen.getRefreshRate()+" thermal="+thermal);
             } catch (RuntimeException e) { Log.w("EnsembleHz","Display preference unavailable",e); }
         });
     }
     private static void vote(View v,float hz) {
         if(v instanceof SurfaceView) {
             Surface s=((SurfaceView)v).getHolder().getSurface();
-            if(s!=null && s.isValid()) s.setFrameRate(hz,Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+            if (s == null || !s.isValid()) {
+                Log.w("EnsembleHz", "Frame-rate vote skipped for invalid surface");
+                return;
+            }
+            s.setFrameRate(hz, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
         } else if(v instanceof ViewGroup) {
             ViewGroup g=(ViewGroup)v;
             for(int i=0;i<g.getChildCount();i++) vote(g.getChildAt(i),hz);

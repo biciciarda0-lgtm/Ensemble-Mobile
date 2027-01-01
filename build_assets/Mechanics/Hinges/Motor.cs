@@ -35,6 +35,7 @@ public partial class Motor : DrivenHinge, ITelemetrySource, IDriveConstraint
 	private bool _brakeBeforeReverse = true;
 	private float _brakeMultiplier = 1.5f;
 	private bool _brakesWhenIdle;
+	private const float TopSpeedScale = 1.175f;
 	private bool _hasTorqueFalloff;
 	private bool _isBrakingBeforeReverse;
 	private float _tcsFactor = 1f;
@@ -128,7 +129,7 @@ public partial class Motor : DrivenHinge, ITelemetrySource, IDriveConstraint
 			ratio = Math.Clamp(1f + local.Dot(velocity) / Math.Max(3f,velocity.LengthSquared()), .74f, 1.18f);
 		}
 		_turnRatio = Mathf.MoveToward(_turnRatio, ratio, (float)tick.Delta * 2.1f);
-		var targetSpeed = Direction * Speed * _turnRatio;
+		var targetSpeed = Direction * Speed * _turnRatio * TopSpeedScale;
 		TargetRpm = targetSpeed * 60 / MathF.Tau;
 		MeasuredRpm = spin * 60 / MathF.Tau;
 		var brakeFirst = _brakeBeforeReverse &&
@@ -289,7 +290,7 @@ public partial class Motor : DrivenHinge, ITelemetrySource, IDriveConstraint
 	private float GetTorque(float spin, bool brakeFirst) =>
 		ComputeMotorTorque(
 			Torque, _brakeMultiplier, brakeFirst, Direction is 0 && _brakesWhenIdle,
-			_hasTorqueFalloff && Direction is not 0, spin, Direction * Speed * _turnRatio);
+			_hasTorqueFalloff && Direction is not 0, spin, Direction * Speed * _turnRatio * TopSpeedScale);
 
 	internal bool HasPowerCommand => !_flooded && Direction != 0 && SpeedRpm != 0 && Torque > 0;
 	internal bool DriveRequested => !_flooded && _external && Direction != 0;
