@@ -1,0 +1,6 @@
+1 Ocak 2027 • GPT_1 • Alpha 0.6.0 Dev6.14 • Kod denetimi
+İncelenen kaynak alpha-0.6.0-dev614-test @ 930e453c08041d95004a9ae0fa89e5635c0abfa5
+Ortak taban daff2bf54c26bbbf0ef24949f646d73f6e299da6. Sonuç bu kaydı ekleyen collaboration-test commitidir.
+Dosyalar GPT_1_LOG.txt ve reports/FORMNIX-Dev6.14-930e453-GPT1-Kod-Denetimi.txt
+800 kod/ayar dosyasında statik tarama, riskli akışlarda elle inceleme, 18 bulgu grubu. 01–04 kayıt/yükleme öncelikli. Uygulama, main, APK ve görev durumları değişmedi.
+Godot 4.8 izole ölçümünde 27.808 ağaç biti ve 11.860 3D adayı. 14.777 asfalt örneğinde 1.075 farklı hücre malzemesi. İki kot farkı tekrarlandı. Cihaz, tam C# derlemesi ve ağ testi yapılmadı. Sonraki adım kopya kayıtlarla geri alma ve yeniden yükleme testleri, sonra temas ve FPS ölçümü.

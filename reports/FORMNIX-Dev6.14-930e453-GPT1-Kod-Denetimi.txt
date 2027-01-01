@@ -1,0 +1,107 @@
+FORMNIX • Alpha 0.6.0 Dev6.14 | Kod denetimi ve çalışma raporu
+1 Ocak 2027 • GPT_1 • Android ARM64 / Godot 4.8 / C# / Jolt
+Kaynak  biciciarda0-lgtm/Ensemble-Mobile • alpha-0.6.0-dev614-test
+Commit  930e453c08041d95004a9ae0fa89e5635c0abfa5
+Ağaç    618d6108e84ed6107260558ddf92652dd328c211
+Ortak kayıt tabanı  daff2bf54c26bbbf0ef24949f646d73f6e299da6
+
+KARAR
+Dev6.14 test sürümü olarak kalsın. Önce dünya kayıtlarının korunmasını ve yüklemenin geri alınmasını ele alın. Ardından lastik yüzeyi, performans ölçümü ve orman geçişlerini düzeltin. Bu teslimde yalnızca denetim ve günlük var. Hiçbir düzeltme uygulanmadı, APK üretilmedi. Önceki sürümün 146 maddelik durumunu değiştirmedim.
+
+KAPSAM VE SINIRLAR
+Git ağacındaki 1.769 yolu listeledim. Kaynak ve yardımcı dosyalar için seçtiğim 1.351 dosyanın Git blob kimliği kaynakla eşleşti. 1.350 UTF-8 metin tarandı. Kod, arayüz, ayar ve derleme grubundaki 800 dosya 91.581 satır. 553 C#, 117 GDScript, 28 shader ve include, 39 AXAML, 11 Python, 9 shell, 8 YAML, 2 Java, 1 C++ ve 32 diğer dosya. Sahne ve kaynak referansları ile .cs.txt test şablonu ayrıca metin taramasında. Eklentiler ve testler dahil. Tarama, tüm dosyaların tek tek elle satır satır incelendiği anlamına gelmiyor. Elle akış takibi aşağıdaki konulara odaklandı. Yerel kütüphane ikililerini, model geometrisini, uzak bağımlılıkların içini ve tüm ağ senaryolarını denetlemedim.
+
+Yöntem • Dosya içeriği ve aynı içerik karşılaştırması, başvuru ve tek kullanımlık ad taraması, kayıt/silme, görevler, beklemeler, hata yolları, yaşam döngüsü, yoğun döngüler, kaynak yükleme, CI izinleri ve paketleme. 11 Python AST, 9 bash -n, 8 YAML, 4 JSON ve 56 XML ailesi dosya ayrıştırma kontrolü geçti. Bu kontroller derleme veya davranış testi yerine geçmez. İncelenen sahne/kaynak ve betiklerde path="res://..." biçiminde eksik sabit yol bulunmadı. Dinamik yollar ve UID çözümleme kapsam dışı. C#, GD, shader ve Python için birebir kopya kaynak dosyası tespit edilmedi. Benzer iş yapan farklı kodlar aşağıda.
+Yerel test • Godot 4.8.stable.official.6b1d9928d, izole proje, kaynak world_data.gd ve iki orman maskesi. .NET SDK ve Android cihazı yok. Tam oyun, APK, Jolt sürüşü, gerçek ağ ve Vulkan testi çalıştırılmadı. Önceki CI sonucu GPT_2_LOG.txt içinde. Bu raporda telefon FPS tahmini yok.
+Öncelikler • P1 kayıt/güvenilirlik, P2 oynanış/performans, P3 bakım. Satırlar yukarıdaki commit içindir. Bulguların etkileri aksi belirtilmedikçe koddan çıkarımdır.
+
+P1 | DÜNYA KAYDI, OTURUM VE GERİ ALMA
+
+01  Sağlam yedeğin üzerine anlamsal olarak geçersiz kayıt gelebilir.
+Saving/OpenWorldSaveStore.cs 66–70, 128–144, 159–207 ve Ui/Impl/Mobile/MobileHud_Workshop.cs 1346–1398.
+Başlık kontrolü yalnızca pozitif sürüm ve Structures varlığı arıyor. Alan başlatıcıları eksik başlığı bile sürüm 2 ve boş listeye dönüştürebiliyor. İç yapılar, Parts, dönüşümler ve Properties okunmadan birincil dosya geçerli sayılıyor. Bu nedenle yedeğe dönüş atlanabilir. Sonraki kayıtta aynı kontrol bu içeriğin sağlam .bak üzerine taşınmasına izin verir.
+Düzeltme • Geçici dosyada, yüklemede ve yedek döndürmeden önce aynı şema ve içerik denetimini kullan. Eksik liste ile bilinçli boş dünyayı ayır. Gelecek sürümü mevcut sürümle üzerine yazma. Geçerli eski sürümleri dönüştür. Dönüşümlerin boyut, sonluluk ve sıfır olmayan dönüş kontrollerini yap.
+Test • Kopya kayıtlarda eksik alan, desteklenmeyen sürüm, boş dünya, eksik parça dizisi ve geçerli eski sürüm. Sağlam yedeğin içeriğini sonraki kayıtta da karşılaştır. Tests/Alpha052Part3Tests.cs 144, 241 mevcut bozuk dosya testleri için başlangıç.
+
+02  Kaydet ve yükle işlemleri çakışabiliyor.
+MobileHud_Workshop.cs 144–145, 755–780, 1135–1229, 1310–1329. Araç kaydı bayrak kullanıyor. Dünya kaydı aynı bayrakları kontrol etmiyor ve _saving değerini ayarlamıyor. IoLock yalnızca dosya işlemini sıralar. Yükleme sırasında yarım dünya görüntüsü alınabilir veya iki görev ters sırayla kaydedilebilir.
+Düzeltme • UI girişinde tek işlem kapısı, finally ile bırakma, işlem süresince çift dokunmaya karşı koruma. Asenkron okuma sonrası ve her yeni yapı öncesi oturum, alan ve sahipliği yeniden doğrula. Aynı dosyada son onaylı isteği koru.
+Test • Hızlı çift kayıt, yükleme ortası kayıt, oturum değiştirme ve başarısız yazımdan sonra tekrar deneme.
+
+03  Silinen yapı yeniden yüklenirken yinelenen sayılabilir.
+MobileHud_Workshop.cs 1213, 1348–1353, 1505–1506 • Scripts/Plots/PlotHandle.cs 43 • Replication/Actions/ClearInstancesAction.cs 36 ve RemoveInstancesAction.cs 90 • Scripts/Plots/OpenWorldZoneManager.cs 34, 160–198.
+Yükleme struct_... anahtarı kaydediyor. Temizlik p{alan}:{parça} anahtarını veya p{alan}: önekini kaldırıyor. Ortak yöneticide ayrı yapı anahtarı kalabiliyor. RegisterStructure sonucu da yok sayılıyor. Üretim kodunda Shared.Clear çağrısı bulunmadı.
+Düzeltme • Yapı kimliğini alan, oturum ve yaşayan parça kimlikleriyle ilişkilendir. Son parça silindiğinde, alan temizlendiğinde ve oturum bitince uygun kayıtları kaldır. Başka oyuncunun alanına dokunma.
+Test • Yükle → tamamını sil → aynı dosyayı tekrar yükle. Başka alanda aynı kimlik ve silmeden ikinci yüklemeyi de doğrula.
+
+04  Eksik parçalar ve başarısız geri alma gizlenebiliyor.
+MobileHud_Workshop.cs 1364–1390, 1425–1431, 1446–1453, 1487–1517. Bulunamayan varlıklar ve bazı geçersiz parçalar atlanıyor. Koltuk ayarı reddinde geri alma sonucu okunmuyor. İlk ekleme hata yolunda ise sonuç denetleniyor. Yüklenen sayısı, yapının tam olduğunu garanti etmiyor.
+Düzeltme • Yapıyı eklemeden önce eksik varlıkları raporla. Kısmi yüklemeyi açık tercihe bağla. Her geri alma sonucunu kontrol et, kalan parça sayısını bildir. 1248–1256 geç gelen cevap yolunu da kapsa.
+Test • Çok partili araçta ikinci parti reddi, koltuk onayının gecikmesi, eksik model ve kısmi kaldırma. Sunucu ve istemcide kalan ID ve kontrol profilleri aynı olmalı.
+
+P2 | ARAZİ VE ARAÇLAR
+
+05  Ölçüldü • Lastik yüzeyi ve temas noktası farklı sınıflanıyor.
+scenes/world/open_world.gd 714–755 • scenes/world/world_data.gd 317–372, 494–518 • Scripts/Creations/Assembly.cs 206–218, 235–240.
+Yeniden üretim • Yerel x,z eksenlerinde -1500 dahil, 1500 hariç, 4 m adımla tara. Build Hub dışı, ham yol uzaklığı genişliğin en çok 0,55 katı ve get_surface_type değeri asfalt olan noktaları seç. Her eksende floor(koordinat/5)*5+2,5 ile hücre merkezini hesapla. Merkezdeki türü temas türüyle karşılaştır.
+14.777 asfalt örneğinin 1.075'i (%7,27) farklı. 679 çim, 177 kaya, 96 kum, 74 kar, 38 beton, 8 toprak, 3 su. Örnekler (-1216,-576) çim ve (-1216,876) kum. Genişliğin 0,35 katına kadar iç kesimde 9.237 örneğin 33'ü farklı. Aynı asfalt kümesinde hızlı ve tam yol uzaklığı arasında 1 mm üstü fark sayısı sıfır. Oranlar yalnızca bu örneklem içindir.
+Etki • Araç asfaltın kenarındayken tutuş malzemesi erken değişebilir. Bu ölçüm bir dikey çarpma kanıtı değildir.
+Düzeltme • Homojen hücrelerde hızlı yol kalsın. Sınır hücrelerinde daha ince maske veya nokta sorgusu kullan. C# tarafındaki 5 m önbelleği de uyumlu değiştir. Tüm temaslarda pahalı tam yol taraması yapma.
+Test • Aynı rotada gerçek temas, seçilen tür ve sürtünmeyi kaydet. 60/90/120 Hz, her iki yön, iki lastik türü.
+
+06  Ölçüldü • Bilinen yol kotu farkı tekrarlandı.
+world_data.gd 440–490. get_height − road_grade sonucu (257,-359) için −33,382 mm ve (145,-470) için −33,170 mm. Bunlar yerel koordinatlar. Tek noktadaki hedef farkı, komşu iki üçgenin basamağı anlamına gelmez. Tabliye ve kıyı geçişinde bilinçli alçaltma da var. open_world.gd 757–769 GROUND610 kaydını temas normali ve hız kaybıyla eşleştir. İki noktayı düzeltmek için tüm kıyı yüzeyini yükseltme.
+
+07  Motor göstergesi ile lastiğin gerçek sürtünme kaynağı farklı.
+build_assets/Mechanics/Hinges/Motor.cs 232–241, Scripts/World/WorldSurfaceQuery.cs 74–108, Assembly.cs 216–240 ve open_world.gd 150, 738–755. Motor surface_kind yoksa yaklaşık biyom sorgusu kullanıyor. Ortak zemin terrain610 üzerinden hücre malzemesi veriyor. Örneğin orman yolu için ekranda toprak gösterilirken teker asfalt alabilir. Çamur ve çakıl alt türlerini de aynı gerçek temas sonucundan göster. Testte gösterge ve fizik malzemesini eşleştir.
+
+08  Jetler farklı, çoklu jetler aynı hızda doğrusal toplanıyor.
+build_assets/Mechanics/Thrusters/JetEngine.cs 26–33, 68–80, JetMini/JetSport/JetHeavy.tscn 76 ve Scripts/Creations/Impl/Assembly.Forces.cs 26–29, 41–56. Kuvvet üst sınırları 900 / 4200 / 14000, hız referansları 52 / 95 / 132. Eş yönlü aynı iki jetin aynı hız ve gazda itişi iki kat. Hava direnci ve hız verimi son hızı etkiliyor. Bu, iki kat son hız anlamına gelmiyor. Eski azalan katkı isteği sürüyorsa araç başına ortak güç bütçesi tasarla. Jet başına keyfi kesintiden önce sabit kütleli tek/çift/dört jet ve ters yön testleri yap. Servo.cs 101–157 için ters montaj, işaret, asimetrik limit ve sıfır RPM eski kayıtta hâlâ cihaz testi gerektiriyor.
+
+P2 | ORMAN, GÖLGE VE KARE SÜRESİ
+
+09  Bölge değişiminde sabit görseller tekrar kuruluyor.
+scenes/world/open_world.gd 404–426, 840–846, 1285–1315. Yakın/uzak eşiği geçildiğinde eski bölge düğümü silinip sabit kartlar, kayalar ve kaktüsler dahil tekrar kuruluyor. 1.400 µs kontrolü yalnızca işe başlamadan önce. Tek bölge işi bu süreyi aşabilir. 11. karede bütçe aşılmış olsa da işlem başlayabilir. Gerçek süresi ölçülmeli.
+Öneri • Sabit bitki ve dekor katmanını koru. Yalnız değişken ağaç ve alt örtüyü yenile. Her işin başlangıç/bitişini, üretilen MultiMesh sayısını ve kuyruk uzunluğunu kaydet. Aynı yoğun orman rotasında sabit kamera ve yüksek hızlı geçiş p95/p99 karşılaştır.
+
+10  3D uygunluk, gölge ve görünüş farklı kurallarda.
+scenes/world/forest613.gd DATA ve forest614.gd KEEP maskelerini Godot ile çözdüm. 225 bölgede 27.808 açık tutma biti, iki maskenin kesişiminde 11.860 aday, 15.948 sabit kart. Bunlar aynı anda çizilen ağaç sayıları değil. open_world.gd 1155–1183 her iki maskeyi kullanıyor. Eski göründüğü için forest613.gd silinmemeli. _attach_props 1449–1487 yalnız pines/broads ve dekorlara çarpışma kuruyor. Sabit kartların gövdesiz kalması mevcut tasarım.
+grove.gd 126–175 ve shaders/grove.gdshader 14–26. Yakın 3D sınırları 22/32/46/60 m. Yüksek ve Ultra'da yalnız yakın ağaç gölge üretiyor. Orta model ve kart gölge atmıyor. Yakında değiştirilen kayın, ladin ve kar çamının orta ve kart kimliği ilk türe dönüyor. 50 m grup ve ilk ağacın yüksekliği tür seçiminde kullanılıyor. Yakın/orta geçişi ile shader'ın orta/kart geçişi ayrı. Gölgede ani kesilme ve görünüş değişimi riski var. Uzak gölge kaymasının tek nedeni olduğu doğrulanmadı.
+Öneri • Her varyantın aynı silüet ailesini koru. Önce 45–75 m çizgisinde kamerayı sabit hızla taşı, ışığı sabitle. Ağacı tek başına, sonra grup içinde incele. Kartları topluca gerçek gölgeye açmadan yakın gölge geçişini ölç. world_graphics_controller.gd 139–140 gece ışığa göre gölgeyi kapatıyor. Gece/gündüz aynı FPS tek başına gölge kanıtı sayılmaz.
+
+11  Çim örneklerinde aynı konuma birden fazla model gelebiliyor.
+grove.gd 84–100. Ultra'da field indisleri 0,2,4… ve short 1,3,5… tüm konumları kapsıyor. tall ve wild/clover aynı listeden 2 ve 4 başlangıçlarıyla seçiliyor. Ek modellerin kökleri mevcut örneklerle çakışıyor. Bilinçli karışım olabilir. Tek başına karıncalanma kanıtı yok. Aynı yoğunlukta türe göre tek seçim veya küçük sabit kaydırma ile karşılaştır. Mevcut modelleri kaldırmadan yakın örtü ve GPU süresini ölç.
+
+12  Zorunlu fizik üretimi ana iş parçacığında kalabiliyor.
+open_world.gd 637–657, 714–736, 771–789, 1449–1475. Merkez karo eksikse 51×51 yükseklik ve 100 yüzey örneği hemen hesaplanıyor. İlk temasta _scatter ve kaya dışbükey gövdesi de kurulabilir. Bu yol zeminsiz kalmayı önlüyor. Kaldırma. Eşzamanlı üretim sayacı, hız yönünde ön yükleme ve önceden hazırlanmış taş gövdesi ile karşılaştır. Görsellik kuyruğuyla çarpışma garantisini ayır.
+
+13  GPU ölçümünü birden çok bileşen yönetiyor.
+Main.cs 43–46, Common/Utils/FrameTimes.cs 23–33, scenes/world/world_perf_overlay.gd 87–107 ve 240–253. Kayıt ve gösterge aynı viewport üzerindeyse birinin kapatılması diğerinin ölçümünü de kapatabilir. FrameTimes önbellekteki RID için ölçümü yeniden açmıyor. GPU süresi sıfırsa yenileme isteği engelleniyor. Tek sahip ve kullanıcı sayacı kullan. Sayaç yokken GPU boş varsayma. Gösterge ve kayıt için dört açık/kapalı kombinasyonunu iki sırada dene.
+
+14  Termal durum eski kalabilir, istek teslimi teyitsiz.
+.github/scripts/FramePolicy.java 10–24, 66–78 ve world_perf_overlay.gd 182–210, 250–253. Sıcaklık yalnız istek sırasında güncelleniyor. Son yüksek örnek yeniden isteği engellerse soğuma kaçabilir. −1 bilinmeyen değer de <3 koşulundan geçer. Ekran bağlı değilken Java geri dönse bile GDScript _requested değerini önce yazıyor. Unlimited kontrolü en yüksek desteklenen hız yerine 120 ile karşılaştırıyor. Bunlar 15/20/30/40 FPS kilidinin tek nedeni olarak doğrulanmadı.
+Öneri • Örneğin yaşını ve geçerliliğini izle, güncellemeyi ekran isteğinden ayır. Desteklenen hedef, istenen, kabul edilen ve fiilî hızı ayrı kaydet. 60/90/120/limitsiz, ekran kapatıp dönme ve çok araç ile test et. Vulkan yüzey kaybı ayrı izlenmeli.
+
+P2–P3 | HUD, GEREKSİZ KOD VE DAĞITIM
+
+15  HUD sürüklenirken gereksiz dosya işlemleri var.
+Ui/Impl/Mobile/MobileHud.HudEditor.cs 15–28, 169–183 ve Common/Utils/UserData.cs 9–34. Her hareket iki GetValue ve iki SetValue çağırıyor. Başarılı akışta dört ayar yükleme ve iki kaydetme çağrısı. Sürüklemeyi bellekte tut, bırakma veya odak kaybında X/Y birlikte kaydet. Bu özel yol normal sürüşteki takılma için kanıt değil.
+
+16  Çoklu dokunmada düzenleyici parmağı izlemiyor.
+MobileHud.HudEditor.cs 137–185. Tek _draggingControl tutuluyor. İkinci parmağın hareketi veya bırakılması ilk sürüklemeyi etkileyebilir. Başlatan touch.Index'i sakla. Çubuk üstünde bırakma, iptal, ekran dönüşü ve ikinci parmakla dene.
+
+17  Temizlik adayları.
+MobileHud.HudEditor.cs 13,157 _dragGrabOffset atanıyor, okuma bulunmadı. Ui/Impl/Mobile/MobileHud.cs 45 PanelBg yalnız tanımda. MobileHud_Workshop.cs 32,203–205 SetWireChannel için çağrı, _wireChannel için okuma bulunmadı. Grup kontrollerini koru. Saving/OpenWorldSaveStore.cs 86 GetTempPath sabit .tmp döndürüyor, gerçek yazım 102'de benzersiz ad kullanıyor. Dış API kontrolünden sonra kaldır veya belgeyi düzelt. Otomatik üretilen komutlar, Godot sinyalleri ve dış çağrılar yalnız metin sayısıyla silinmemeli.
+Tüm Git dosyalarında 20.000 baytı geçen aynı içerikli dosya çifti görülmedi. Bu, kullanılmayan varlık olmadığı anlamına gelmez. grove.gd 14–15 Oak8 ailesini Oak7'ye çeviriyor. Bankayı yeniden üretirken üç kullanılmayan kayıt için referans testi yap. assets/dev611/stands.res, dev613 çimleri ve eski maskeler aktif.
+
+18  Derleme kimliği ve eski otomasyon.
+.github/workflows/android-arm64.yml 3–5,25–29,81–92. Elle çalıştırmada Dev6.14 dışındaki her dal Dev6.13 etiketi alıyor. Desteklenmeyen dalda dur veya sürümü tek kaynaktan doğrula. Dosya adına kısa SHA ekle. 5 günlük artifact saklama süresini teslimde belirt.
+.github/workflows/apply-alpha-022.yml 3–10,36–50 yalnız eski dala bağlı otomatik yazma ve tetikleme işi. Dev6.14'te çalışmıyor. Eski dal kapandıysa tarihçeyi koruyarak emekliye ayır. src.yml 3–16,53–70 geniş push kapsamıyla ön sürüm açıyor. Ortak rapor dalını hariç tut. Bu rapor commitinde [skip ci] kullanıldı.
+Directory.Packages.props 48 Meziantou.Analyzer 3.* ve android-arm64.yml 87 upload-artifact@v4 değişebilir referanslar. Tekrarlanabilirlik için sürüm ve revizyon sabitle. Eski test.yml 116,224–231 HarfBuzz indirmesini kendi özetiyle doğrula. Bu iş Dev6.14 Android hattında değil. Olumlu kontrol • Terrain ARM64 SHA-256 değeri android-arm64.yml 31 ile yerelde eşleşti. setup-godot.sh 16–31 indirilen dosyaların özetini karşılaştırıyor.
+
+İZLENECEK SIRA
+1. Kopya kayıtlarla 01–04. Geçerli yedeğin korunduğunu ve tekrar yükleme sırasında parça sayısını doğrula.
+2. 05–07 temas ve gösterge doğruluğu. Araç hızını veya süspansiyonu değiştirmeden aynı rotayı karşılaştır.
+3. 13–14 ölçüm güvenilirliği. Sonra 09–12 için aynı kamera, hava ve hız ile 360p ve 1080p karşılaştır. Ortalama FPS yanında p95/p99, GPU, fizik süresi ve eşzamanlı karo sayısını al.
+4. 08 oyun dengesi, 15–18 HUD ve bakım. Her değişiklikten sonra kendi kabul testini kaydet.
+5. Ortak TASKS.txt içindeki çalı, patika, minimap türü, devir sesi, yüke göre süspansiyon, uzak aktif araç fiziği ve zemin sesi bu raporla kapanmadı. Cihazda doğrulanmayan sonuçları tamamlandı olarak işaretleme.
