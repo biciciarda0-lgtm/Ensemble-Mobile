@@ -34,6 +34,14 @@ public partial class Assembly
 
 	// After every asset has ticked. Only sums that aren't zero are applied, as applying one wakes the body, and an idle
 	// creation should fall asleep.
+	private int _activeJets;
+	private int _previousJets;
+	internal float JetEfficiency()
+	{
+		_activeJets++;
+		return 1f / MathF.Sqrt(1f + .16f * Math.Max(0, _previousJets - 1));
+	}
+
 	private Vector3 _projectedAreas;
 	private float _dragScale;
 	internal void EndTick()
@@ -67,6 +75,8 @@ public partial class Assembly
 				Force += (Vector3.Up * 7.5f - State.LinearVelocity.LimitLength(32f) * 2.4f) * (_mass * submerged);
 			}
 		}
+		_previousJets = _activeJets;
+		_activeJets = 0;
 		_state = null;
 
 		if (Force != Vector3.Zero)

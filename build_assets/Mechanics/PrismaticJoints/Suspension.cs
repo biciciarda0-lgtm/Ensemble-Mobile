@@ -104,6 +104,13 @@ public partial class Suspension : AssetHandle, ITelemetrySource
 		_restGap = targetLength - plates;
 		var stiffness = GetNumberProperty(StiffnessKey, 0, MaxStiffness);
 		var damping = GetNumberProperty(DampingKey, 0, MaxDamping);
+		if (Assembly is { Mass: > 0 } chassis)
+		{
+			// Preserve explicit zero settings. Bound the correction on heavy shared frames.
+			var loadScale = Mathf.Clamp(Mathf.Sqrt(chassis.Mass / 400f), .90f, 1.22f);
+			stiffness = Mathf.Min(MaxStiffness, stiffness * loadScale);
+			damping = Mathf.Min(MaxDamping, damping * Mathf.Sqrt(loadScale));
+		}
 
 		Spring.SetFlagY(Generic6DofJoint3D.Flag.EnableLinearLimit, true);
 		Spring.SetParamY(Generic6DofJoint3D.Param.LinearLowerLimit, minLength - builtLength);

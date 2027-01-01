@@ -70,7 +70,7 @@ public partial class PlayerHandle : Node3D
 		Body.GlobalPosition = SpawnLocation;
 
 		var nametag = Body.GetNode<Label3D>("Nametag");
-		nametag.Text = $"\"{_player.Name}\"\n({Id})\n\u2193";
+		nametag.Text = _player.Name;
 
 		_flashlight = Body.GetNode<SpotLight3D>("Flashlight");
 

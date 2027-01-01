@@ -12,3 +12,16 @@ text = text.replace('super.onResume();', 'super.onResume();\n\t\tBootTrace.mark(
 app.write_text(text)
 shutil.copyfile('.github/scripts/AndroidBootTrace.java', app.parent / 'BootTrace.java')
 shutil.copyfile('.github/scripts/FramePolicy.java', app.parent / 'FramePolicy.java')
+
+# Godot Gradle template, main application only.
+import re
+manifest = root / 'AndroidManifest.xml'
+if not manifest.exists():
+    manifest = root / 'src/main/AndroidManifest.xml'
+body = manifest.read_text()
+def game_tag(m):
+    tag = re.sub(r'\s+android:(appCategory|isGame)="[^"]*"', '', m.group())
+    return tag.replace('<application', '<application android:appCategory="game" android:isGame="true"',1)
+body,n = re.subn(r'<application\b[^>]*>',game_tag,body,count=1)
+assert n == 1
+manifest.write_text(body)

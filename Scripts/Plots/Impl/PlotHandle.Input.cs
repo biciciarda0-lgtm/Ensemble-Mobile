@@ -27,7 +27,7 @@ public partial class PlotHandle
 		Seat? first = null;
 		foreach (var seat in creation.Seats)
 			if (seat is { HasControls: true, Occupant: { } rider } && seat.Handle.IsIntact &&
-			    seat.Handle.Assembly?.ControlGroup == group && rider.Occupancy.Plot == _plot.Source &&
+			    seat.Handle.Assembly?.ControlGroup == group && (rider.Occupancy.Plot == _plot.Source || GuestDriving) &&
 			    (first == null || seat.SitOrder < first.SitOrder))
 				first = seat;
 		if (first != null) return first.Occupant;

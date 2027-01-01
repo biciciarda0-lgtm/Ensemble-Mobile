@@ -238,7 +238,12 @@ public partial class Motor : DrivenHinge, ITelemetrySource, IDriveConstraint
 				_tileSurface = hit is GodotObject obj && obj.HasMeta(SurfaceKey)
 					? (WorldSurfaceKind)obj.GetMeta(SurfaceKey).AsInt32() : null;
 			}
-			ContactSurface = _tileSurface ?? WorldSurfaceQuery.GetSurface(point);
+			ContactSurface = head.ContactMaterial switch
+				{
+					9 or 10 => WorldSurfaceKind.Dirt,
+					>= 0 and <= 7 => (WorldSurfaceKind)head.ContactMaterial,
+					_ => _tileSurface ?? WorldSurfaceQuery.GetSurface(point)
+				};
 		}
 	}
 

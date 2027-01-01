@@ -43,10 +43,11 @@ public partial class PlotHandle : Node3D
 	public static string GetZoneStructureId(int plotId, int instanceId) => $"p{plotId}:{instanceId}";
 
 	private readonly HashSet<string> _editors = [];
+	internal bool GuestDriving { get; set; }
 	internal bool Shared => _editors.Count > 0;
 	internal bool CanEdit(string playerId) => _editors.Contains(playerId);
 	private void Revoke(GdOccupant member) => _editors.Remove(member.Player.Id);
-	private void ResetEditors(GdOccupant? _) => _editors.Clear();
+	private void ResetEditors(GdOccupant? _) { GuestDriving = false; _editors.Clear(); }
 
 	internal void ShareCurrentMembers(bool enable)
 	{

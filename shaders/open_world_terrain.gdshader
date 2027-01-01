@@ -2,6 +2,7 @@ shader_type spatial;
 global uniform vec4 weather69;
 render_mode cull_back, diffuse_burley, specular_schlick_ggx;
 
+uniform sampler2D shade_map : filter_linear_mipmap, repeat_disable;
 uniform sampler2D canopy_map : filter_linear, repeat_disable;
 uniform sampler2D forest_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D mud_tex : source_color, filter_linear_mipmap, repeat_enable;
@@ -119,7 +120,7 @@ void fragment() {
 	}
 
 	float rel_y = v_world_pos.y - 80.4;
-	float snow_mask = smoothstep(snow_start_height, snow_full_height, rel_y + (macro2 - .5) * 9.) * (1.0 - smoothstep(0.45, 0.75, slope));
+	float snow_mask = (1.-smoothstep(-680.,-340.,v_local.y))*smoothstep(snow_start_height, snow_full_height, rel_y + (macro2 - .5) * 9.) * (1.0 - smoothstep(0.45, 0.75, slope));
 	if (snow_mask > 0.01) {
 		vec3 snow_col = vec3(0.91, 0.94, 0.98) * mix(0.94, 1.02, macro);
 		col = mix(col, snow_col, snow_mask * (1.0 - clamp(w.g, 0.0, 1.0)));
@@ -130,7 +131,8 @@ void fragment() {
 		col = mix(col, concrete_col, clamp(w.a, 0.0, 1.0));
 	}
 
-	ALBEDO = col;
+	float shade = texture(shade_map,(v_local+1500.)/3000.).r;
+	ALBEDO = col*(1.-shade*mix(.09,.24,weather69.x));
 	ROUGHNESS = mix(0.92, 0.68, snow_mask * 0.6);
 	AO = 1.0;
 	if (quality_level > 0.2 && v_cam_dist < 48.0) {

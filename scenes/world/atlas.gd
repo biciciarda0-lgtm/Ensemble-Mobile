@@ -17,7 +17,14 @@ func _ready():
 	visibility_changed.connect(func():
 		if not is_visible_in_tree(): expanded=false; last_size=Vector2.ZERO)
 	for road in WorldData.get_roads():
-		routes.append({"points":PackedVector2Array(road.points),"dirt":road.kind=="dirt"})
+		var points:=PackedVector2Array(road.points)
+		if road.kind!="dirt":
+			routes.append({"points":points,"color":Color("dfe6e1")})
+			continue
+		for i in range(1,points.size()):
+			var x:float=(points[i-1].x+points[i].x)*.5
+			var tint:=Color("b57b56") if x>550. else Color("b4aca0") if x< -650. else Color("cc9e64")
+			routes.append({"points":PackedVector2Array([points[i-1],points[i]]),"color":tint})
 	for z in range(-1080,1361,24): river.append(Vector2(WorldData._river_center_x(z),z))
 
 func _process(dt:float):
@@ -74,7 +81,7 @@ func _draw():
 	draw_circle(WorldData.LAKE_CENTER,WorldData.LAKE_RADIUS,Color("238da8"))
 	draw_polyline(river,Color("238da8"),maxf(34.,2./scale_m),true)
 	for r in routes:
-		draw_polyline(r.points,Color("cc9e64") if r.dirt else Color("dfe6e1"),(2.2 if expanded else 1.5)/scale_m,true)
+		draw_polyline(r.points,r.color,(2.2 if expanded else 1.5)/scale_m,true)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 	draw_rect(area,Color("98c7c3"),false,1.5)
 	if expanded:

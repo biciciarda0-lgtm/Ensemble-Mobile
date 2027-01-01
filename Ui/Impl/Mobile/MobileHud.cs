@@ -42,7 +42,7 @@ public partial class MobileHud : Node, IAutoload
 	private const float BaseActionBottom = 40f;
 	private const float JoystickDeadzone = 0.12f;
 
-	private static readonly Color PanelBg = new(0.08f, 0.10f, 0.14f, 0.78f);
+
 	private static readonly Color ButtonBg = new(0.065f, 0.115f, 0.15f, 0.75f);
 	private static readonly Color ActiveBg = new(0.015f, 0.57f, 0.54f, 0.86f);
 	private static readonly Color DangerBg = new(0.72f, 0.20f, 0.22f, 0.90f);

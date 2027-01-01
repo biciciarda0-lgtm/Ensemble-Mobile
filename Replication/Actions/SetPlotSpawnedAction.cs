@@ -34,7 +34,7 @@ public readonly record struct SetPlotSpawnedAction(bool IsSpawned) : INetworkAct
 			return Reject("Live vehicle obstructs the build or is occupied.");
 
 		// The host has authority over every plot
-		return source.IsHost || source.Owns(plot) ? Accept : Reject("Player not the owner.");
+		return source.IsHost || source.Owns(plot) || (IsSpawned && source.CanModify(plot)) ? Accept : Reject("Player not the owner.");
 	}
 
 	public void Apply(ActionSource source)

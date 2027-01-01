@@ -10,8 +10,11 @@ varying float exposure;
 uniform float split = 0.;
 varying float cover69;
 varying float frost;
+varying float lower_shade;
 void vertex() {
-	frost = smoothstep(78.,108.,MODEL_MATRIX[3].y);
+	vec3 local_pos=MODEL_MATRIX[3].xyz-vec3(460.,80.4,-736.);
+	frost = smoothstep(78.,108.,local_pos.y)*(1.-smoothstep(-680.,-340.,local_pos.z));
+	lower_shade = 1.-smoothstep(0.,7.,VERTEX.y);
 	cover69 = smoothstep(split-19.,split+19.,distance(MAIN_CAM_INV_VIEW_MATRIX[3].xyz,MODEL_MATRIX[3].xyz));
 
 	exposure = abs(normalize(MODEL_NORMAL_MATRIX * NORMAL).y);
@@ -31,9 +34,9 @@ void fragment() {
 		pigment = mix(pigment, vec3(dot(pigment, vec3(.21,.72,.07))), .22) * vec3(.82,.90,.76);
 	}
 	float dust = frost * (bark ? .12*exposure : (.34+.61*exposure));
-	ALBEDO = mix(pigment,vec3(.77,.84,.91),dust);
+	ALBEDO = mix(pigment,vec3(.77,.84,.91),dust)*(1.-lower_shade*mix(.055,.18,weather69.x));
 	ROUGHNESS = .87-.18*weather69.y;
-	EMISSION = ALBEDO * mix(vec3(.048,.068,.11),vec3(.025,.034,.012),weather69.x);
+	EMISSION = ALBEDO * mix(vec3(.022,.032,.047),vec3(.025,.034,.012),weather69.x);
 	BACKLIGHT = ALBEDO * (bark ? 0. : .12);
 	if (!FRONT_FACING) { NORMAL = -NORMAL; }
 }

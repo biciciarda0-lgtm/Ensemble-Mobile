@@ -124,7 +124,7 @@ public partial class MobileHud
 		var plot = _awaitingField ?? _editRequested ?? _releaseRequested;
 		if (plot is null) return;
 		if (!IsInstanceValid(plot) || !ReferenceEquals(ToolCommon.LocalHandle, plot) ||
-		    (!BuildMember || (IsPlotOwner is not true && _editRequested == null && (_awaitingField == null || _awaitingLive))) || IsLocalPlayerSeated())
+		    !BuildMember || IsLocalPlayerSeated())
 		{
 			CancelFieldRequest();
 			return;

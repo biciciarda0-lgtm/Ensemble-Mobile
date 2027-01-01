@@ -8,7 +8,7 @@ namespace EnsembleRoot.Ui.Mobile;
 
 public partial class MobileHud
 {
-	private Button? _worldMenuButton, _shareBuild, _joinBuild;
+	private Button? _worldMenuButton, _shareBuild, _joinBuild, _guestDrive;
 	private bool _joinTarget;
 	private PanelContainer? _worldMenuPopup;
 
@@ -56,6 +56,14 @@ public partial class MobileHud
 			SetWorldMenuVisible(false);
 		};
 		vbox.AddChild(_shareBuild);
+		_guestDrive = MakeButton("",0,48,ButtonBg);
+		_guestDrive.Pressed += () =>
+		{
+			if (ToolCommon.LocalHandle is { } handle && IsPlotOwner == true)
+				new GuestDrivingAction(handle.Id,!handle.GuestDriving).Submit();
+			SetWorldMenuVisible(false);
+		};
+		vbox.AddChild(_guestDrive);
 		_joinBuild = MakeButton(L("Hedef yapının ekibine katıl","Join aimed build"),0,48,ButtonBg);
 		_joinBuild.Pressed += () => { _joinTarget = true; SetWorldMenuVisible(false); };
 		vbox.AddChild(_joinBuild);
@@ -164,6 +172,13 @@ public partial class MobileHud
 			var multi = EnsembleRoot.Scripts.Plots.PlotHandle.IsStreaming;
 			_joinBuild.Visible = multi && !IsLocalPlayerSeated();
 			_shareBuild.Visible = multi && IsPlotOwner is true;
+			if (_guestDrive != null)
+			{
+				_guestDrive.Visible = _shareBuild.Visible;
+				_guestDrive.Text = ToolCommon.LocalHandle?.GuestDriving == true
+					? L("Misafir sürüşünü kapat","Disable guest driving")
+					: L("Misafir sürüşüne izin ver","Allow guest driving");
+			}
 			_shareBuild.Disabled = LocalPlot == null || LocalPlot.Occupants.Count < 2;
 			_shareBuild.Text = ToolCommon.LocalHandle?.Shared == true
 				? L("Ortak izni kaldır","Revoke editing") : L("Mevcut ekibe inşa izni ver","Allow current team to edit");

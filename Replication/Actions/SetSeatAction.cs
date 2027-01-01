@@ -37,6 +37,9 @@ public readonly record struct SetSeatAction(int? PlotId, int InstanceId) : INetw
 		return Seat switch
 		{
 			null => Reject("Seat not found."),
+			{ HasControls: true } seat when GSessionManager.IsServer &&
+				source.Plot?.Id != PlotId && !seat.Handle.Plot.GuestDriving =>
+				Reject("Owner must enable guest driving."),
 			{ Handle.Assembly.IsKilled: true } => Reject("Seat out of the world."),
 			{ Occupant: not null } => Reject("Seat taken."),
 			_ => Accept

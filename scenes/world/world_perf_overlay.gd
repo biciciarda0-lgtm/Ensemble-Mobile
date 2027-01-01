@@ -14,6 +14,8 @@ var _update_timer := 0.0
 var _enabled := false
 
 func _ready() -> void:
+	if DisplayServer.get_name()!="headless":
+		RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(),true)
 	layer = 90
 	_open_world = get_node_or_null(open_world_path)
 
@@ -92,8 +94,6 @@ func toggle_overlay() -> void:
 	_panel.visible = _enabled
 	if not _enabled:
 		for b in _buttons: b.button_pressed=true
-	if DisplayServer.get_name()!="headless":
-		RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(),_enabled)
 	if _enabled:
 		_refresh_metrics()
 
@@ -142,11 +142,11 @@ func _refresh_metrics() -> void:
 	text += "Draw Calls: %d | Static: %.1f MB\n" % [draws, mem_mb]
 
 	if OS.has_feature("android"):
-		text += "Frame API %s | thermal@vote %d\n" % ["missing" if _missing_policy else ("sent" if _policy else "waiting"), _policy.getThermal() if _policy else -1]
+		text += "Frame API %s | thermal %d\n" % ["missing" if _missing_policy else ("sent" if _policy else "waiting"), _policy.getThermal() if _policy else -1]
 		text += "RSS/PSS MB: %s | GPU est: %.0f MB\n" % [Engine.get_meta("process_mb", "-"), Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0]
 	if _open_world and _open_world.has_method("get_perf_stats"):
 		var s: Dictionary = _open_world.call("get_perf_stats")
-		text += "Vis Chunks: %d / %d\n" % [s["vis_chunks"], s["max_vis_chunks"]]
+		text += "Loaded chunks: %d / %d\n" % [s["vis_chunks"], s["max_vis_chunks"]]
 		text += "Phys Tiles (1m): %d\n" % s["phys_tiles"]
 		text += "Foliage Regions: %d / %d\n" % [s["foliage_regions"], s["max_foliage"]]
 		text += "2D / 3D eligible: %d / %d\n"%[s.fixed_cards,s.tree_candidates]
@@ -163,6 +163,7 @@ func _refresh_metrics() -> void:
 	text+="\nSpike %d | son %.1f ms"%[_spikes,_last_spike]
 	_label.text = text
 
+var _next_thermal:=0
 var _requested := -1
 var _refresh_at := 0
 var _policy: Object
@@ -186,13 +187,17 @@ func _update_android_rate() -> void:
 	var fps := int(Engine.get_meta("requested_fps",-1))
 	if fps < 0 or _missing_policy:
 		return
+	if _policy and Time.get_ticks_msec()>=_next_thermal:
+		_next_thermal=Time.get_ticks_msec()+5000
+		_policy.sample(Engine.get_singleton("AndroidRuntime").getActivity())
+		Engine.set_meta("game_mode615",_policy.getMode())
 	if fps != _requested:
 		_confirm_at = Time.get_ticks_msec()+1800
 		_attempts=0
 		_retry_at=Time.get_ticks_msec()+5000
 	elif _confirm_at > 0 and Time.get_ticks_msec() >= _confirm_at:
 		_confirm_at = 0
-	elif (fps==0 or fps>60) and _attempts<3 and Time.get_ticks_msec()>_retry_at and DisplayServer.screen_get_refresh_rate()+1.<(120 if fps==0 else fps):
+	elif _attempts<3 and Time.get_ticks_msec()>_retry_at and _policy and (not _policy.wasDelivered() or DisplayServer.screen_get_refresh_rate()+1.<(_policy.getMaxRate() if fps==0 else minf(fps,_policy.getMaxRate()))):
 		_attempts+=1
 		_retry_at=Time.get_ticks_msec()+10000
 	else:
@@ -248,7 +253,7 @@ func _capture610(now:int)->void:
 			# Missing timers are not proof of spare GPU time. Avoid repeated
 			# refresh votes while throttled or actively filling the frame budget.
 			var thermal := int(_policy.getThermal()) if _policy else -1
-			if OS.has_feature("android") and thermal < 3 and gpu613 > 0. and maxf(physics613, maxf(cpu613, gpu613)) < ms * .82:
+			if OS.has_feature("android") and thermal >= 0 and thermal < 3 and gpu613 > 0. and maxf(physics613, maxf(cpu613, gpu613)) < ms * .82:
 				_requested=-1
 				if Engine.max_fps>0 and (request==0 or Engine.max_fps<request): Engine.max_fps=request
 	else: _plateau=0
@@ -273,4 +278,4 @@ func _capture610(now:int)->void:
 	_heap=heap
 
 func _copy610()->void:
-	DisplayServer.clipboard_set("FORMNIX Dev6.14\n"+"\n".join(_events))
+	DisplayServer.clipboard_set("FORMNIX Dev6.15\n"+"\n".join(_events))

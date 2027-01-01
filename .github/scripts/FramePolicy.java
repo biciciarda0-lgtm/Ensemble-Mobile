@@ -8,8 +8,31 @@ import android.util.Log;
 // Called from the Godot render thread on setting changes and resume.
 public final class FramePolicy {
     private static volatile int thermal = -1;
+    private static volatile int mode = -1;
+    private static volatile float maxRate = 0f;
+    private static volatile boolean delivered;
+    public static float getMaxRate() { return maxRate; }
+    public static int getMode() { return mode; }
+    public static boolean wasDelivered() { return delivered; }
+    public static void sample(Activity activity) {
+        if (activity == null || activity.isDestroyed()) return;
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                android.os.PowerManager pm = activity.getSystemService(android.os.PowerManager.class);
+                thermal = pm == null ? -1 : pm.getCurrentThermalStatus();
+            }
+            if (Build.VERSION.SDK_INT >= 31) {
+                android.app.GameManager gm = activity.getSystemService(android.app.GameManager.class);
+                mode = gm == null ? -1 : gm.getGameMode();
+            }
+        } catch (RuntimeException ex) {
+            thermal = -1;
+            mode = -1;
+        }
+    }
     public static int getThermal() { return thermal; }
     public static void request(Activity activity, int fps) {
+        delivered = false;
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
         activity.runOnUiThread(() -> {
             try {
@@ -34,6 +57,7 @@ public final class FramePolicy {
                     highest = Math.max(highest,hz);
                     if (Math.abs(hz-fps)<1) match=hz;
                 }
+                maxRate = highest;
                 float target = fps<=0 ? highest : Math.min(fps,highest);
                 WindowManager.LayoutParams flags = window.getAttributes();
                 float preference = match>0 ? match : highest;
@@ -63,22 +87,24 @@ public final class FramePolicy {
                     flags.preferredRefreshRate = preference;
                     window.setAttributes(flags);
                 }
-                if (Build.VERSION.SDK_INT>=30) vote(root,preference);
+                delivered = Build.VERSION.SDK_INT < 30 || vote(root,preference);
                 Log.i("EnsembleHz","request="+fps+" target="+target+" preferred="+preference+" active="+screen.getRefreshRate()+" thermal="+thermal);
             } catch (RuntimeException e) { Log.w("EnsembleHz","Display preference unavailable",e); }
         });
     }
-    private static void vote(View v,float hz) {
+    private static boolean vote(View v,float hz) {
         if(v instanceof SurfaceView) {
             Surface s=((SurfaceView)v).getHolder().getSurface();
             if (s == null || !s.isValid()) {
                 Log.w("EnsembleHz", "Frame-rate vote skipped for invalid surface");
-                return;
+                return false;
             }
             s.setFrameRate(hz, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+            return true;
         } else if(v instanceof ViewGroup) {
             ViewGroup g=(ViewGroup)v;
-            for(int i=0;i<g.getChildCount();i++) vote(g.getChildAt(i),hz);
+            for(int i=0;i<g.getChildCount();i++) if (vote(g.getChildAt(i),hz)) return true;
         }
+        return false;
     }
 }

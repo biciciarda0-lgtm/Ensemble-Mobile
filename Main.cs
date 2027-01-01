@@ -43,7 +43,7 @@ public partial class Main : Node
 	public void SetPerfRecording(bool enabled)
 	{
 		if (IsHeadlessServer || enabled == IsPerfRecording) return;
-		RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), enabled);
+		if (enabled) _ = FrameTimes.RenderGpuMs;
 		var recorder = PerfTelemetryRecorder.Shared;
 		if (enabled)
 		{

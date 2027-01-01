@@ -293,6 +293,7 @@ func _init_shared_resources() -> void:
 	var terrain_shader := load("res://shaders/open_world_terrain.gdshader") as Shader
 	_terrain_mat = ShaderMaterial.new()
 	_terrain_mat.shader = terrain_shader
+	_terrain_mat.set_shader_parameter("shade_map",load("res://assets/dev614/shade615.png"))
 	_terrain_mat.set_shader_parameter("canopy_map",load("res://assets/dev613/canopy.png"))
 	if DisplayServer.get_name() != "headless":
 		_set_surface_maps(_grove.tier)
@@ -411,10 +412,7 @@ func _service_greenery(start:int) -> void:
 			var focus:=_collect_visual_focus()
 			var far:=minf(_region_distance(k,focus+_ahead),_region_distance(k,focus))>_grove.card_distance()+52.
 			if far!=old.far:
-				_foliage_regions.erase(k)
-				old.node.visible=false
-				old.node.queue_free()
-				_apply_foliage_data(old.data)
+				_switch_trees(old,far)
 	for i in 2:
 		if _pending_grass.is_empty(): break
 		if (i>0 or _frame_counter%3!=0) and Time.get_ticks_usec()-start>1750: break
@@ -742,7 +740,12 @@ func tire_surface(point:Vector3) -> int:
 	var base:=_phys_tile_center(key)-Vector2(25,25)
 	var x:=clampi(floori((p.x-base.x)/5.),0,9)
 	var z:=clampi(floori((p.z-base.y)/5.),0,9)
-	return _tire_material(_phys_tiles[key].surfaces[x+10*z], p.x)
+	var surface:int=_phys_tiles[key].surfaces[x+10*z]
+	# Preserve broad homogeneous cells. Refine contacts around the road corridor.
+	var road:=WorldData._get_road_info_raw(p.x,p.z)
+	if road.x < road.y*.55+3.6 or WorldData.is_in_build_hub(p.x,p.z):
+		surface=WorldData.get_surface_type(p.x,p.z)
+	return _tire_material(surface,p.x)
 
 # Only the tire response uses the two extra material IDs. Preserve existing
 # biome indices for footsteps, maps, save data and terrain generation.
@@ -1153,12 +1156,12 @@ func _worker_build_foliage(key: Vector2i) -> void:
 var _stands:Resource=load("res://assets/dev611/stands.res") if ResourceLoader.exists("res://assets/dev611/stands.res") else null
 
 const Forest613=preload("res://scenes/world/forest613.gd")
-const Forest614=preload("res://scenes/world/forest614.gd")
+const Forest615=preload("res://scenes/world/forest615.gd")
 
 func _partition_stands(data: Dictionary, key: Vector2i, from_cache: bool) -> Dictionary:
 	var index := key.x * 15 + key.y
-	var flags: PackedByteArray = Forest613.DATA[index].hex_decode()
-	var retained: PackedByteArray = Forest614.KEEP[index].hex_decode()
+	var flags: PackedByteArray = Forest615.FIXED[index].hex_decode()
+	var retained: PackedByteArray = Forest615.KEEP[index].hex_decode()
 	var n:=0
 	for group in ["pines","broads"]:
 		var near:Array[Transform3D]=[]
@@ -1174,9 +1177,9 @@ func _partition_stands(data: Dictionary, key: Vector2i, from_cache: bool) -> Dic
 			var size:=t.basis.y.length()
 			var target:=clampf(size*1.4, .49, 25./(9.6 if group=="pines" else 8.4))
 			t.basis=t.basis.scaled(Vector3.ONE*target/maxf(size,.001))
-			var is_near_candidate := (ordinal >> 3) < flags.size() and (flags[ordinal >> 3] & (1 << (ordinal % 8))) != 0
+			var is_near_candidate := not ((ordinal >> 3) < flags.size() and (flags[ordinal >> 3] & (1 << (ordinal % 8))) != 0)
 			if not from_cache:
-				is_near_candidate = canopy(t.origin) <= 2
+				is_near_candidate = maxf(absf(t.origin.x),absf(t.origin.z)) < 1450.
 			if is_near_candidate:
 				near.append(t)
 			else:
@@ -1306,13 +1309,25 @@ func _apply_foliage_data(data: Dictionary) -> void:
 	if DisplayServer.get_name() != "headless":
 		_grove.fixed_cards(region_node,data.pines_fixed,"pine",_foliage_distance)
 		_grove.fixed_cards(region_node,data.broads_fixed,"broad",_foliage_distance)
-		_grove.place(region_node,pines,"pine",_foliage_distance,far)
-		_grove.place(region_node,broads,"broad",_foliage_distance,far)
 		_grove.place(region_node,rocks,"rock",_foliage_distance)
 		_grove.place(region_node, cacti, "cactus", _foliage_distance)
 
-	if not far: _dress(region_node,data)
-	_foliage_regions[key] = {"node": region_node, "last_used": _frame_counter, "far":far, "data":data}
+	var entry := {"node":region_node,"last_used":_frame_counter,"far":far,"data":data}
+	_foliage_regions[key] = entry
+	if DisplayServer.get_name() != "headless": _switch_trees(entry,far)
+
+func _switch_trees(entry:Dictionary,far:bool)->void:
+	var next:=Node3D.new()
+	var data:Dictionary=entry.data
+	_grove.place(next,data.pines,"pine",_foliage_distance,far)
+	_grove.place(next,data.broads,"broad",_foliage_distance,far)
+	if not far: _dress(next,data)
+	entry.node.add_child(next)
+	if entry.has("dynamic_trees"):
+		entry.dynamic_trees.visible=false
+		entry.dynamic_trees.queue_free()
+	entry.dynamic_trees=next
+	entry.far=far
 
 # ------------------------------------------------------------------------------
 # WATER, INDUSTRIAL ZONE, AND CLOUDS (Preserved & shared materials)
@@ -1540,7 +1555,7 @@ func set_visual_probe(kind:String,active:bool) -> void:
 		for entry in _vis_chunks.values():
 			if entry.has("grass"): entry.grass.visible=active
 		for entry in _foliage_regions.values():
-			if entry.node.has_node("Understory"): entry.node.get_node("Understory").visible=active
+			if entry.has("dynamic_trees") and entry.dynamic_trees.has_node("Understory"): entry.dynamic_trees.get_node("Understory").visible=active
 	elif kind=="trees":
 		show_trees=active
 		for entry in _foliage_regions.values(): entry.node.visible=active

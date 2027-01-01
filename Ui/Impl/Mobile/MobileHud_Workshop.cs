@@ -29,7 +29,7 @@ public partial class MobileHud
 	private int[] _liftIds = [];
 	private string _workshopMode = "";
 	private bool _selectWorkshopRequested;
-	private int _wireChannel;
+	private readonly Dictionary<string, int[]> _loadedWorldParts = new(StringComparer.Ordinal);
 	private long _wireSource;
 	private bool _wireInvert;
 	private readonly VehicleControlGroupStore _controlGroups = new();
@@ -198,12 +198,6 @@ public partial class MobileHud
 			WorkshopMessage(L("1) Koltuk/Kumanda seç  2) Grup seç/oluştur  3) Hedefe dokun", "1) Pick seat/remote  2) Pick/add group  3) Tap target"));
 		}
 		
-	}
-
-	private void SetWireChannel(int channel)
-	{
-		_wireChannel = channel;
-		WorkshopMessage(WiringHelper.GetChannelLabel(channel, MobileLanguage.IsTurkish));
 	}
 
 	private bool CommitControlGroupMutation(long bus, Action mutate)
@@ -700,6 +694,7 @@ public partial class MobileHud
 	{
 		if (!ReferenceEquals(_workshopPlot, LocalPlot))
 		{
+			_loadedWorldParts.Clear();
 			_workshopPlot = LocalPlot;
 			SetWorkshopMode("");
 			TouchInput.RemoteActive = false;
@@ -1134,6 +1129,15 @@ public partial class MobileHud
 
 	private async Task SaveOpenWorldAsync()
 	{
+		if (_saving || _loading || _worldLoadInFlight) return;
+		_saving = true;
+		try { await WriteOpenWorldAsync().ConfigureAwait(true); }
+		catch (Exception ex) { WorkshopMessage(ex.Message); }
+		finally { _saving = false; }
+	}
+
+	private async Task WriteOpenWorldAsync()
+	{
 		if (!GSessionManager.IsActive || IsPlotOwner is not true || LocalPlot is not { } plot) return;
 		var ownerId = GPlayers.Local?.Id ?? "local";
 		var handle = ToolCommon.LocalHandle;
@@ -1223,7 +1227,8 @@ public partial class MobileHud
 		}
 
 		string? err = null;
-		var ok = await Task.Run(() => OpenWorldSaveStore.SaveAtomic(OpenWorldSavePath, data, out err)).ConfigureAwait(true);
+		var path = OpenWorldSavePath;
+		var ok = await Task.Run(() => OpenWorldSaveStore.SaveAtomic(path, data, out err)).ConfigureAwait(true);
 		WorkshopMessage(ok
 			? L($"Açık dünya kaydedildi ({data.Structures.Count} yapı)", $"Open world saved ({data.Structures.Count} structures)")
 			: (err ?? L("Dünya kaydı başarısız", "World save failed")));
@@ -1326,13 +1331,15 @@ public partial class MobileHud
 			OpenWorldSaveData? data = null;
 			var usedBackup = false;
 			string? err = null;
-			var ok = await Task.Run(() => OpenWorldSaveStore.TryLoadWithBackupFallback(OpenWorldSavePath, out data, out usedBackup, out err)).ConfigureAwait(true);
+			var path = OpenWorldSavePath;
+			var ok = await Task.Run(() => OpenWorldSaveStore.TryLoadWithBackupFallback(path, out data, out usedBackup, out err)).ConfigureAwait(true);
 			if (!ok || data is null)
 			{
 				WorkshopMessage(err ?? L("Dünya yüklenemedi", "World load failed"));
 				return;
 			}
 
+			if (!CanEditWorkshop || !ReferenceEquals(LocalPlot, plot) || IsPlotOwner is not true) return;
 			var localPlayerId = GPlayers.Local?.Id ?? "local";
 			var nextBus = plot.Instances.GetAll()
 				.Select(i => i.Properties.Source.All.ContainsKey("controlBus") ? i.Properties.GetValue("controlBus").AsInt64() : 0L)
@@ -1346,7 +1353,8 @@ public partial class MobileHud
 			foreach (var structure in data.Structures)
 			{
 				if (!string.IsNullOrWhiteSpace(structure.StructureId) &&
-				    _worldZones.TryGetOwner(structure.StructureId, out _))
+				    _loadedWorldParts.TryGetValue(structure.StructureId, out var previousIds) &&
+				    previousIds.Any(id => plot.Instances.GetInstance(id) != null))
 				{
 					skippedDuplicates++;
 					continue;
@@ -1417,7 +1425,12 @@ public partial class MobileHud
 					specs.Add(new InstanceSpec(part.AssetId, placedGridPos, placedRot, props));
 				}
 
-				if (specs.Count == 0) continue;
+				if (specs.Count == 0 || specs.Count != structure.Parts.Count)
+				{
+						rejectedStructures++;
+					continue;
+				}
+				if (!CanEditWorkshop || IsPlotOwner is not true || !ReferenceEquals(LocalPlot, plot)) return;
 
 				var (structureFailed, allCreatedIds, allCreatedMapped) = await PlaceSaveBatchesAsync(plot, specs).ConfigureAwait(true);
 				if (!CanEditWorkshop || !ReferenceEquals(LocalPlot, plot)) return;
@@ -1489,7 +1502,11 @@ public partial class MobileHud
 						if (done != propTcs.Task || !(await propTcs.Task.ConfigureAwait(true)))
 						{
 							_controlGroups.RemoveProfile(allocatedBus);
-							await RollbackCreatedInstancesAsync(plot, allCreatedIds).ConfigureAwait(true);
+							if (!await RollbackCreatedInstancesAsync(plot, allCreatedIds).ConfigureAwait(true))
+						{
+							WorkshopMessage(L("Geri alma eksik. Alanı kontrol et.", "Rollback incomplete. Check your plot."));
+							return;
+						}
 							rejectedStructures++;
 							continue;
 						}
@@ -1501,8 +1518,9 @@ public partial class MobileHud
 					}
 				}
 
-				var owner = string.IsNullOrWhiteSpace(structure.OwnerPlayerId) ? localPlayerId : structure.OwnerPlayerId;
-				_worldZones.RegisterStructure(structure.StructureId, owner, worldOrigin.Origin, out _);
+				if (!ReferenceEquals(LocalPlot, plot)) return;
+				if (!string.IsNullOrWhiteSpace(structure.StructureId))
+					_loadedWorldParts[structure.StructureId] = allCreatedIds.ToArray();
 				loadedStructures++;
 			}
 
@@ -1516,6 +1534,7 @@ public partial class MobileHud
 				$"{loadedStructures} yapı yüklendi (yinelenen: {skippedDuplicates}, reddedilen: {rejectedStructures})",
 				$"Loaded {loadedStructures} structures (skipped: {skippedDuplicates}, rejected: {rejectedStructures})"));
 		}
+		catch (Exception ex) { WorkshopMessage(ex.Message); }
 		finally
 		{
 			_worldLoadInFlight = false;

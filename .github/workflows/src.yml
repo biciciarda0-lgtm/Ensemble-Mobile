@@ -3,6 +3,8 @@ name: Create Source Release
 on:
   push:
     branches-ignore:
+      - collaboration-test
+      - alpha-0.6.0-dev615-test
       - alpha-0.6.0-dev610-test
       - alpha-0.6.0-dev54-test
       - alpha-0.6.0-dev6-test

@@ -10,7 +10,15 @@ public partial class MobileHud
 	private PanelContainer? _hudEditorBar;
 	private bool _hudEditorActive;
 	private Control? _draggingControl;
-	private Vector2 _dragGrabOffset;
+	private Vector2 _dragPosition;
+	private int _dragFinger = -1;
+	private void FinishHudDrag()
+	{
+		if (_draggingControl is { } ctrl && IsInstanceValid(ctrl) && ctrl.HasMeta("hud_key"))
+			SaveHudOffset(ctrl.GetMeta("hud_key").AsString(), _dragPosition);
+		_draggingControl = null;
+		_dragFinger = -1;
+	}
 
 	private Vector2 LoadHudOffset(string key) => new(
 		UserData.GetValue(Section, HudEditorOffsetsPrefix + key + "_x", 0f).AsSingle(),
@@ -117,8 +125,8 @@ public partial class MobileHud
 
 	private void SetHudEditorActive(bool active)
 	{
+		FinishHudDrag();
 		_hudEditorActive = active;
-		_draggingControl = null;
 		if (_hudEditorBar is not null)
 			_hudEditorBar.Visible = active;
 
@@ -139,7 +147,12 @@ public partial class MobileHud
 		if (!_hudEditorActive || _playLayer is null)
 			return false;
 
-		if (_hudEditorBar?.GetGlobalRect().HasPoint(input is InputEventScreenTouch t ? t.Position :
+		if (_draggingControl != null && input is InputEventScreenTouch finger)
+		{
+			if (finger.Index == _dragFinger && !finger.Pressed) FinishHudDrag();
+			return true;
+		}
+		if (_draggingControl == null && _hudEditorBar?.GetGlobalRect().HasPoint(input is InputEventScreenTouch t ? t.Position :
 			input is InputEventScreenDrag d ? d.Position : Vector2.Zero) == true)
 			return false;
 
@@ -154,19 +167,15 @@ public partial class MobileHud
 
 					_draggingControl = ctrl;
 					_draggingControl.SetMeta("hud_key", key);
-					_dragGrabOffset = touch.Position - ctrl.GlobalPosition;
+					_dragPosition = LoadHudOffset(key);
+					_dragFinger = touch.Index;
 					GetViewport().SetInputAsHandled();
 					return true;
 				}
 			}
-			else if (_draggingControl is not null)
-			{
-				_draggingControl = null;
-				GetViewport().SetInputAsHandled();
-				return true;
-			}
+
 		}
-		else if (input is InputEventScreenDrag drag && _draggingControl is not null && _root is not null)
+		else if (input is InputEventScreenDrag drag && drag.Index == _dragFinger && _draggingControl is not null && _root is not null)
 		{
 			var scale = _root.Scale.X > 0.01f ? _root.Scale.X : 1f;
 			var delta = drag.Relative / scale;
@@ -175,12 +184,7 @@ public partial class MobileHud
 			_draggingControl.OffsetTop += delta.Y;
 			_draggingControl.OffsetBottom += delta.Y;
 
-			if (_draggingControl.HasMeta("hud_key"))
-			{
-				var key = _draggingControl.GetMeta("hud_key").AsString();
-				var cur = LoadHudOffset(key);
-				SaveHudOffset(key, cur + delta);
-			}
+			_dragPosition += delta;
 			GetViewport().SetInputAsHandled();
 			return true;
 		}

@@ -173,6 +173,7 @@ public partial class Assembly : RigidBody3D
 	private static readonly StringName SurfaceAt = "tire_surface";
 	private bool _roadTire;
 	private int _lastSurface = -1;
+	internal int ContactMaterial => _lastSurface;
 	private ulong _groundId;
 	private Vector2I _cell;
 	private Vector3 _previousSpeed;
@@ -207,7 +208,7 @@ public partial class Assembly : RigidBody3D
 		{
 			var id = ground.GetInstanceId();
 			var point = state.GetContactColliderPosition(contact);
-			var cell = new Vector2I(Mathf.FloorToInt(point.X / 5), Mathf.FloorToInt((point.Z + 736f) / 5));
+			var cell = new Vector2I(Mathf.FloorToInt(point.X * 2), Mathf.FloorToInt(point.Z * 2));
 			if (id == _groundId && cell == _cell) surface = _lastSurface;
 			else
 			{

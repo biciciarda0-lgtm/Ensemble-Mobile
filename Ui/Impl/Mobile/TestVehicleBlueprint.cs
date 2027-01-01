@@ -51,7 +51,7 @@ internal static class TestVehicleBlueprint
 			var shaft = new Quaternion(Vector3.Back, -side * Mathf.Pi / 2);
 			Part(13, new Vector3(x + side * .5f, .5f, z), shaft, new Dictionary
 			{
-				["speed"] = side * 160.0, ["torque"] = 240.0, ["brakesWhenIdle"] = true, ["torqueFalloff"] = true, ["tractionControl"] = true, ["tcsSlipLimit"] = 0.20
+				["speed"] = side * 315.0, ["torque"] = 295.0, ["brakesWhenIdle"] = true, ["torqueFalloff"] = true, ["tractionControl"] = true, ["tcsSlipLimit"] = 0.20
 			});
 			Part(120, new Vector3(x + side * 1f, .5f, z), shaft);
 		}

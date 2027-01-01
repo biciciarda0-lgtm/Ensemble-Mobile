@@ -83,7 +83,17 @@ public static class OpenWorldSaveStore
 	
 
 	public static string GetBackupPath(string path) => path + ".bak";
-	public static string GetTempPath(string path) => path + ".tmp";
+	private static bool ValidVector(float[]? v, int size) =>
+		v is not null && v.Length == size && v.All(float.IsFinite) &&
+		(size != 4 || v.Sum(x => (double)x*x) is > 1e-10 and < 1e10);
+
+	private static bool ValidWorld(OpenWorldSaveData? world) =>
+		world is { FormatVersion: 1 or 2, Structures: not null } &&
+		world.Structures.All(s => s is { Parts: not null } &&
+			ValidVector(s.WorldPosition, 3) && ValidVector(s.WorldRotation, 4) &&
+			s.Parts.All(p => p is { Properties: not null } &&
+				ValidVector(p.LocalPosition, 3) && ValidVector(p.LocalRotation, 4) &&
+				p.Properties.Values.All(v => v is { Type: not null, Value: not null })));
 
 	public static bool SaveAtomic(string path, OpenWorldSaveData data, out string? error)
 	{
@@ -126,7 +136,13 @@ public static class OpenWorldSaveStore
 				}
 
 				// NEVER overwrite a healthy .bak with a corrupt or truncated primary file.
-				if (File.Exists(path) && TryReadFileUnlocked(path, out _, out _))
+				var healthy = TryReadFileUnlocked(path, out _, out var previousError);
+				if (previousError == "Newer world format. Preserve original file.")
+				{
+					error = previousError;
+					return false;
+				}
+				if (healthy)
 				{
 					var bakTmp = $"{bakPath}.{Guid.NewGuid():N}.tmp";
 					try
@@ -197,8 +213,21 @@ public static class OpenWorldSaveStore
 				error = "File is empty.";
 				return false;
 			}
-			var parsed = JsonSerializer.Deserialize(raw, OpenWorldJsonContext.Default.OpenWorldSaveData);
-			if (parsed is null || parsed.FormatVersion <= 0 || parsed.Structures is null)
+			using var doc = JsonDocument.Parse(raw);
+				var root = doc.RootElement;
+				if (!root.TryGetProperty("FormatVersion", out var version) ||
+					!root.TryGetProperty("Structures", out var structures) || structures.ValueKind != JsonValueKind.Array)
+					throw new JsonException("Incomplete world header.");
+				if (version.GetInt32() > 2)
+				{
+					error = "Newer world format. Preserve original file.";
+					return false;
+				}
+				foreach (var entry in structures.EnumerateArray())
+					if (!entry.TryGetProperty("Parts", out var parts) || parts.ValueKind != JsonValueKind.Array)
+						throw new JsonException("Missing parts.");
+				var parsed = JsonSerializer.Deserialize(raw, OpenWorldJsonContext.Default.OpenWorldSaveData);
+			if (!ValidWorld(parsed))
 			{
 				error = "Invalid world save header.";
 				return false;

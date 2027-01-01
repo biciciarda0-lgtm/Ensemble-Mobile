@@ -81,6 +81,13 @@ func _batch(parent:Node3D, items:Array, mesh:Mesh, local:Transform3D, limit:floa
 	parent.add_child(node)
 	return node
 
+func _offsets(items:Array,dx:float)->Array:
+	for i in items.size():
+		var t:Transform3D=items[i]
+		t.origin.x+=dx
+		items[i]=t
+	return items
+
 func grass_cell(parent:Node3D, items:Array) -> MultiMeshInstance3D:
 	var stride:int=[6,4,2,1][tier]
 	var p:Vector3=items[0].origin
@@ -93,10 +100,10 @@ func grass_cell(parent:Node3D, items:Array) -> MultiMeshInstance3D:
 	var short:=_batch(base,items.slice(1,items.size(),stride*2),herb("short",variant+seed613%3,close),Transform3D.IDENTITY,close+32.,false)
 	short.name="Detail"
 	if items.size()>5:
-		_batch(base,items.slice(2,items.size(),stride*5),herb("tall",seed613%6,close),Transform3D.IDENTITY,close+32.,false)
+		_batch(base,_offsets(items.slice(2,items.size(),stride*6),.23),herb("tall",seed613%6,close),Transform3D.IDENTITY,close+32.,false)
 	if tier>=2 and items.size()>9:
 		var accent:="wild" if seed613%2==0 else "clover"
-		_batch(base,items.slice(4,items.size(),stride*13),herb(accent,seed613/2%6,48.),Transform3D.IDENTITY,80.,false)
+		_batch(base,_offsets(items.slice(4,items.size(),stride*14),-.19),herb(accent,seed613/2%6,48.),Transform3D.IDENTITY,80.,false)
 	return base
 
 # Adjacent cells share variants to cap the number of material batches.
@@ -104,7 +111,7 @@ func variant_of(t: Transform3D, kind: String) -> String:
 	var point := t.origin
 	var region := Vector2i(floori(point.x / 100.), floori(point.z / 100.))
 	var seed_value := absi(hash(region))
-	var choice := absi(hash(point)) % 3
+	var choice := absi(hash(point)) % (3 if kind in ["rock","cactus"] else 2)
 	if kind == "rock":
 		return ("Moss" if point.x > 250. and point.z > -600. else "Stone") + str((seed_value + choice) % 4)
 	if kind == "cactus":
@@ -139,7 +146,7 @@ func place(parent: Node3D, transforms: Array, kind: String, distance: float, far
 		return
 	var cells := {}
 	for t: Transform3D in transforms:
-		var cell := Vector2i(floori(t.origin.x / 50.), floori(t.origin.z / 50.)) if tree else Vector2i.ZERO
+		var cell := Vector2i(floori(t.origin.x / 40.), floori(t.origin.z / 40.)) if tree else Vector2i.ZERO
 		if not cells.has(cell):
 			cells[cell] = {}
 		var id := variant_of(t, kind)
@@ -153,23 +160,23 @@ func place(parent: Node3D, transforms: Array, kind: String, distance: float, far
 				var offset := Vector3.DOWN * (1.5 if kind == "cactus" else .33)
 				_batch(parent, items, _model(id), Transform3D(Basis.IDENTITY, offset), minf(distance + 144., 265.), tier >= 2)
 				continue
-			var close_range: float = [22., 32., 46., 60.][tier]
+			var close_range: float = [16., 23., 32., 40.][tier]
 			var near_id := id
 			var pos: Vector3 = items[0].origin
-			if absi(hash(cell)) % 5 == 0:
+			if tier>=2 and absi(hash(cell)) % 11 == 0:
 				near_id = "Beech" if kind == "broad" else "Spruce"
-			if kind == "pine" and pos.y > 90.:
+			if kind == "pine" and pos.z < -550. and pos.y > 90.:
 				near_id = "Snow"
 			var near_node := _batch(parent, items, _model(near_id), Transform3D.IDENTITY, close_range, tier >= 2)
-			var mid := _batch(parent, items, _model(id + "Mid"), Transform3D.IDENTITY, card_distance() + 64., false)
+			var mid := _batch(parent, items, _model(id + "Mid"), Transform3D.IDENTITY, card_distance() + 54., false)
 			var proxy := _batch(parent, items, _model(id + "Card"), Transform3D.IDENTITY, distance + 144., false)
 			var bounds := AABB(pos, Vector3.ZERO)
 			for t: Transform3D in items:
 				bounds = bounds.expand(t.origin)
-			bounds = bounds.grow(15.).expand(bounds.end + Vector3.UP * 28.)
+			bounds = AABB(bounds.position-Vector3(12,2,12),bounds.size+Vector3(24,30,24))
 			for layer in [near_node, mid, proxy]:
 				layer.custom_aabb = bounds
 			mid.visibility_range_begin = close_range
 			near_node.visibility_range_end_margin = 4.
 			mid.visibility_range_begin_margin = 4.
-			proxy.visibility_range_begin = maxf(1., card_distance() - 64.)
+			proxy.visibility_range_begin = maxf(1., card_distance() - 54.)

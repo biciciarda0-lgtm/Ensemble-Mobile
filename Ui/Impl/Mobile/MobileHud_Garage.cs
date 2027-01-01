@@ -350,7 +350,7 @@ public partial class MobileHud
 		{
 			var showGear = seated && !_hudEditorActive && _activeDriveCaps?.HasGearbox == true;
 			var hasReading = false;
-			if (showGear && ToolCommon.LocalHandle?.Creation is { } liveGear)
+			if (showGear && DrivenCreation is { } liveGear)
 			{
 				var activeGroup = _activeVehicleGroup >= 0 ? _activeVehicleGroup : liveGear.RemoteGroup;
 				if (FindGearboxSource(liveGear, activeGroup) is { } ts)
@@ -373,13 +373,16 @@ public partial class MobileHud
 		}
 	}
 
+	private static LiveCreation? DrivenCreation =>
+		PlayerManager.Instance?.LocalHandle?.Seat?.Handle.Assembly?.Creation ?? ToolCommon.LocalHandle?.Creation;
+
 	private void SetDriving(bool seated)
 	{
 		if (_playLayer is null) return;
-		var currentGroup = seated && ToolCommon.LocalHandle?.Creation is { } curLive
+		var currentGroup = seated && DrivenCreation is { } curLive
 			? (PlayerManager.Instance?.LocalHandle?.Seat?.Handle.Assembly?.ControlGroup ?? curLive.RemoteGroup)
 			: -1;
-		var creationId = seated ? ToolCommon.LocalHandle?.Creation?.GetInstanceId() ?? 0UL : 0UL;
+		var creationId = seated ? DrivenCreation?.GetInstanceId() ?? 0UL : 0UL;
 		if (_driving == seated && _activeVehicleGroup == currentGroup && _driveCreationId == creationId) return;
 		_driveCreationId = creationId;
 		_gearboxHandle = null;
@@ -387,7 +390,7 @@ public partial class MobileHud
 		_lastGear = null;
 		_lastSpeedKmh = -1;
 		ClearDynamicAuxButtons();
-		if (seated && IsLocalPlotSpawned is true && ToolCommon.LocalHandle?.Creation is { } live)
+		if (seated && DrivenCreation is { } live)
 		{
 			var activeGroup = currentGroup;
 			_driveAssetIdsBuffer.Clear();
@@ -402,7 +405,7 @@ public partial class MobileHud
 			var caps = DynamicDrivingCapabilities.DetectFromAssetIds(_driveAssetIdsBuffer);
 			_activeDriveCaps = caps;
 			long activeBus = PlayerManager.Instance?.LocalHandle?.Seat?.Handle is { } seatHandle ? Bus(seatHandle.Instance) : WiringHelper.RemoteBus;
-			if (activeBus != 0) RebuildDynamicAuxButtons(activeBus);
+			if (activeBus != 0 && ReferenceEquals(live, ToolCommon.LocalHandle?.Creation)) RebuildDynamicAuxButtons(activeBus);
 			foreach (var (b, k) in _pedals)
 			{
 				if (k is Key.T or Key.G && !_dynamicButtons.Contains(b))

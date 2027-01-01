@@ -411,7 +411,7 @@ public partial class MobileHud
 							rpmRatio = effectiveRpm / Math.Max(refRpm, 1f);
 							var demand = Math.Clamp(targetRpmAbs / Math.Max(refRpm, 1f), 0f, 1f);
 							var slipLoad = targetRpmAbs > 1f ? Math.Clamp((targetRpmAbs - measuredRpmAbs) / targetRpmAbs, 0f, 1f) : 0f;
-							loadFactor = Math.Clamp(MathF.Max(demand * 0.75f, slipLoad), 0f, 1f);
+							loadFactor = Math.Clamp(demand * .30f + slipLoad * .55f + Math.Clamp(telemetrySample.ValueC / 6000f, 0f, 1f) * .15f, 0f, 1f);
 						}
 					}
 					if (spin <= 0.35f && !hasActiveTelemetry) continue;
@@ -489,6 +489,8 @@ public partial class MobileHud
 		if (_vehicleFxEnabled && vehicleSpeed > 1.2f)
 		{
 			var surface = WorldSurfaceQuery.GetSurface(source);
+			if (GodotObject.InstanceFromId(primary.MotorId) is Motor activeMotor &&
+				activeMotor.ContactSurface is { } measured) surface = measured;
 			if (_surfaceSound == null)
 			{
 				_surfaceSound = new AudioStreamPlayer3D { Stream = Loop(false), MaxDistance = 28, UnitSize = 3 };
