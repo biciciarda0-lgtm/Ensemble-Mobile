@@ -45,7 +45,7 @@ public partial class Assembly
 				var s = Bounds.Size.Abs();
 				_projectedAreas = new Vector3(s.Y*s.Z, s.X*s.Z, s.X*s.Y);
 				var slenderness = s.MinAxisIndex();
-				_dragScale = .6125f * Math.Clamp(.6f + .55f * s[slenderness] / Math.Max(.01f,s[s.MaxAxisIndex()]), .6f, 1.15f);
+				_dragScale = .6125f * Math.Clamp(.6f + .55f * s[(int)slenderness] / Math.Max(.01f,s[(int)s.MaxAxisIndex()]), .6f, 1.15f);
 			}
 			var v = State.LinearVelocity;
 			var direction = State.Transform.Basis.Transposed() * v.Normalized();
