@@ -1128,7 +1128,7 @@ func _worker_build_foliage(key: Vector2i) -> void:
 		_ready_fol.append(data)
 	_mutex.unlock()
 
-func _scatter(key: Vector2i) -> Dictionary:
+func _scatter(key: Vector2i, include_cover:=true) -> Dictionary:
 	var min_x := -WorldData.HALF_SIZE + float(key.x) * WorldData.CHUNK_SIZE
 	var min_z := -WorldData.HALF_SIZE + float(key.y) * WorldData.CHUNK_SIZE
 	var rng := RandomNumberGenerator.new()
@@ -1177,6 +1177,8 @@ func _scatter(key: Vector2i) -> Dictionary:
 			elif rng.randf() < 0.18:
 				rocks.append(base_t)
 
+	if not include_cover:
+		return {"key":key,"pines":pines,"broads":broads,"rocks":rocks,"cacti":cacti}
 	var cover:Array[Transform3D]=[]
 	for i in 4:
 		for tr:Transform3D in pines+broads:
@@ -1199,6 +1201,8 @@ func _apply_foliage_data(data: Dictionary) -> void:
 	var broads: Array = data["broads"]
 	var rocks: Array = data["rocks"]
 	var cacti: Array = data["cacti"]
+	if not _scatters.has(key):
+		_scatters[key]={"pines":pines,"broads":broads,"rocks":rocks,"cacti":cacti}
 	if pines.is_empty() and broads.is_empty() and rocks.is_empty() and cacti.is_empty():
 		_empty_foliage_regions[key] = true
 		return
@@ -1371,7 +1375,7 @@ var _regular_cap := 85
 func _attach_props(tile: Node3D, key: Vector2i) -> void:
 	var region := Vector2i(key.x >> 2, key.y >> 2)
 	if not _scatters.has(region):
-		_scatters[region] = _scatter(region)
+		_scatters[region] = _scatter(region,false)
 	var data: Dictionary = _scatters[region]
 	var body: StaticBody3D
 	for kind in ["pines","broads","rocks","cacti"]:

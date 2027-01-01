@@ -124,14 +124,18 @@ func _build_roads() -> void:
 			_rail(v1,v2)
 
 	if not spans.is_empty():
-		var body:=StaticBody3D.new()
+		var body:=get_node_or_null("../../Terrain") as StaticBody3D if is_inside_tree() else null
+		if not body:
+			body=StaticBody3D.new()
+			add_child(body)
 		var shape:=ConcavePolygonShape3D.new()
 		shape.set_faces(spans)
 		shape.backface_collision=true
 		var col:=CollisionShape3D.new()
 		col.shape=shape
+		col.name="BridgeDeck610"
+		if is_inside_tree(): col.transform=body.global_transform.affine_inverse()*global_transform
 		body.add_child(col)
-		add_child(body)
 		var batch:=MultiMesh.new()
 		batch.transform_format=MultiMesh.TRANSFORM_3D
 		batch.mesh=BoxMesh.new()
@@ -143,6 +147,11 @@ func _build_roads() -> void:
 		add_child(sides)
 
 func _rail(a:Vector3,b:Vector3) -> void:
+	# Both the visible guard and its wall must leave intersecting lanes open.
+	for t:float in [0.,.333333,.5,.666667,1.]:
+		var point:=a.lerp(b,t)
+		var lane:=WorldData._get_road_info_raw(point.x,point.z)
+		if lane.x<lane.y*.40: return
 	var h:=Vector3.UP*.78
 	spans.append_array(PackedVector3Array([a,b,a+h,b,b+h,a+h]))
 	var basis:=Basis.looking_at(b-a)*Basis.from_scale(Vector3(.18,1.15,a.distance_to(b)+.04))

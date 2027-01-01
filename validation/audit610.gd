@@ -27,14 +27,28 @@ func run():
 	roads._build_roads()
 	var spans:=roads.spans
 	var max_gap:=0.
+	var deck:=0
+	var rail:=0
+	var intrusions:=0
 	for i in range(0,spans.size(),3):
 		var a:=spans[i]
 		var normal:=(spans[i+1]-a).cross(spans[i+2]-a)
 		if not normal.is_finite() or normal.length_squared()<1.e-10: bad+=1
+		if absf(normal.normalized().y)<.001:
+			rail+=1
+			var center:Vector3=(a+spans[i+1]+spans[i+2])/3.
+			var road:=WorldData._get_road_info_raw(center.x,center.z)
+			if road.x<road.y*.35: intrusions+=1
+			for j in 3:
+				var v:=spans[i+j]
+				var gap:=v.y-WorldData.road_grade(v.x,v.z)
+				if gap<.079 or gap>.861: bad+=1
+			continue
+		deck+=1
 		for j in 3:
 			var p:=spans[i+j]
 			max_gap=maxf(max_gap,absf(p.y-WorldData.road_grade(p.x,p.z)))
-	print("BRIDGE610 triangles=",spans.size()/3," max_grade_error=",max_gap," bad_total=",bad)
+	print("BRIDGE610 deck=",deck," rails=",rail," intrusions=",intrusions," triangles=",spans.size()/3," max_grade_error=",max_gap," bad_total=",bad)
 	roads.free()
 	w.free()
-	quit(1 if bad+reversed>0 or max_gap>.001 else 0)
+	quit(1 if deck==0 or intrusions>0 or bad+reversed>0 or max_gap>.001 else 0)
