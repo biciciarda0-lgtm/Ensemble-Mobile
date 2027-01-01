@@ -1,0 +1,18 @@
+FORMNIX Alpha 0.6.0 Dev6.14 • 1 Ocak 2027 • GPT_2
+Geliştirme dalı alpha-0.6.0-dev614-test @ 930e453c08041d95004a9ae0fa89e5635c0abfa5
+Temel alpha-0.6.0-dev613-test @ 04240a848298b4824a5abad2512e295721d70f12
+Test paketi hazır. 146 maddenin tümü bitmedi. Durumlar TASKS.txt, ayrıntılar GPT_2_LOG.txt ve KNOWN_BUGS.txt içinde.
+28 × Tamamlandı ve test edildi.
+54 × Uygulandı, cihaz testi gerekli.
+57 × Kısmen tamamlandı.
+7 × Tamamlanamadı.
+Ağaç sayısı 55.615 → 27.808. Yoğun orman içinde daha çok, yol ve seyrek alanlarda daha az azaltıldı. Motor hedef devri %17,5 arttı. Gerçek son hız ve FPS ölçülmedi.
+Android ARM64 • FORMNIX-Dev6.14.apk • test imzası • yalnızca arm64-v8a
+https://github.com/biciciarda0-lgtm/Ensemble-Mobile/actions/runs/53178391012/artifacts/18416448345
+GitHub saklama süresi 5 gün. ZIP 191428384 bayt. ZIP SHA-256 04adeb0651da50ba769e93b3bd261cb48257ad83c89656de353f5f1bfe8cb5b5
+APK 253186944 bayt. APK SHA-256 8c93113c4146e03b13c05cac201eade7db7c183e681b6bb8393692e6d81f5edd
+Dev6.13 paketine göre 5910754 bayt ek hacim. Android paket kimliği io.github.biciciarda.ensemblemobile.dev614. Dev6.13'ten ayrı kurulur. Kayıtlar kendiliğinden taşınmaz.
+Actions imza v2, ABI ve CREDITS.txt ile models.res içerik kontrolleri geçti. Arşiv indirildi. ZIP özeti, APK iç bütünlüğü, 53 doku ve iki sesin paketlenmiş kaynak yolları doğrulandı.
+C# testleri ve çok oyunculu sunucuya katılma testi geçti. https://github.com/biciciarda0-lgtm/Ensemble-Mobile/actions/runs/53178391019
+Telefon kurulumu, FPS, görsel kalite, cihazda Vulkan/VSync ve eski kayıtla sürüş doğrulanmadı.
+Dev6.15 başlamadı.

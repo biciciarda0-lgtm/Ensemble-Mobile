@@ -1,0 +1,182 @@
+GPT_2 • 1 Ocak 2027 • Alpha 0.6.0 Dev6.14
+Temel alpha-0.6.0-dev613-test @ 04240a848298b4824a5abad2512e295721d70f12
+Geliştirme alpha-0.6.0-dev614-test
+73eea495b0edf6cc45c33411068d2df1a9fff548 — Çevre bankası, orman maskesi, gölgeler, yollar, servo, hız, Android ve sürüm.
+eeac2761821d9361337bf579b22cf86350ac6a94 — Tepe örtücüleri, orman ve nehir sesleri, önbellek ve sıcaklık denetimi, hava ve arazi testleri.
+930e453c08041d95004a9ae0fa89e5635c0abfa5 — Android paketine yeni kredi dosyasını ekle, paket içindeki krediyi ve model bankasını kaynak ile karşılaştır, SHA-256 kaydet.
+Git ağacı 618d6108e84ed6107260558ddf92652dd328c211 yerel içerikle eşleşti.
+Ortak kayıt commit'i bu kaydı içeren collaboration-test dalı revizyonudur. Main değiştirilmedi.
+
+Teknik sonuçlar
+• Dokuz GLB işlendi. Sıkıştırılmış kaynaklar açıldı, seçilmiş geometri ve yeniden boyutlanan dokular Godot model bankasına alındı. Orijinal paketler APK'ya eklenmedi. Kredi dosyası assets/dev614/CREDITS.txt. Oak33.webp gönderimi önceki durdurma talebine dayanan otomatik incelemede reddedildi. Eksik kartın üç kademesi de Oak7 ile eşlendi.
+• validation/dev614/forest.py ile Dev6.13 konumlarına göre deterministik maske üretildi. 25 m içinde en çok 10 komşulu alanda 4.741/4.744, yola 32 m içinde 5.343/5.472, yoldan uzak yoğun iç kesimde 5.220/20.654 korundu. Kategoriler örtüşebilir.
+• Çim için açık alanda 7 aday, sıklık ve eğim filtresi, nehirde ek boy. Çim önbelleği 12 bölge. En yüksek kademede ızgaranın altındaki kesitler örtücü olarak kullanılıyor. Kart ve uzak gölgeler kapalı. Orman ve nehirde 11 saniyelik mono döngüler.
+• Yeni servo seçenekleri işaretli hız ve invertDirection alanını kullanıyor. Tam tur süresi RPM düzenlenince sıfırlanıyor. Motor hedefi ve tork düşüşü aynı 1,175 katsayısı ile değişti. Jetler aynı. Çamur ve çakıl için lastik çarpanları eklendi.
+• Android'de ayrılmış pencereye veya geçersiz yüzeye yenileme oyu gönderilmiyor. Yüksek ısı veya eksik GPU zamanı varsa watchdog ek oy vermiyor.
+
+Doğrulama
+• GitHub Actions https://github.com/biciciarda0-lgtm/Ensemble-Mobile/actions/runs/53178391019
+dotnet test --solution Ensemble.slnx ve dotnet test --project Tests/Tests.csproj -c ExportDebug ayrı ayrı 364 başarılı, 1 atlandı, 0 başarısız. ExportRelease sunucu derlemesi başarılı. Kayıt serileştirme testleri mevcut, eski telefon kaydıyla uçtan uca kontrol yok.
+• Yerel dotnet işlemini otomatik inceleme beklenmeyen ortam metaverisi erişimi nedeniyle durdurdu. Yerel standart Godot 4.8'de C# autoload ve ana sahne yükleme hataları görüldü. C# doğrulaması GitHub üzerinde yapıldı.
+• godot --headless -s validation/dev614/{models,ridge,audit,physics}.gd ayrı çalıştırıldı. 109 model anahtarı, 3 LOD örtücüsü, 2 ses yükleme testi. 225 bölge, 11.860 yakın aday, 15.948 sabit kart, 1.849.137 bitki adayı. 1.474.200 üçgende bozuk veya ters yüz sıfır. Köprüde 388 tabliye ve 762 korkuluk üçgeni, 0 şerit ihlali, en büyük kot farkı 0,000003615 m. 3.600 fizik parçasında 361.080 birleşim ve 20.398 şekil, hata sıfır.
+• Dört kalite seviyesinde bölge grupları sahne ağacı olmadan oluşturuldu. Harita toplamı kademe başına 18.329 grup ve LOD kopyalarıyla 60.066 yerleşim. Bunlar kare başına çizim sayısı değildir. 37 bitki modeli korundu.
+• validation/dev69.gd geçti. Eski test yağmurun geçiş tamamlanmadan kapanmasını bekliyordu. Yeni test 30 adımda geçişi ve 70 adımda durmayı ayrı doğruluyor. İzole Jolt direksiyon, hidrolik, aktarma ve oran testleri geçti. Eski Dev2 motor kimliği testi başarısız, Dev6.13 ile karşılaştırma KNOWN_BUGS.txt içinde.
+• Silinen yollar için git grep ile oyun kodu, shader, sahne ve kaynak dosyalarında doğrudan eşleşme bulunmadı. git diff --check temiz. Gerçek mobil GPU görüntüsü, P95/P99, RAM ve VRAM ölçümü yapılmadı.
+• validation/drive610.gd Jolt düz zemin testi 60/90/120 Hz, 5/50/200 m parça ve 50/100/150/200 km/sa ilk hızla 36/36 geçti. En büyük düşey hız 0,791 m/s, hız kaybı en çok %0,124. Serbest yuvarlanma testi motor son hızını ölçmez.
+• validation/terrain_regression.gd test girdisine iki boş sabit kart dizisi eklenen yerel kopyada 600 odak kümesi tam eşleşti. Canlı kaynaklara müdahale edilmedi.
+• Yerel ek kontrollerde 360.000 yüzey hücresinde 487 çamur, 123 çakıl ve 431 normal toprak örneği sınıflandı. Toprak dışı yüzeylerde değişiklik sıfır. 27.808 ağacın gövde yarıçapıyla yol, merkez ve sanayi bölgesi testi geçti.
+• validation/grid610.gd altı parça ile çalıştırıldı. validation/grid610.py içinde 9.006.001 veri noktası sonlu, ortak kenarlar aynı. Asfalt içindeki 5 mm üzerindeki 9.840 kot sapmasının 9.816 tanesinde dikey ışın tabliyeye çarptı. Kalan 24 noktanın en büyük farkı 33,38 mm. KNOWN_BUGS.txt madde 9.
+• eeac276 ara derlemesinin indirilen ZIP ve APK bütünlüğü geçti, fakat export filtresi Dev6.14 kredilerini almıyordu. Son commit ile düzeltildi.
+• Önceki deneme https://github.com/biciciarda0-lgtm/Ensemble-Mobile/actions/runs/53176834431 başarılı. Teslim için son derlemeyi kullan.
+
+28 × Tamamlandı ve test edildi.
+1, 3, 4, 5, 6, 13, 18, 20, 26, 30, 33, 38, 42, 43, 44, 49, 50, 51, 53, 85, 86, 111, 122, 133, 134, 136, 137, 140
+54 × Uygulandı, cihaz testi gerekli.
+7, 8, 10, 11, 12, 14, 17, 23, 28, 31, 32, 34, 37, 39, 41, 45, 46, 52, 55, 56, 58, 61, 63, 64, 65, 66, 68, 69, 73, 74, 75, 76, 81, 84, 88, 89, 90, 93, 97, 98, 99, 106, 109, 110, 113, 114, 118, 119, 124, 130, 131, 143, 144, 145
+57 × Kısmen tamamlandı.
+2, 9, 15, 16, 19, 21, 22, 24, 25, 27, 29, 36, 40, 47, 48, 54, 57, 59, 60, 62, 70, 71, 77, 78, 79, 80, 82, 83, 87, 91, 92, 94, 95, 96, 100, 103, 104, 105, 107, 108, 112, 115, 116, 117, 121, 123, 125, 126, 127, 128, 129, 132, 135, 138, 139, 141, 142
+7 × Tamamlanamadı.
+35, 67, 72, 101, 102, 120, 146
+
+Her maddenin gerekçesi TASKS.txt içinde. Açık hatalar KNOWN_BUGS.txt içinde.
+Sonraki oturumda önce Dev6.13 ve Dev6.14'ü aynı telefonda aynı ayarlarla karşılaştır. Eski kayıt kopyasıyla servo yönü, yüksek hızlı asfalt, köprü, yamaç, yağmur, gece, kalabalık orman ve ekran dönüşü testlerine öncelik ver. Görev dağılımını yeniden teyit et.
+
+Geliştirme dalında eklenen (A), değişen (M) ve silinen (D) dosyalar
+M	.github/scripts/FramePolicy.java
+M	.github/workflows/android-arm64.yml
+M	Scripts/Creations/Assembly.cs
+M	Ui/Impl/Mobile/MobileHud_Garage.cs
+D	assets/dev611/Birch.bin
+D	assets/dev611/Birch.gltf
+D	assets/dev611/Birch.gltf.import
+D	assets/dev611/Oak.bin
+D	assets/dev611/Oak.gltf
+D	assets/dev611/Oak.gltf.import
+D	assets/dev611/Pine.bin
+D	assets/dev611/Pine.gltf
+D	assets/dev611/Pine.gltf.import
+D	assets/dev611/Tall.bin
+D	assets/dev611/Tall.gltf
+D	assets/dev611/Tall.gltf.import
+D	assets/dev611/tree0.png
+D	assets/dev611/tree0.png.import
+D	assets/dev611/tree12.png
+D	assets/dev611/tree12.png.import
+D	assets/dev611/tree14.png
+D	assets/dev611/tree14.png.import
+D	assets/dev611/tree15.png
+D	assets/dev611/tree15.png.import
+D	assets/dev611/tree2.png
+D	assets/dev611/tree2.png.import
+D	assets/dev611/tree3.png
+D	assets/dev611/tree3.png.import
+D	assets/dev613/Birch.png
+D	assets/dev613/Oak.png
+D	assets/dev613/Pine.png
+D	assets/dev613/Tall.png
+A	assets/dev614/Barrel1.webp
+A	assets/dev614/Barrel3.webp
+A	assets/dev614/Beech10.webp
+A	assets/dev614/Beech8.webp
+A	assets/dev614/Beech9.webp
+A	assets/dev614/CREDITS.txt
+A	assets/dev614/Giant1.webp
+A	assets/dev614/Giant3.webp
+A	assets/dev614/Giant5.webp
+A	assets/dev614/Moss0.webp
+A	assets/dev614/Oak0.webp
+A	assets/dev614/Oak12.webp
+A	assets/dev614/Oak15.webp
+A	assets/dev614/Oak19.webp
+A	assets/dev614/Oak22.webp
+A	assets/dev614/Oak25.webp
+A	assets/dev614/Oak28.webp
+A	assets/dev614/Oak3.webp
+A	assets/dev614/Oak36.webp
+A	assets/dev614/Oak39.webp
+A	assets/dev614/Oak42.webp
+A	assets/dev614/Oak45.webp
+A	assets/dev614/Oak48.webp
+A	assets/dev614/Oak6.webp
+A	assets/dev614/Oak63.webp
+A	assets/dev614/Oak66.webp
+A	assets/dev614/Oak69.webp
+A	assets/dev614/Oak9.webp
+A	assets/dev614/Pine1.webp
+A	assets/dev614/Pine11.webp
+A	assets/dev614/Pine13.webp
+A	assets/dev614/Pine15.webp
+A	assets/dev614/Pine17.webp
+A	assets/dev614/Pine19.webp
+A	assets/dev614/Pine21.webp
+A	assets/dev614/Pine23.webp
+A	assets/dev614/Pine25.webp
+A	assets/dev614/Pine27.webp
+A	assets/dev614/Pine29.webp
+A	assets/dev614/Pine3.webp
+A	assets/dev614/Pine31.webp
+A	assets/dev614/Pine33.webp
+A	assets/dev614/Pine35.webp
+A	assets/dev614/Pine6.webp
+A	assets/dev614/Pine9.webp
+A	assets/dev614/Snow1.webp
+A	assets/dev614/Snow3.webp
+A	assets/dev614/Snow5.webp
+A	assets/dev614/Spruce1.webp
+A	assets/dev614/Spruce3.webp
+A	assets/dev614/Stone0.webp
+A	assets/dev614/Stone2.webp
+A	assets/dev614/Stone4.webp
+A	assets/dev614/Stone6.webp
+A	assets/dev614/forest.ogg
+A	assets/dev614/models.res
+A	assets/dev614/river.ogg
+D	assets/dev64/Rock_Medium_1.bin
+D	assets/dev64/Rock_Medium_1.gltf
+D	assets/dev64/Rock_Medium_1.gltf.import
+D	assets/dev64/Rock_Medium_2.bin
+D	assets/dev64/Rock_Medium_2.gltf
+D	assets/dev64/Rock_Medium_2.gltf.import
+D	assets/dev64/Rock_Medium_3.bin
+D	assets/dev64/Rock_Medium_3.gltf
+D	assets/dev64/Rock_Medium_3.gltf.import
+M	build_assets/Mechanics/Hinges/Motor.cs
+M	export_presets.cfg
+M	project.godot
+A	scenes/world/forest614.gd
+M	scenes/world/grove.gd
+M	scenes/world/open_world.gd
+M	scenes/world/world_graphics_controller.gd
+M	scenes/world/world_perf_overlay.gd
+M	shaders/grove.gdshader
+M	shaders/meadow67.gdshader
+M	shaders/open_world_terrain.gdshader
+M	shaders/road_surface.gdshader
+D	shaders/tree_atlas.gdshader
+D	shaders/tree_atlas.gdshader.uid
+A	validation/dev614/audit.gd
+A	validation/dev614/forest.py
+A	validation/dev614/models.gd
+A	validation/dev614/physics.gd
+A	validation/dev614/ridge.gd
+M	validation/dev64.gd
+M	validation/dev67.gd
+M	validation/dev69.gd
+M	validation/test611.gd
+
+Ortak dalda yeni dosyalar
+A RULES.txt
+A CURRENT_STATE.txt
+A TASKS.txt
+A KNOWN_BUGS.txt
+A GPT_1_LOG.txt (boş başlangıç)
+A GPT_2_LOG.txt
+
+Android ARM64 • FORMNIX-Dev6.14.apk • test imzası • yalnızca arm64-v8a
+https://github.com/biciciarda0-lgtm/Ensemble-Mobile/actions/runs/53178391012/artifacts/18416448345
+GitHub saklama süresi 5 gün. ZIP 191428384 bayt. ZIP SHA-256 04adeb0651da50ba769e93b3bd261cb48257ad83c89656de353f5f1bfe8cb5b5
+APK 253186944 bayt. APK SHA-256 8c93113c4146e03b13c05cac201eade7db7c183e681b6bb8393692e6d81f5edd
+Dev6.13 paketine göre 5910754 bayt ek hacim. Android paket kimliği io.github.biciciarda.ensemblemobile.dev614. Dev6.13'ten ayrı kurulur. Kayıtlar kendiliğinden taşınmaz.
+Actions imza v2, ABI ve CREDITS.txt ile models.res içerik kontrolleri geçti. Arşiv indirildi. ZIP özeti, APK iç bütünlüğü, 53 doku ve iki sesin paketlenmiş kaynak yolları doğrulandı.
+C# testleri ve çok oyunculu sunucuya katılma testi geçti. https://github.com/biciciarda0-lgtm/Ensemble-Mobile/actions/runs/53178391019
+Telefon kurulumu, FPS, görsel kalite, cihazda Vulkan/VSync ve eski kayıtla sürüş doğrulanmadı.

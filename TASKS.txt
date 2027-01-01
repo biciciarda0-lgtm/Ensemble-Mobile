@@ -1,0 +1,155 @@
+FORMNIX • Alpha 0.6.0 Dev6.14 • 1 Ocak 2027 • GPT_2
+930e453c08041d95004a9ae0fa89e5635c0abfa5
+28 × Tamamlandı ve test edildi.
+54 × Uygulandı, cihaz testi gerekli.
+57 × Kısmen tamamlandı.
+7 × Tamamlanamadı.
+
+Her satırın sonundaki bulgu doğrulama sınırını belirtir. Model testi kaynak yüklemesini, geometri testi sayısal kontrolleri ifade eder. Önceden var olan özellikler ayrıca belirtilmiştir. Telefon ölçümü yapılmadı.
+
+1. Pine Trees Pack entegrasyonu.  Tamamlandı ve test edildi.  15 çam ailesi ve malzemeleri Godot ile yüklendi.
+2. Oak Trees Pack entegrasyonu.  Kısmen tamamlandı.  16 farklı meşe var. Oak8 yerine tüm kademelerde Oak7 kullanılıyor.
+3. Beech Trees entegrasyonu.  Tamamlandı ve test edildi.  Kayın yakın modeli yüklendi.
+4. Norway Spruce entegrasyonu.  Tamamlandı ve test edildi.  Ladin yakın modeli yüklendi.
+5. Snowy Scots Pine entegrasyonu.  Tamamlandı ve test edildi.  Kar çamı yakın modeli yüklendi.
+6. Beyaz gövdeli beğenilmeyen eski ağaçların kaldırılması.  Tamamlandı ve test edildi.  Eski dört ağaç ailesi kaldırıldı, oyun kaynaklarında doğrudan yol eşleşmesi yok.
+7. Doğal kahverengi gövde dokuları.  Uygulandı, cihaz testi gerekli.  Gövde işaretli yüzeylere kahverengi çarpan uygulandı.
+8. Soluk ve gerçekçi yaprak renkleri.  Uygulandı, cihaz testi gerekli.  Yaprak doygunluğu ve parlaklığı azaltıldı.
+9. Genç, yetişkin ve yaşlı ağaç çeşitliliği.  Kısmen tamamlandı.  Farklı formlar var, yaş sınıfları atanmadı.
+10. Ağaç boyut ve gövde kalınlığı çeşitliliği.  Uygulandı, cihaz testi gerekli.  Ölçek ve model çeşitliliği, 25 m üst sınır.
+11. Bölgesel tür dağılımı.  Uygulandı, cihaz testi gerekli.  Bölge ve konuma göre tür karması.
+12. Karlı bölgelerde karla kaplı ağaçlar.  Uygulandı, cihaz testi gerekli.  90 m üstündeki yakın çam grupları ve yükseklikle karışan kar.
+13. Toplam ağaç sayısının yaklaşık %50 azaltılması (27.808 hedefi; %8 kararı eskidir).  Tamamlandı ve test edildi.  225 bölgede 55.615 → 27.808. Yol yakınında 5.343/5.472 korundu.
+14. Orman görüntüsünün korunması ve doğal düzensiz dağılım.  Uygulandı, cihaz testi gerekli.  25 m komşuluk ile ağırlıklı seçim. Görsel kontrol gerekiyor.
+15. Yeni modellere uygun ağaç çarpışmaları.  Kısmen tamamlandı.  Yakın gövdeler ölçekli silindir. Sabit kartların fizik gövdesi yok.
+16. Yollara/yapılara taşmanın önlenmesi.  Kısmen tamamlandı.  27.808 gövdede yol, merkez veya sanayi ihlali sıfır. Taç açıklığı ölçülmedi.
+17. Hafif doğal rüzgâr animasyonu.  Uygulandı, cihaz testi gerekli.  Yükseklik ve hava durumuna göre gövde ucunda salınım.
+18. Çam paketindeki 15 hazır billboard.  Tamamlandı ve test edildi.  15 farklı çam kartı yükleme kontrolü.
+19. Meşe paketindeki 17 hazır billboard.  Kısmen tamamlandı.  16 benzersiz kart. Oak33.webp yerine tam Oak7 ailesi.
+20. Hazır 3D LOD seviyeleri.  Tamamlandı ve test edildi.  Model bankasında yakın ve orta geometri yükleme kontrolü.
+21. 2D/3D renk uyumu.  Kısmen tamamlandı.  Ortak gölgelendirici var. Nadir üç tür uzakta başka aileye geçiyor.
+22. 2D/3D boyut uyumu.  Kısmen tamamlandı.  Ölçekler normalize edildi, nadir tür silüetleri ölçülmedi.
+23. Yumuşak LOD geçişleri.  Uygulandı, cihaz testi gerekli.  Kart geçişi 38 m, yakın geçiş payı 4 m.
+24. Seyrek bölge ağaçlarının 3D/LOD korunması.  Kısmen tamamlandı.  Önceki yakın aday maskesi korundu, seyrek her ağaç 3D değil.
+25. Yol kenarı ve ilk 3–4 orman sırasında 3D adayları.  Kısmen tamamlandı.  Yol kenarında yüksek tutma oranı var, sıra sayısı garanti edilmedi.
+26. Yoğun iç ormanda kalıcı 2D.  Tamamlandı ve test edildi.  15.948 sabit kart ayrıldı.
+27. Yukarıdan görünüm iyileştirme.  Kısmen tamamlandı.  Hazır kart geometrisi var, tepe görünümü karşılaştırılmadı.
+28. Kalite kademelerine ayrı LOD mesafeleri.  Uygulandı, cihaz testi gerekli.  Yakın 22/32/46/60 m, kart 48/70/95/120 m.
+29. Hazır billboard olmayan türlere uygun impostor.  Kısmen tamamlandı.  Kayın, ladin ve kar çamı için meşe veya çam yedeği kullanılıyor.
+30. Açık alanda 2–3 kat çim yoğunluğu denemesi.  Tamamlandı ve test edildi.  826.249 → 1.849.137 yerleşim adayı. Aynı anda çizilen sayı değildir.
+31. Doğal çim kümeleri.  Uygulandı, cihaz testi gerekli.  Açıklık maskesi ve hücre kümeleri.
+32. Boy/renk çeşitliliği.  Uygulandı, cihaz testi gerekli.  Rastgele ölçek ve konuma göre ton.
+33. Dev6.13'te eklenen 37 bitki modelini koru.  Tamamlandı ve test edildi.  37 bitki ve dört kademe yükleme kontrolü geçti.
+34. Yonca, uzun ot, eğrelti dağılımı.  Uygulandı, cihaz testi gerekli.  Mevcut bitki katmanları yeni yoğunlukla korunuyor.
+35. Orman kenarına küçük çalılar.  Tamamlanamadı.  Yeni çalı modeli eklenmedi.
+36. Nehir kenarına sazlıklar.  Kısmen tamamlandı.  Kıyı otları uzatıldı, ayrı saz modeli yok.
+37. Çim karıncalanmasını azalt.  Uygulandı, cihaz testi gerekli.  Mip ve alfa eşikleri değişti.
+38. Yoğun iç ormanda gereksiz çim üretme.  Tamamlandı ve test edildi.  Tam kapalı alandaki aday sayısı sıfır.
+39. Dik yamaçlarda gereksiz çimleri engelle.  Uygulandı, cihaz testi gerekli.  Eğim sınırı sıkılaştırıldı.
+40. Uzak çim için gerçekçi zemin dokusu.  Kısmen tamamlandı.  Zemin renk karışımı var, ayrı uzak çim dokusu yok.
+41. Yumuşak çim LOD.  Uygulandı, cihaz testi gerekli.  Son mesafe aralığında küçülme korunuyor.
+42. Lowpoly Rocks 3 paketi.  Tamamlandı ve test edildi.  Dört taş modeli yüklendi.
+43. Modular Rocks paketi.  Tamamlandı ve test edildi.  Dört modüler model yüklendi.
+44. Eski yapay taşları kaldır.  Tamamlandı ve test edildi.  Eski üç kaya kaynağı ve yapay geometri kaldırıldı.
+45. Yosunlu/kuru/sivri/yuvarlak kayalar.  Uygulandı, cihaz testi gerekli.  İki paket ve bölgesel seçim.
+46. Farklı kaya boyutları, küçük taş ve büyük kaya.  Uygulandı, cihaz testi gerekli.  Varyant ve ölçek dağılımı.
+47. Eğime doğal yerleşim.  Kısmen tamamlandı.  Zemin içine oturtma var, tam normal hizası yok.
+48. Kaya çarpışma uyumu.  Kısmen tamamlandı.  Dışbükey şekiller doğrulandı, sürüş testi eksik.
+49. Giant Saguaro kaktüsü.  Tamamlandı ve test edildi.  Giant modeli ve dokuları yüklendi.
+50. Barrel Cactus.  Tamamlandı ve test edildi.  Barrel modeli ve dokuları yüklendi.
+51. Eski yeşil silindir kaktüsleri kaldır.  Tamamlandı ve test edildi.  Eski çizim kaldırıldı, fizik için basit şekil korundu.
+52. Kaktüs boyut ve dağılım çeşitliliği.  Uygulandı, cihaz testi gerekli.  İki tür için ayrı boyut ve çarpışma.
+53. Mevcut 3×3 km arazi şekillerini koru.  Tamamlandı ve test edildi.  Yükseklik verisi korunuyor, 361.080 birleşimde fark yok.
+54. Orman yaprak döküntüsü dokuları.  Kısmen tamamlandı.  Orman altı renk ve benek karışımı, ayrı yaprak dokusu yok.
+55. Yosunlu/kuru toprak.  Uygulandı, cihaz testi gerekli.  Yosun ve kuru toprak tonları.
+56. Bölgesel arazi renkleri.  Uygulandı, cihaz testi gerekli.  Bölgesel ton karışımı.
+57. Zemin doku tekrarını azalt.  Kısmen tamamlandı.  Renk tekrarı azaltıldı, doku tekrarı cihazda incelenmeli.
+58. Çimen arasında doğal toprak açıklıkları.  Uygulandı, cihaz testi gerekli.  Mevcut açıklıklar ve yeni yoğunluk maskesi.
+59. Doğal nehir kıyıları.  Kısmen tamamlandı.  Kıyı otları değişti, kıyı geometrisi aynı.
+60. Kayalık yamaçları iyileştir.  Kısmen tamamlandı.  Yeni kaya modelleri var, yamaç geometrisi aynı.
+61. Yüksekliğe bağlı doğal kar sınırı.  Uygulandı, cihaz testi gerekli.  Yükseklikle kademeli kar.
+62. Uzak dağ atmosferik renk/sis uyumu.  Kısmen tamamlandı.  Mevcut sis korundu, uzak dağlar yeniden ayarlanmadı.
+63. Ana yollar asfalt.  Uygulandı, cihaz testi gerekli.  Mevcut ana yol yüzeyi korunuyor.
+64. Kırsal toprak yollar.  Uygulandı, cihaz testi gerekli.  Kırsal yüzey rengi ve izler.
+65. Çamurlu orman yolları.  Uygulandı, cihaz testi gerekli.  Doğu bölgesinde çamur karışımı.
+66. Çakıllı yollar.  Uygulandı, cihaz testi gerekli.  Batıda çakıl karışımı.
+67. Doğal dar orman patikaları.  Tamamlanamadı.  Yeni patika ağı eklenmedi.
+68. Toprak yol ortasında yer yer çim.  Uygulandı, cihaz testi gerekli.  Konuma göre değişken orta şerit.
+69. Toprakta doğal teker izleri.  Uygulandı, cihaz testi gerekli.  İki iz bandı ve gürültü.
+70. Asfalt-toprak yumuşak birleşim.  Kısmen tamamlandı.  Malzeme karışımı var, kavşaklar ayrıca doğrulanmadı.
+71. Yolların araziye doğal oturması.  Kısmen tamamlandı.  Köprü ve arazi ölçümleri geçti, tüm yol kenarları taranmadı.
+72. Minimap ve gerçek yol türü eşleşmesi.  Tamamlanamadı.  Minimap yeni alt türleri ayırmıyor.
+73. Yağmurda ıslanan yol.  Uygulandı, cihaz testi gerekli.  Mevcut ıslaklık parametresi korunuyor.
+74. Asfalt/çamur/çakıl/toprağın farklı fizik özellikleri.  Uygulandı, cihaz testi gerekli.  Asfalt 1,10, toprak 0,60, çamur 0,49, çakıl 0,71 lastik çarpanları.
+75. Aşırı beyaz ağaçları düzelt.  Uygulandı, cihaz testi gerekli.  Gündüz pigment ayarı.
+76. Gece aşırı karanlık ağaçları düzelt.  Uygulandı, cihaz testi gerekli.  Gece emisyon tabanı.
+77. Yanlış konumlu nesne gölgelerini düzelt.  Kısmen tamamlandı.  Gölge ofseti azaltıldı, cihazda doğrulanmadı.
+78. Kamera açısına bağlı gölge kusurlarını düzelt.  Kısmen tamamlandı.  Kademeli gölgeler korundu, açı sorunu açık.
+79. LOD gölge tutarlılığı.  Kısmen tamamlandı.  Kart ve orta kademe gölgesiz, geçiş görünümü ölçülmedi.
+80. Gölge titreşimini azalt.  Kısmen tamamlandı.  Bias .018 ve normal bias .48, hareket testi açık.
+81. Doğal yaprak ışık geçirgenliği.  Uygulandı, cihaz testi gerekli.  Yaprak arka aydınlatması.
+82. Zemine temas gölgesi.  Kısmen tamamlandı.  Ofset ayarı var, ayrı temas gölgesi geçişi yok.
+83. Güneş/ortam ışığı/sis dengesi.  Kısmen tamamlandı.  Mevcut ışık döngüsü test edildi, görsel denge açık.
+84. Gece gereksiz gölge hesaplama.  Uygulandı, cihaz testi gerekli.  Gece gölge kapatma eşikleri korundu.
+85. Kademeli hava geçişi.  Tamamlandı ve test edildi.  Geçiş ve yağmurun durması ayrı test edildi.
+86. Yağmurda yüzey ıslanması.  Tamamlandı ve test edildi.  Islaklık artışı ve yağış sonrası kalıcılığı test edildi.
+87. Su yansımaları ve dalgalar.  Kısmen tamamlandı.  Mevcut su korundu, yansıma ve dalgalar yenilenmedi.
+88. Servo saat yönü.  Uygulandı, cihaz testi gerekli.  Saat yönü seçeneği eklendi.
+89. Servo saat yönünün tersi.  Uygulandı, cihaz testi gerekli.  Saat yönünün tersi seçeneği eklendi.
+90. Servo hız ve açı ayarı.  Uygulandı, cihaz testi gerekli.  RPM kaydırıcısı ve açı sınırları.
+91. Servo ayarlarını kayıtla, eski kayıtları koru.  Kısmen tamamlandı.  Aynı kayıt alanları ve serileştirme testleri. Gerçek eski servo kaydı denenmedi.
+92. Maksimum araç hız hedefi %15–20 artış (yaklaşık %17,5).  Kısmen tamamlandı.  Hedef devir ve tork düşüş eşiği ×1,175. Son hız ölçülmedi.
+93. Motor tipine göre farklı maksimum hız.  Uygulandı, cihaz testi gerekli.  Tip bazlı devir farklarına ortak katsayı.
+94. Motor gücü/ağırlık/aerodinamik dengesi.  Kısmen tamamlandı.  Güç, ağırlık ve sürükleme korundu, karşılaştırmalı ölçüm eksik.
+95. Yüksek hızda direksiyon hassasiyeti.  Kısmen tamamlandı.  Direksiyon testi geçti, yüksek hız eğrisi yeniden ayarlanmadı.
+96. Otomatik diferansiyeli iyileştir.  Kısmen tamamlandı.  Mevcut viraj oranları test edildi, yeni algoritma yok.
+97. Yüzeye bağlı lastik tutuşu.  Uygulandı, cihaz testi gerekli.  Lastik temasında iki ek yüzey faktörü.
+98. Toprak tozu/çamur sıçraması.  Uygulandı, cihaz testi gerekli.  Çamur ve kuru toprakta farklı parçacık renkleri.
+99. Kar parçacıkları.  Uygulandı, cihaz testi gerekli.  Karlı yüzey için ayrı renk.
+100. Yüzeye uygun lastik izi.  Kısmen tamamlandı.  Mevcut iz halkası korundu, yeni alt türlere özel desen yok.
+101. Yük ve devre göre motor sesi.  Tamamlanamadı.  Yeni yük ve devir ses modeli eklenmedi.
+102. Ağırlığa göre süspansiyon.  Tamamlanamadı.  Yeni yük tabanlı süspansiyon ayarı yok.
+103. Asfalttaki hayali takılmaları yeniden araştır.  Kısmen tamamlandı.  9.006.001 yükseklik örneği tarandı, 24 noktada örtülmeyen küçük kot farkı var. Cihazdaki takılma yeniden üretilemedi.
+104. Köprü giriş/çıkış fizik kararlılığı.  Kısmen tamamlandı.  Köprü geometrisi doğrulandı, araçla dinamik geçiş gerekiyor.
+105. Yoğun orman FPS düşüşü nedenleri.  Kısmen tamamlandı.  Yoğunluk ve sahne sayıları ölçüldü, cihaz profil kaydı yok.
+106. Arazi occlusion culling (örtülme elemesi).  Uygulandı, cihaz testi gerekli.  Ultra kademede ızgara kenarlarının altında örtücüler. Üç LOD şekil testi geçti.
+107. Tepe arkasındaki ağaçları ele.  Kısmen tamamlandı.  Örtücüler etkin, gerçek görünür grup sayısı ölçülmedi.
+108. Yaprak overdraw azalt.  Kısmen tamamlandı.  Yoğunluk ve alfa kesimi ayarlandı, GPU ölçümü yok.
+109. Uzak ormanı gruplar halinde çiz.  Uygulandı, cihaz testi gerekli.  Uzak kartlar bölge ve modele göre gruplanıyor.
+110. MultiMesh iyileştir.  Uygulandı, cihaz testi gerekli.  Yakın 50 m hücre ve paketli dönüşüm tamponları.
+111. Ortak materyal paylaşımı.  Tamamlandı ve test edildi.  Model yüzeyleri önbellekte ortak malzemelerle yüklendi.
+112. Draw call azalt.  Kısmen tamamlandı.  Gruplama var, ek varyantların çizim çağrısı maliyeti ölçülmedi.
+113. Ağaç gölgesine ayrı LOD.  Uygulandı, cihaz testi gerekli.  Yakın katman ve kaliteye bağlı gölge.
+114. Uzak gereksiz gölgeleri kaldır.  Uygulandı, cihaz testi gerekli.  Orta ve uzak kartlarda gölge kapalı.
+115. Mobil uyumlu ASTC sıkıştırma (cihaz/export desteğini doğrula).  Kısmen tamamlandı.  İçe aktarmada ASTC mevcut, tüm yeni dokuların cihaz biçimi doğrulanmadı.
+116. RAM ve VRAM yönetimi.  Kısmen tamamlandı.  Çim önbelleği 18 → 12. Bellek tepe değeri ölçülmedi.
+117. Kullanılmayan kaynağı güvenle boşalt.  Kısmen tamamlandı.  Bölge ve kalite değişiminde önbellek sınırı var, uzun oturum testi yok.
+118. Yüksek hızda hareket yönüne ön yükleme.  Uygulandı, cihaz testi gerekli.  İleri yükleme yaklaşık iki saniye ve en çok 110 m.
+119. Yüklemeyi kareler arasında dağıt.  Uygulandı, cihaz testi gerekli.  Kare başına uygulama bütçeleri korunuyor.
+120. Uzak aktif araçlara uygun fizik optimizasyonu.  Tamamlanamadı.  Uzak aktif araçlar için ayrı fizik katmanı yok.
+121. Park halindeki araç işlem yükünü azalt.  Kısmen tamamlandı.  Uyuyan gövde kontrolleri korundu, ilave maliyet ölçülmedi.
+122. 60/90/120 Hz fizik seçeneğini koru.  Tamamlandı ve test edildi.  60/90/120 Hz ile 36 serbest yuvarlanma koşulu geçti.
+123. Ani FPS düşüşlerinde fizik kararlılığı.  Kısmen tamamlandı.  Fizik önceliği korundu, kare düşüşü stres testi eksik.
+124. CPU/GPU/fizik/yükleme sürelerini ayrı kaydet.  Uygulandı, cihaz testi gerekli.  CPU, GPU, fizik ve yükleme ölçümleri korunuyor.
+125. Grafik kalite kademelerini dengele.  Kısmen tamamlandı.  Dört profil çalışıyor, cihaz maliyeti dengelenmedi.
+126. Rastgele 15/20/30/40 FPS kilitlerini araştır.  Kısmen tamamlandı.  Isı ve GPU zamanı koşulları eklendi, kilit kaynağı kesinleşmedi.
+127. Android VSync kapatma isteği reddi.  Kısmen tamamlandı.  İstek ve etkin mod kaydı var, platformun reddi sürebilir.
+128. VK_ERROR_SURFACE_LOST_KHR araştır.  Kısmen tamamlandı.  Geçersiz yüzeye hız isteği önlendi, Vulkan hatası yeniden üretilmedi.
+129. Arka plandan dönüşte yüzey yönetimi.  Kısmen tamamlandı.  Bağlı olmayan pencere kontrolü eklendi, dönüş döngüsü telefonda denenmeli.
+130. Yenileme hızı ve FPS limit uyumu.  Uygulandı, cihaz testi gerekli.  Ekran tercihi ve etkin Hz kaydı.
+131. FPS watchdog geliştir.  Uygulandı, cihaz testi gerekli.  Isı ve eksik GPU ölçümü koruması.
+132. Gerçek sistem hatalarını ayrıntılı kaydet.  Kısmen tamamlandı.  Android tanıları genişletildi, yerel sürücü hata kaydı eksik.
+133. Eski ağaç dosyaları.  Tamamlandı ve test edildi.  Eski ağaç paketleri silindi.
+134. Eski kaya/kaktüs dosyaları.  Tamamlandı ve test edildi.  Eski kaya dosyaları ve kaktüs çizim kodu kaldırıldı.
+135. Kullanılmayan eski dokular.  Kısmen tamamlandı.  Bağlı eski dokular silindi, depo genelinde tarama yapılmadı.
+136. Eski impostor atlasları.  Tamamlandı ve test edildi.  Dört eski atlas ve shader kaldırıldı.
+137. Kullanılmayan mevsim dokuları.  Tamamlandı ve test edildi.  Yeni banka kullanılmayan mevsim dokuları eklenmedi.
+138. Gereksiz yüksek poligonlu varyantlar.  Kısmen tamamlandı.  Seçilmiş LOD seviyeleri var, bankada üç yedek kayıt kullanılmıyor.
+139. Eski çizim kodu/referanslarını temizle.  Kısmen tamamlandı.  Oyun yolu taraması geçti, tarihsel üretim araçları eski sürüme ait.
+140. Yeni modellerde doku paylaşımı.  Tamamlandı ve test edildi.  Paylaşılan yüzey dokuları yükleme testinden geçti.
+141. Optimize çevre varlığı hedefi 20–35 MB (ölçülecek).  Kısmen tamamlandı.  Yeni klasör 6.047.961 bayt. Tüm çevrenin kurulu GPU maliyeti ayrı ölçülmedi.
+142. Lisanslar ve varlık kredileri.  Kısmen tamamlandı.  Dokuz paket için kredi ve bağlantılar var, alt eser hak zinciri bağımsız doğrulanmadı.
+143. Orman ortam sesi.  Uygulandı, cihaz testi gerekli.  Döngülü orman sesi ve örtüye bağlı seviye.
+144. Bölgesel kuş/rüzgâr sesi.  Uygulandı, cihaz testi gerekli.  Orman döngüsünde kuş ve rüzgâr, bağımsız kanallar yok.
+145. Nehir/su ortam sesi.  Uygulandı, cihaz testi gerekli.  Nehir uzaklığına bağlı döngü.
+146. Zemine göre araç sürüş sesi.  Tamamlanamadı.  Yeni araç yuvarlanma sesi eklenmedi.

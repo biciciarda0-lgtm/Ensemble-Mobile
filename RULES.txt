@@ -1,0 +1,8 @@
+FORMNIX ortak çalışma kuralları • 1 Ocak 2027
+Oturumdan önce RULES, CURRENT_STATE, TASKS, KNOWN_BUGS, GPT_1_LOG ve GPT_2_LOG dosyalarını oku.
+Her sürümde görevler yeniden atanır. Kalıcı alan paylaşımı yoktur. Dev6.14 görevi GPT_2'ye verildi.
+Main dalına dokunma. Kaynak geliştirme ile ortak kayıtları ayrı dallarda tut.
+Yayımlamadan önce uzak dal ucunu yeniden denetle. Eşzamanlı değişiklikleri birleştir. Zorla gönderme yapma.
+Yalnızca kendi günlüğüne ekle. Önceki kayıtları koru. Tarih, sürüm, temel ve sonuç commitleri, dosyalar, teknik değişiklikler, madde durumları, engeller, hatalar, test sonuçları ve sonraki adımlar yer alsın.
+Android ARM64, Godot, C#, GDScript, Jolt, 60/90/120 Hz, kayıt ve ağ uyumluluğunu koru. Cihaz ölçümlerini tahminlerden ayır.
+Dev6.15 genel denetimini ayrı talimatla başlat.

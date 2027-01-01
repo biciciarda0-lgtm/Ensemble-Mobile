@@ -1,0 +1,11 @@
+Dev6.14 • 1 Ocak 2027 • 930e453c08041d95004a9ae0fa89e5635c0abfa5
+1. Vulkan yüzey kaybı, VSync reddi, 15/20/30/40 FPS kilitleri kesin çözülmedi. Android'de ekran kapama, arka plana geçiş ve dönüş sırasında EnsembleHz, PACE612/613 ve logcat kayıtlarını karşılaştır. GPU süreleri sıfırsa watchdog yenileme isteğini tekrarlamıyor.
+2. Oak33.webp uzak gönderimi otomatik incelemede durdu. Oak8 üç kademede Oak7'ye düşüyor. Bankada kullanılmayan üç kayıt var. Kayın, kar çamı ve ladin orta/uzak mesafede farklı aileye geçiyor. Yukarıdan ve düşük ışıkta kontrol et.
+3. Sabit 2D ağaçlarda gövde çarpışması yok. Yeni taçlar ve kaktüslerde temas, yol açıklığı ve araziye oturma test edilmeli.
+4. Ultra tepe örtücüleri CPU maliyeti, bitki yoğunluğu ve varyant grupları GPU maliyeti getirebilir. 360p ve 1080p, aynı rota ve hava ile ölç. Görünürlük, titreme, gölge kayması ve çizim sayısı ölçülmedi.
+5. Eski kayıtla servo yönü, ters montaj ve sıfır RPM, araç son hızı, jetler, köprü girişleri ve asfalt takılması cihazda kontrol edilmeli. Kullanıcı kayıtlarını yedekle.
+6. Çamur ve çakıl bölgesel lastik katsayısı alıyor. Minimap ayrı türleri göstermiyor. Kıyı otları gerçek saz modeli değil.
+7. validation/verify_motors_dev2.py eski REV3 dosya kimliğini bekliyor. Motor.tscn Dev6.13 ve Dev6.14'te aynı ca8ddcd335cc214225399c79fadfa2e35e9f5072. Eski üretim betiklerini yeni modele doğrudan uygulama.
+8. Görev bazında açık konular TASKS.txt içinde. Dev6.15 denetimi yapılmadı.
+9. Asfaltın iç kısmında tabliye ile örtülmeyen 24 örnekte arazi ile hedef yol kotu arasında 5 mm üstünde fark ölçüldü. En yüksek fark 33,38 mm (x=257, z=-359). Bir diğer aday x=145, z=-470. Bunlar doğrudan dik basamak veya takılma kanıtı değildir. Aynı rota ve hızla iki yönde araç testi gerekli.
+10. GitHub Godot editöründe export/android/shutdown_adb_on_exit ayarı erken okunurken EditorSettings hatası gözlendi. Yerel standart Godot C# betiklerini yükleyemiyor. C# ve oturum için CI sonuçlarına bak.
