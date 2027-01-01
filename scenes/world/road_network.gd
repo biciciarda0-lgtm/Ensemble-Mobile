@@ -27,6 +27,7 @@ func _init_materials() -> void:
 
 	_asphalt_mat = ShaderMaterial.new()
 	_asphalt_mat.shader = road_shader
+	_asphalt_mat.set_shader_parameter("apron_tex",concrete_tex)
 	_asphalt_mat.set_shader_parameter("surface_tex", asphalt_tex)
 	_asphalt_mat.set_shader_parameter("is_dirt_road", false)
 	_asphalt_mat.set_shader_parameter("has_center_line", true)
@@ -80,7 +81,7 @@ func _build_roads() -> void:
 	for id in ["asphalt","dirt"]:
 		var mi := MeshInstance3D.new()
 		mi.name = "AsphaltRoads" if id=="asphalt" else "DirtTrails"
-		mi.mesh = load("res://assets/dev67/"+id+".res")
+		mi.mesh = load("res://assets/dev611/asphalt.res" if id=="asphalt" else "res://assets/dev67/dirt.res")
 		mi.material_override = _asphalt_mat if id=="asphalt" else _dirt_mat
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.visibility_range_end = 1900.0 if id=="asphalt" else 1400.0
@@ -166,4 +167,5 @@ func set_surface_maps(tier: int) -> void:
 		mat.set_shader_parameter("surface_tex",load("res://assets/dev64/"+key+suffix+".png"))
 		mat.set_shader_parameter("relief",tier>=2)
 		mat.set_shader_parameter("road_pbr",load("res://assets/dev64/"+key+"_pbr.png") if tier>=2 else null)
+	_asphalt_mat.set_shader_parameter("apron_tex",load("res://assets/dev64/concrete"+suffix+".png"))
 	_bridge_deck_mat.albedo_texture = load("res://assets/dev64/concrete"+suffix+".png")

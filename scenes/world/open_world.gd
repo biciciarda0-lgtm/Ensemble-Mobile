@@ -1128,7 +1128,18 @@ func _worker_build_foliage(key: Vector2i) -> void:
 		_ready_fol.append(data)
 	_mutex.unlock()
 
+var _stands:Resource=load("res://assets/dev611/stands.res") if ResourceLoader.exists("res://assets/dev611/stands.res") else null
+
 func _scatter(key: Vector2i, include_cover:=true) -> Dictionary:
+	if _stands:
+		var name_key:="cell_%d_%d"%[key.x,key.y]
+		if _stands.has_meta(name_key):
+			var data:Dictionary=bytes_to_var(_stands.get_meta(name_key))
+			if not include_cover: data.erase("cover")
+			return data
+	return _generate_scatter(key,include_cover)
+
+func _generate_scatter(key:Vector2i,include_cover:=true) -> Dictionary:
 	var min_x := -WorldData.HALF_SIZE + float(key.x) * WorldData.CHUNK_SIZE
 	var min_z := -WorldData.HALF_SIZE + float(key.y) * WorldData.CHUNK_SIZE
 	var rng := RandomNumberGenerator.new()
@@ -1166,22 +1177,45 @@ func _scatter(key: Vector2i, include_cover:=true) -> Dictionary:
 		elif w.z > 0.45:
 			if rng.randf() < 0.55:
 				rocks.append(base_t.scaled_local(Vector3(rng.randf_range(1.0, 2.4), rng.randf_range(0.8, 1.8), rng.randf_range(1.0, 2.1))))
-		else:
-			var grove := sin(.038*x+.011*z) * cos(.025*z) + .46*sin(.061*z-.017*x)
-			var density := (.85 if x>260. and z<320. else .41) + .49*grove
-			if rng.randf() < density:
-				if rng.randf() < 0.62:
-					pines.append(base_t)
-				else:
-					broads.append(base_t)
-			elif rng.randf() < 0.18:
-				rocks.append(base_t)
+		elif rng.randf() < .09:
+			rocks.append(base_t)
+
+	# One jittered lattice across all regions. Sparse meadows, dense eastern stands,
+	# and narrow bands of saplings down to ~2 m between adjacent trunks.
+	for iz in 64:
+		for ix in 64:
+			var x := min_x + (ix + rng.randf_range(.31,.69))*3.125
+			var z := min_z + (iz + rng.randf_range(.31,.69))*3.125
+			var patch := .49*sin(x*.022+z*.009)+.34*cos(z*.031-x*.007)+.17*sin(x*.074-z*.051)
+			var east := WorldData._forest_factor(x,z)
+			var woodland := smoothstep(.27,.94,patch+.66*east)
+			var density := .004 + .27*woodland + .67*smoothstep(.91,1.32,patch+.66*east)
+			if z < -620.: density = maxf(density,.065+.06*patch)
+			if rng.randf() > density: continue
+			if WorldData.is_in_build_hub(x,z,28.) or WorldData.is_in_industrial_zone(x,z,20.): continue
+			if absf(x-460.) < 10. and z>710. and z<840.: continue
+			var road := WorldData._get_road_info_raw(x,z)
+			if road.x < road.y*.9+5.: continue
+			var h := WorldData._get_height_with_road(x,z,road)
+			if h < WorldData.WATER_LEVEL+1.2 or h>146.: continue
+			var w := WorldData._get_biome_weights_with_road(x,z,road.x,road.y,road.z>.5)
+			if w.y>.4 or w.w>.4 or (w.z>.48 and h<70.): continue
+			if h>70. and (rng.randf()>1.-smoothstep(111.,146.,h) or absf(WorldData.get_height(x+1.,z)-h)>.68 or absf(WorldData.get_height(x,z+1.)-h)>.68): continue
+			var scale_y := rng.randf_range(.43,.78) if rng.randf()<.21 else rng.randf_range(.91,1.92)
+			var width := scale_y*rng.randf_range(.79,1.13)
+			var basis := Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(width,scale_y,width))
+			var t := Transform3D(basis,Vector3(x,h-.09,z))
+			if h>70. or rng.randf()<.19+.44*east+.23*woodland: pines.append(t)
+			else: broads.append(t)
 
 	if not include_cover:
 		return {"key":key,"pines":pines,"broads":broads,"rocks":rocks,"cacti":cacti}
 	var cover:Array[Transform3D]=[]
-	for i in 4:
-		for tr:Transform3D in pines+broads:
+	var trees := pines+broads
+	for i in 2:
+		for j in range(0,trees.size(),maxi(1,ceili(trees.size()/180.))):
+			var tr:Transform3D=trees[j]
+			if tr.origin.y>76.: continue
 			var p:=tr.origin+Vector3.RIGHT.rotated(Vector3.UP,float(i)*2.4)*(.95+.25*i)
 			p.y=WorldData.get_height(p.x,p.z)-.04
 			cover.append(Transform3D(Basis(Vector3.UP,float(i)),p))
@@ -1530,7 +1564,7 @@ func set_visual_probe(kind:String,active:bool) -> void:
 		for entry in _foliage_regions.values(): entry.node.visible=active
 
 func _dress(region: Node3D, data: Dictionary) -> void:
-	var count:int=(data.pines.size()+data.broads.size())*(_grove.tier+1)
+	var count:int=[45,100,220,360][_grove.tier]
 	var tufts:Array=data.get("cover",[]).slice(0,count)
 	if not tufts.is_empty():
 		var cover:=Node3D.new()

@@ -239,4 +239,4 @@ func _capture610(now:int)->void:
 	_heap=heap
 
 func _copy610()->void:
-	DisplayServer.clipboard_set("FORMNIX Dev6.10\n"+"\n".join(_events))
+	DisplayServer.clipboard_set("FORMNIX Dev6.11\n"+"\n".join(_events))

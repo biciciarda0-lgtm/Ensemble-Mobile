@@ -2,12 +2,17 @@ shader_type spatial;
 global uniform vec4 weather69;
 render_mode cull_disabled;
 uniform sampler2D leaf : source_color, filter_linear_mipmap, repeat_enable;
+uniform bool bark = false;
 uniform float wind;
+varying float exposure;
 uniform float split = 0.;
 varying float cover69;
+varying float frost;
 void vertex() {
+	frost = smoothstep(78.,108.,MODEL_MATRIX[3].y-80.4);
 	cover69 = smoothstep(split-16.,split+16.,distance(CAMERA_POSITION_WORLD,MODEL_MATRIX[3].xyz));
 
+	exposure = abs(normalize(MODEL_NORMAL_MATRIX * NORMAL).y);
 	float phase = dot(MODEL_MATRIX[3].xz,vec2(.17,.23));
 	float tip = max(VERTEX.y,0.);
 	VERTEX.x += tip * wind * weather69.z * (sin(TIME*1.65+phase+tip*.32)+.27*sin(TIME*3.0+phase));
@@ -18,9 +23,11 @@ void fragment() {
 	vec4 texel = texture(leaf, UV);
 	ALPHA = texel.a;
 	ALPHA_SCISSOR_THRESHOLD = .42;
-	ALBEDO = texel.rgb;
+	vec3 pigment = texel.rgb * mix(vec3(1.), COLOR.rgb, .78);
+	float dust = frost * (bark ? .12*exposure : (.34+.61*exposure));
+	ALBEDO = mix(pigment,vec3(.77,.84,.91),dust);
 	ROUGHNESS = .87-.18*weather69.y;
-	EMISSION = texel.rgb * mix(vec3(.048,.068,.11),vec3(.025,.034,.012),weather69.x);
-	BACKLIGHT = texel.rgb * .28;
+	EMISSION = ALBEDO * mix(vec3(.048,.068,.11),vec3(.025,.034,.012),weather69.x);
+	BACKLIGHT = ALBEDO * (bark ? 0. : .28);
 	if (!FRONT_FACING) { NORMAL = -NORMAL; }
 }

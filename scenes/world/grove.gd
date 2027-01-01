@@ -12,16 +12,25 @@ func set_tier(value: int) -> void:
 func _asset(id: String) -> Dictionary:
 	if cache.has(id):
 		return cache[id]
-	var scene := load(DIR+id+".gltf") as PackedScene
+	var tree := id in ["Pine","Tall","Oak","Birch"]
+	var prop := id in ["Grass","Fern","Shrub","Stump","Log"]
+	var path := DIR+id+".gltf"
+	if tree or prop: path = "res://assets/dev611/"+id+(".glb" if prop else ".gltf")
+	var scene := load(path) as PackedScene
 	var model := scene.instantiate()
 	var source := model.find_children("*","MeshInstance3D",true,false)[0] as MeshInstance3D
 	var mesh := source.mesh.duplicate() as Mesh
 	var bounds := mesh.get_aabb()
 	var scale := Vector3.ONE
 	var shift := Vector3.ZERO
-	var tree := "Tree" in id or "Pine" in id
+	
 	if tree:
-		scale *= (8.2 if "Pine" in id else 6.8)/bounds.size.y
+		scale *= (9.6 if id in ["Pine","Tall"] else 8.4)/bounds.size.y
+		shift.y = -bounds.position.y*scale.y
+	elif prop:
+		scale *= float({"Grass":.46,"Shrub":.89,"Fern":.43,"Log":.29,"Stump":.58}[id])/bounds.size.y
+		shift = -bounds.get_center()*scale
+		shift.y = -bounds.position.y*scale.y-.045
 	elif "Rock" in id:
 		scale = Vector3(2.46,1.76,2.0)/bounds.size
 		shift = Vector3(0,.55,0)-bounds.get_center()*scale
@@ -31,11 +40,12 @@ func _asset(id: String) -> Dictionary:
 		var mat := source.get_active_material(i) as StandardMaterial3D
 		if mat == null:
 			continue
-		if "Leaves" in mat.resource_name or not tree and not "Rock" in id:
+		if tree:
 			var foliage := ShaderMaterial.new()
 			foliage.shader = load("res://shaders/grove.gdshader")
 			foliage.set_shader_parameter("leaf",mat.albedo_texture)
-			if tree: foliage.set_shader_parameter("split",card_distance())
+			foliage.set_shader_parameter("split",card_distance())
+			foliage.set_shader_parameter("bark",mat.resource_name.begins_with("bark"))
 			foliage.set_shader_parameter("wind",[0.,.009,.017,.023][tier] * (1.0 if tree else 5.0))
 			mesh.surface_set_material(i,foliage)
 		else:
@@ -100,13 +110,13 @@ func _card(kind:String) -> QuadMesh:
 	var id := "atlas_"+kind
 	if cache.has(id): return cache[id]
 	var mesh := QuadMesh.new()
-	var height := 8.2 if kind=="pine" else 6.8
+	var height := 9.6 if kind=="pine" else 8.4
 	mesh.size = Vector2.ONE*height*1.04
 	mesh.center_offset = Vector3.UP*height*.5
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://shaders/tree_atlas.gdshader")
 	mat.set_shader_parameter("split",card_distance())
-	mat.set_shader_parameter("atlas",load("res://assets/dev68/"+kind+".png"))
+	mat.set_shader_parameter("atlas",load("res://assets/dev611/"+kind+".png"))
 	mesh.material = mat
 	cache[id]=mesh
 	return mesh
@@ -120,13 +130,24 @@ func place(parent:Node3D, transforms:Array, kind:String, distance:float, far:boo
 	parent.add_child(group)
 	if kind=="cover":
 		_batch(group,transforms,_tuft(true),Transform3D.IDENTITY,reach()+44.,false)
+		if tier>=1:
+			var groups:={"Grass":[],"Fern":[],"Shrub":[],"Log":[],"Stump":[]}
+			for tr:Transform3D in transforms:
+				var n:=absi(hash(tr.origin))%100
+				var id:="Log" if n<2 else "Stump" if n<5 else "Shrub" if n<19 else "Fern" if n<38 else "Grass"
+				if n<63: groups[id].append(tr)
+			for id in groups:
+				var subset:Array=groups[id]
+				if subset.is_empty(): continue
+				var asset:=_asset(id)
+				_batch(group,subset,asset.mesh,asset.local,180.,false)
 		return
 	var tree := kind in ["pine","broad"]
 	if far and tree:
 		var canopy:=_batch(group,transforms,_card(kind),Transform3D.IDENTITY,distance+144.,false)
 		canopy.extra_cull_margin=9.
 		return
-	var variants:Array = {"pine":["Pine_5","Pine_1"],"broad":["CommonTree_5","MapleTree_4","BirchTree_4","CommonTree_1"],"rock":["Rock_Medium_2","Rock_Medium_1","Rock_Medium_3"]}[kind]
+	var variants:Array = {"pine":["Pine","Tall"],"broad":["Oak","Birch"],"rock":["Rock_Medium_2","Rock_Medium_1","Rock_Medium_3"]}[kind]
 	var cells:Dictionary={}
 	for t:Transform3D in transforms:
 		var cell := Vector2i(floori(t.origin.x/50.0),floori(t.origin.z/50.0)) if tree else Vector2i.ZERO

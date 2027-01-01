@@ -3,6 +3,7 @@ global uniform vec4 weather69;
 render_mode cull_back, diffuse_burley, specular_schlick_ggx, depth_draw_opaque;
 
 uniform sampler2D surface_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D apron_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform bool relief;
 uniform sampler2D road_pbr : repeat_enable, filter_linear_mipmap;
 uniform bool is_dirt_road = false;
@@ -26,20 +27,28 @@ void fragment() {
 	vec3 col = texture(surface_tex, tuv).rgb;
 
 	if (!is_dirt_road) {
-		// Subtle wheel-track wear darkening near lane centers
+		// Continuous world UVs hide unrelated road ribbon origins at intersections.
+		float join = smoothstep(.02,.98,COLOR.g);
+		float apron = smoothstep(.0,.93,COLOR.b);
+		float marks = smoothstep(.12,.92,COLOR.r)*join*smoothstep(.37,1.,apron);
+		vec2 world_uv = v_world_pos.xz*.18;
+		col = mix(texture(surface_tex,world_uv).rgb,col,join);
+		float chips = .09*sin(world_uv.x*14.+sin(world_uv.y*31.))+.055*sin(world_uv.y*23.);
+		float transition = smoothstep(.0,1.,apron+chips*4.*apron*(1.-apron));
+		col = mix(texture(apron_tex,v_world_pos.xz*.1785).rgb,col,transition);
 		float wear = exp(-42.25*(UV.x-.28)*(UV.x-.28)) + exp(-42.25*(UV.x-.72)*(UV.x-.72));
-		col *= mix(1.0, 0.86, clamp(wear, 0.0, 1.0));
+		col *= mix(1.0, 0.86, marks*clamp(wear, 0.0, 1.0));
 
 		// Soft asphalt shoulder blending
-		if (has_edge_lines && COLOR.r > 0.5) {
+		if (has_edge_lines) {
 			float left_edge = smoothstep(0.06, 0.075, UV.x) * (1.0 - smoothstep(0.075 + line_width * 0.7, 0.09 + line_width * 0.7, UV.x));
 			float right_edge = smoothstep(0.91 - line_width * 0.7, 0.925 - line_width * 0.7, UV.x) * (1.0 - smoothstep(0.925, 0.94, UV.x));
-			col = mix(col, edge_line_color, clamp(left_edge + right_edge, 0.0, 1.0) * 0.88);
+			col = mix(col, edge_line_color, clamp(left_edge + right_edge, 0.0, 1.0) * 0.88*marks);
 		}
-		if (has_center_line && COLOR.r > 0.5) {
+		if (has_center_line) {
 			float center = 1.0 - smoothstep(line_width * 0.45, line_width * 0.75, abs(UV.x - 0.5));
 			float dash = step(0.42, fract(UV.y / dash_length));
-			col = mix(col, center_line_color, center * dash * 0.92);
+			col = mix(col, center_line_color, center * dash * 0.92*marks);
 		}
 		ROUGHNESS = 0.84;
 	} else {
@@ -55,7 +64,7 @@ void fragment() {
 		vec3 dv = dFdy(VERTEX);
 		vec3 axis = du*dFdy(tuv.y)-dv*dFdx(tuv.y);
 		vec3 t = axis*inversesqrt(max(dot(axis,axis),1e-8));
-		NORMAL = normalize(NORMAL + .45*((info.x-.5)*t + (info.y-.5)*cross(NORMAL,t)));
+		NORMAL = normalize(NORMAL + (is_dirt_road ? .45 : .45*COLOR.g*COLOR.b)*((info.x-.5)*t + (info.y-.5)*cross(NORMAL,t)));
 		ROUGHNESS = mix(ROUGHNESS,info.a,.7);
 		AO = info.b;
 	}

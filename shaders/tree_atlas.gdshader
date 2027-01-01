@@ -4,8 +4,10 @@ render_mode cull_disabled, unshaded;
 uniform sampler2D atlas : source_color, filter_linear_mipmap, repeat_disable;
 uniform float split = 0.;
 varying float cover69;
+varying float frost;
 varying float canopy_height;
 void vertex(){
+	frost = smoothstep(78.,108.,MODEL_MATRIX[3].y-80.4);
 	cover69 = smoothstep(split-16.,split+16.,distance(CAMERA_POSITION_WORLD,MODEL_MATRIX[3].xyz));
 
 	canopy_height=1.-UV.y;
@@ -31,6 +33,7 @@ void fragment() {
 	vec3 lifted = raw*.74+sqrt(raw)*.34;
 	vec3 floor_color = mix(vec3(.048,.033,.021),vec3(.057,.092,.034),canopy);
 	vec3 base = min(max(lifted,floor_color),vec3(.30,.38,.22));
+	base = mix(base,vec3(.70,.77,.86),frost*canopy*(.43+.38*smoothstep(.04,.22,raw.g)));
 	vec3 night = base*vec3(.29,.34,.51)+vec3(.011,.019,.026);
 	ALBEDO = mix(night,base*(1.-.27*weather69.w),weather69.x);
 	ALPHA = tex.a;
