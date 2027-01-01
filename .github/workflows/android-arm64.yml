@@ -78,6 +78,11 @@ jobs:
           unzip -p "$apk" 'classes*.dex' | LC_ALL=C grep -aF 'Lorg/ensemble/FramePolicy;' >/dev/null
           unzip -Z1 "$apk" | awk -F/ '$1=="lib"{print $2}' | sort -u > /tmp/abis
           test "$(cat /tmp/abis)" = arm64-v8a
+          if [[ "$FORMNIX_TEST_VERSION" == Dev6.14 ]]; then
+            unzip -p "$apk" assets/assets/dev614/CREDITS.txt | cmp - assets/dev614/CREDITS.txt
+            unzip -p "$apk" assets/assets/dev614/models.res | cmp - assets/dev614/models.res
+          fi
+          sha256sum "$apk"
           du -h "$apk"
       - uses: actions/upload-artifact@v4
         with:
