@@ -90,6 +90,8 @@ var _clouds_node: MultiMeshInstance3D = null
 
 var _chunks_root: Node3D
 var _phys_root: Node3D
+var _ground:StaticBody3D
+var _stream_last_us:=0
 var _foliage_root: Node3D
 
 # Real measured stats for WorldPerfOverlay
@@ -141,6 +143,13 @@ func _ready() -> void:
 		_step_player = AudioStreamPlayer.new()
 		_step_player.volume_db = -13.0
 		add_child(_step_player)
+	# Share one body with the central slab. Jolt filters internal edges only
+	# within a body. HeightMaps keep their original sample spacing.
+	_ground=get_node_or_null("../Terrain") as StaticBody3D
+	if not _ground:
+		_ground=StaticBody3D.new()
+		add_child(_ground)
+	_ground.set_meta("terrain610",self)
 	_build_perimeter()
 	_build_water_surface()
 	_build_industrial_zone()
@@ -172,6 +181,10 @@ func _exit_tree() -> void:
 	_vis_chunks.clear()
 	_foliage_regions.clear()
 	_empty_foliage_regions.clear()
+	if is_instance_valid(_ground):
+		_ground.remove_meta("terrain610")
+		for entry in _phys_tiles.values():
+			if is_instance_valid(entry.collider): entry.collider.queue_free()
 	_phys_tiles.clear()
 
 func apply_graphics_profile(view_dist: float, lod0_dist: float, lod1_dist: float, foliage_dist: float, water_quality: float, terrain_quality: float, show_clouds: bool) -> void:
@@ -229,6 +242,7 @@ func get_perf_stats() -> Dictionary:
 	var inflight := _inflight_phys.size() + _inflight_vis.size() + _inflight_fol.size()
 	_mutex.unlock()
 	return {
+		"stream_ms":_stream_last_us*.001,
 		"vis_chunks": _vis_chunks.size(),
 		"max_vis_chunks": MAX_VISUAL_CHUNKS,
 		"phys_tiles": _phys_tiles.size(),
@@ -426,7 +440,7 @@ var _ahead:=Vector2.ZERO
 
 func _service_greenery(start:int) -> void:
 	# Do not invalidate resident foliage until its replacement can be attached.
-	if not _pending_regions.is_empty() and Time.get_ticks_usec()-start<1850:
+	if not _pending_regions.is_empty() and (Time.get_ticks_usec()-start<1400 or _frame_counter%11==0):
 		var k:Vector2i=_pending_regions.keys()[0]
 		_pending_regions.erase(k)
 		if _foliage_regions.has(k):
@@ -473,7 +487,7 @@ func _process(delta: float) -> void:
 	var vis_done := 0
 	while vis_done < MAX_VIS_APPLY_PER_FRAME:
 		# Keep physics priority. Always service one queued chunk before deferring.
-		if vis_done>0 and Time.get_ticks_usec()-stream_start>2100: break
+		if (vis_done>0 or _frame_counter%3!=1) and Time.get_ticks_usec()-stream_start>1700: break
 		_mutex.lock()
 		var item: Dictionary = _ready_vis.pop_front() if not _ready_vis.is_empty() else {}
 		if not item.is_empty(): _inflight_vis.erase(item["key"])
@@ -489,7 +503,7 @@ func _process(delta: float) -> void:
 	# Priority 3: Apply completed foliage MultiMesh batches
 	var fol_done := 0
 	while fol_done < MAX_FOL_APPLY_PER_FRAME:
-		if _frame_counter%3!=0 and Time.get_ticks_usec()-stream_start>2600: break
+		if _frame_counter%3!=2 and Time.get_ticks_usec()-stream_start>1750: break
 		_mutex.lock()
 		var item: Dictionary = _ready_fol.pop_front() if not _ready_fol.is_empty() else {}
 		if not item.is_empty(): _inflight_fol.erase(item["key"])
@@ -511,12 +525,13 @@ func _process(delta: float) -> void:
 	if _stream_timer >= 0.35:
 		var focus:=_collect_visual_focus()
 		var movement:=focus-_previous_focus
-		_ahead=(movement*.95/_stream_timer).limit_length(49.) if movement.length_squared()<3600. else Vector2.ZERO
+		_ahead=(movement*1.38/_stream_timer).limit_length(68.) if movement.length_squared()<3600. else Vector2.ZERO
 		_previous_focus=focus
 		_stream_timer = 0.0
 		_update_visual_streaming()
 	_service_greenery(stream_start)
-	_stream_peak_us = maxi(_stream_peak_us, Time.get_ticks_usec() - stream_start)
+	_stream_last_us=Time.get_ticks_usec()-stream_start
+	_stream_peak_us=maxi(_stream_peak_us,_stream_last_us)
 
 func _reap_completed_tasks() -> void:
 	_mutex.lock()
@@ -690,6 +705,9 @@ func _update_physics_streaming() -> void:
 		var body := _phys_tiles[tk]["body"] as Node3D
 		if is_instance_valid(body):
 			body.queue_free()
+		var old:CollisionShape3D=_phys_tiles[tk].collider
+		_ground.remove_child(old)
+		old.queue_free()
 		_phys_tiles.erase(tk)
 
 func _queue_phys_tile(key: Vector2i) -> void:
@@ -744,44 +762,30 @@ func _compute_phys_tile_data(key: Vector2i) -> Dictionary:
 		var row_base := row * 10
 		for col in 10:
 			surfaces[row_base + col] = WorldData.get_surface_type(min_x + float(col) * 5.0 + 2.5, sz)
-	var patches: Array[Dictionary] = []
-	for row in 10:
-		for col in 10:
-			var idx := row * 10 + col
-			var kind := surfaces[idx]
-			if kind < 0:
-				continue
-			var w := 1
-			while col + w < 10 and surfaces[idx + w] == kind:
-				w += 1
-			var h := 1
-			while row + h < 10:
-				var same := true
-				for dx in w:
-					if surfaces[idx + h * 10 + dx] != kind:
-						same = false
-						break
-				if not same:
-					break
-				h += 1
-			for dz in h:
-				var clr_base := idx + dz * 10
-				for dx in w:
-					surfaces[clr_base + dx] = -1
-			var patch_w := w * 5 + 1
-			var patch_d := h * 5 + 1
-			var samples := PackedFloat32Array()
-			samples.resize(patch_w * patch_d)
-			var row_start := row * 5
-			var col_start := col * 5
-			for dz in patch_d:
-				var src_off := (row_start + dz) * PHYS_SAMPLES + col_start
-				var dst_off := dz * patch_w
-				for dx in patch_w:
-					samples[dst_off + dx] = heights[src_off + dx]
-			patches.append({"surface": kind, "width": patch_w, "depth": patch_d, "heights": samples,
-				"offset": Vector3(col * 5 + w * 2.5 - 25, 0, row * 5 + h * 2.5 - 25)})
-	return {"key":key,"center":center,"patches":patches}
+	return {"key":key,"center":center,"heights":heights,"surfaces":surfaces}
+
+func tire_surface(point:Vector3) -> int:
+	var p:=to_local(point)
+	var key:=_world_to_phys_tile(p.x,p.z)
+	if not _phys_tiles.has(key): return WorldData.get_surface_type(p.x,p.z)
+	var base:=_phys_tile_center(key)-Vector2(25,25)
+	var x:=clampi(floori((p.x-base.x)/5.),0,9)
+	var z:=clampi(floori((p.z-base.y)/5.),0,9)
+	return _phys_tiles[key].surfaces[x+10*z]
+
+func trace_contact(point:Vector3,normal:Vector3,detail:String) -> void:
+	var p:=to_local(point)
+	var cell:=Vector2i(floori(p.x),floori(p.z))
+	var key:=_world_to_phys_tile(p.x,p.z)
+	# HeightMapShape does not expose a stable face ID. Record both possible
+	# diagonal halves and the four source heights for offline reconstruction.
+	var heights:=[]
+	for dz in 2:
+		for dx in 2: heights.append(WorldData.get_height(cell.x+dx,cell.y+dz))
+	var u:=p.x-cell.x
+	var v:=p.z-cell.y
+	var overlay:=get_node_or_null("PerfOverlay")
+	if overlay: overlay.call("record610","GROUND610 %s local=%s tile=%s cell=%s diag_candidates=%d/%d heights=%s normal=%s"%[detail,p,key,cell,int(u>v),int(u+v>1.),heights,normal])
 
 func _apply_physics_tile_data(data: Dictionary) -> void:
 	var key: Vector2i = data["key"]
@@ -792,26 +796,17 @@ func _apply_physics_tile_data(data: Dictionary) -> void:
 	tile.name = "Phys_%d_%d" % [key.x,key.y]
 	var center: Vector2 = data["center"]
 	tile.position = Vector3(center.x,0,center.y)
-	var bodies := {}
-	for patch in data["patches"]:
-		var kind: int = patch["surface"]
-		if not bodies.has(kind):
-			var body := StaticBody3D.new()
-			body.physics_material_override = _phys_mats[kind]
-			body.set_meta("surface_kind",kind)
-			tile.add_child(body)
-			bodies[kind] = body
-		var shape := HeightMapShape3D.new()
-		shape.map_width = patch["width"]
-		shape.map_depth = patch["depth"]
-		shape.map_data = patch["heights"]
-		var col := CollisionShape3D.new()
-		col.position = patch["offset"]
-		col.shape = shape
-		bodies[kind].add_child(col)
+	var shape:=HeightMapShape3D.new()
+	shape.map_width=PHYS_SAMPLES
+	shape.map_depth=PHYS_SAMPLES
+	shape.map_data=data.heights
+	var col:=CollisionShape3D.new()
+	col.shape=shape
+	col.transform=_ground.global_transform.affine_inverse()*global_transform*tile.transform
+	_ground.add_child(col)
 	_attach_props(tile,key)
 	_phys_root.add_child(tile)
-	_phys_tiles[key] = {"body": tile, "center": center, "last_pinned": _tick_counter}
+	_phys_tiles[key] = {"body": tile, "collider":col, "surfaces":data.surfaces, "center": center, "last_pinned": _tick_counter}
 	_last_build_ms = float(Time.get_ticks_usec() - t0) / 1000.0
 
 # ------------------------------------------------------------------------------

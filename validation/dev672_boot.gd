@@ -6,6 +6,6 @@ func check() -> void:
 	assert(FileAccess.file_exists("user://boot_trace.txt"), "boot trace not persisted")
 	var log := FileAccess.get_file_as_string("user://boot_trace.txt")
 	assert(log.contains("GDScript autoload enter"), "missing entry stage")
-	assert(ProjectSettings.get_setting("application/config/version") == "0.69.0-alpha.1")
-	print("DEV69_BOOT_OK")
+	assert(ProjectSettings.get_setting("application/config/version") == "0.610.0-alpha.1")
+	print("DEV610_BOOT_OK")
 	quit()

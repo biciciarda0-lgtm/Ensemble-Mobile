@@ -107,7 +107,10 @@ public sealed class Dev52Tests
 		Assert.Contains("WorldData.ensure_roads()", ow, StringComparison.Ordinal);
 		Assert.Contains("const PHYS_TILE_SIZE := 50.0", ow, StringComparison.Ordinal);
 		Assert.Contains("const PHYS_SAMPLES := 51", ow, StringComparison.Ordinal);
-		Assert.Contains("samples.resize(patch_w * patch_d)", ow, StringComparison.Ordinal);
+		Assert.Contains("heights.resize(PHYS_SAMPLES * PHYS_SAMPLES)", ow, StringComparison.Ordinal);
+		Assert.Contains("_ground.add_child(col)", ow, StringComparison.Ordinal);
+		Assert.Contains("_ground.remove_child(old)", ow, StringComparison.Ordinal);
+		Assert.Contains("shape.map_data=data.heights", ow, StringComparison.Ordinal);
 
 		var proj = File.ReadAllText(Path.Combine(root, "project.godot"));
 		Assert.Contains("common/physics_ticks_per_second=120", proj, StringComparison.Ordinal);

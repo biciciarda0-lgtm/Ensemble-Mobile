@@ -72,7 +72,7 @@ public partial class MobileHud
 			StretchMode=TextureRect.StretchModeEnum.KeepAspectCentered });
 		var versionLabel = new Label
 		{
-			Text = "ALPHA   /   DEV 6.9     •     9 km²",
+			Text = "ALPHA   /   DEV 6.10     •     9 km²",
 			Modulate = new Color(0.68f, 0.78f, 0.90f)
 		};
 		versionLabel.AddThemeFontSizeOverride("font_size", 18);

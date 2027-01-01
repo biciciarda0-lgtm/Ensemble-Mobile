@@ -3,7 +3,7 @@ name: Test and Build Server
 on:
   push:
     branches-ignore:
-      - alpha-0.6.0-dev69-test
+      - alpha-0.6.0-dev610-test
       - 'dependabot/**'
       - 'alpha-0.4.2' # Experimental package-only release
       - 'alpha-0.5.0-dev' # Package-only release

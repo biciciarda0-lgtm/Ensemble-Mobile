@@ -1,7 +1,7 @@
 class_name WorldPerfOverlay
 extends CanvasLayer
 
-## Optional, zero-overhead-when-hidden developer performance measurement overlay.
+## Optional overlay with a bounded automatic hitch recorder.
 ## Displays ONLY genuine real-time Godot Engine Performance monitors & OpenWorld stats.
 ## Toggle with F3 key or call toggle_overlay() from HUD settings.
 
@@ -54,6 +54,10 @@ func _ready() -> void:
 			b.toggled.connect(_probe.bind(kind))
 			buttons.add_child(b)
 			_buttons.append(b)
+	var copy:=Button.new()
+	copy.text="Kayıtları kopyala"
+	copy.pressed.connect(_copy610)
+	stack.add_child(copy)
 	add_child(_panel)
 
 var _buttons:Array[Button]=[]
@@ -94,7 +98,7 @@ var _cursor := 0
 func _process(delta: float) -> void:
 	if OS.has_feature("android"):
 		_update_android_rate()
-	# Zero measurement overhead when closed
+	_capture610(Time.get_ticks_usec())
 	if not _enabled:
 		return
 	var now := Time.get_ticks_usec()
@@ -146,6 +150,7 @@ func _refresh_metrics() -> void:
 		var gpu:=RenderingServer.viewport_get_measured_render_time_gpu(rid)
 		var cpu:=RenderingServer.viewport_get_measured_render_time_cpu(rid)
 		text+="\nRender CPU/GPU ms: %s / %s" % ["%.2f"%cpu if cpu>0 else "—","%.2f"%gpu if gpu>0 else "—"]
+	text+="\nSpike %d | son %.1f ms"%[_spikes,_last_spike]
 	_label.text = text
 
 var _requested := -1
@@ -157,6 +162,7 @@ var _retry_at := 0
 var _attempts := 0
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		_previous_us=0
 		_requested = -1
 		_times.clear()
 		_cursor = 0
@@ -192,3 +198,45 @@ func _update_android_rate() -> void:
 	if _policy:
 		var runtime = Engine.get_singleton("AndroidRuntime")
 		_policy.request(runtime.getActivity(),fps)
+
+# Retain only recent events. No synchronous disk writes while driving.
+var _previous_us:=0
+var _baseline_ms:=0.
+var _next_event:=0
+var _events:=PackedStringArray()
+var _heap:=0.
+var _spikes:=0
+var _last_spike:=0.
+func record610(event:String)->void:
+	if _events.size()>=96: _events.remove_at(0)
+	_events.append("%d %s"%[Time.get_ticks_msec(),event])
+	print(event)
+
+func _capture610(now:int)->void:
+	var ms:=(now-_previous_us)*.001
+	_previous_us=now
+	if ms>2000. or _baseline_ms==0.:
+		_baseline_ms=clampf(ms,8.,33.)
+		return
+	var spike:=ms>maxf(19.,_baseline_ms*1.55)
+	_baseline_ms=lerpf(_baseline_ms,minf(ms,_baseline_ms*1.25),.065)
+	if not spike or now<_next_event or not _open_world or not _open_world.has_method("get_perf_stats"): return
+	_next_event=now+240000
+	var stats:Dictionary=_open_world.call("get_perf_stats")
+	var rid:=get_viewport().get_viewport_rid()
+	var cpu:=RenderingServer.viewport_get_measured_render_time_cpu(rid)
+	var gpu:=RenderingServer.viewport_get_measured_render_time_gpu(rid)
+	var cam:=get_viewport().get_camera_3d()
+	var heap:=Performance.get_monitor(Performance.MEMORY_STATIC)
+	_spikes+=1
+	_last_spike=ms
+	record610("SPIKE610 ms=%.2f cpu=%.2f gpu=%.2f physics=%.2f stream=%.2f lod=%d/%d ready=%d bodies=%d draws=%d memMB=%.1f deltaKB=%.1f req=%d cap=%d vs=%d hz=%.1f cam=%s"%[
+		ms,cpu,gpu,Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000.,
+		stats.stream_ms,stats.grass_queue,stats.tree_queue,stats.ready_jobs,stats.active_vehicle_bodies,
+		Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),heap/1048576.,(heap-_heap)/1024. if _heap>0 else 0.,
+		Engine.get_meta("requested_fps",-1),Engine.max_fps,DisplayServer.window_get_vsync_mode(),DisplayServer.screen_get_refresh_rate(),
+		str(cam.global_position) if cam else "-"])
+	_heap=heap
+
+func _copy610()->void:
+	DisplayServer.clipboard_set("FORMNIX Dev6.10\n"+"\n".join(_events))

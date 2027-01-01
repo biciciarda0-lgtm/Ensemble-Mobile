@@ -165,33 +165,79 @@ public partial class Assembly : RigidBody3D
 		CenterOfMass = Vector3.Zero;
 
 		// Godot's defaults (friction 1, bounce 0), not the asset materials', need no material of their own
-		if (_roadTire || friction is not 1f || _bounce is not 0f)
+		if (TireRadius > 0 || friction is not 1f || _bounce is not 0f)
 			PhysicsMaterialOverride = new PhysicsMaterial { Friction = friction, Bounce = _bounce };
 	}
 
-	private static readonly StringName SurfaceKindKey = "surface_kind";
-	private bool _roadTire, _grassContact;
+	private static readonly StringName TerrainKey = "terrain610";
+	private static readonly StringName SurfaceAt = "tire_surface";
+	private bool _roadTire;
+	private int _lastSurface = -1;
+	private ulong _groundId;
+	private Vector2I _cell;
+	private Vector3 _previousSpeed;
+	private static ulong _nextImpact;
 
 	internal void UpdateTireContact()
 	{
-		if (!_roadTire || !IsFree || Sleeping || PhysicsMaterialOverride is not { } material) return;
+		if (TireRadius <= 0 || !IsFree || Sleeping || PhysicsMaterialOverride is not { } material) return;
 		var state = PhysicsServer3D.BodyGetDirectState(GetRid());
 		if (state == null) return;
-		var grass = false;
+		var velocity = state.LinearVelocity;
+		var drop = _previousSpeed.Length() - velocity.Length();
+		var now = Engine.GetPhysicsFrames();
+		var trace = now >= _nextImpact && _previousSpeed.LengthSquared() > 100 &&
+			(drop > 1.5f || MathF.Abs(velocity.Y - _previousSpeed.Y) > 2.5f);
+		_previousSpeed = velocity;
 		var best = 0f;
+		var contact = -1;
+		var strongest = -1;
+		var impulse = -1f;
 		var contacts = state.GetContactCount();
 		for (var i = 0; i < contacts; i++)
 		{
 			var up = state.GetContactLocalNormal(i).Y;
-			if (up <= best) continue;
-			best = up;
-			var hit = state.GetContactColliderObject(i);
-			grass = hit is StaticBody3D ground && ground.HasMeta(SurfaceKindKey)
-				&& ground.GetMeta(SurfaceKindKey).AsInt32() == (int)WorldSurfaceKind.Grass;
+			if (up > best) { best = up; contact = i; }
+			if (!trace) continue;
+			var magnitude = state.GetContactImpulse(i).Length();
+			if (magnitude > impulse) { impulse = magnitude; strongest = i; }
 		}
-		if (_grassContact == grass) return;
-		_grassContact = grass;
-		material.Friction = grass ? MathF.Min(WheelCatalog.MaxGrip, _tireFriction * 1.25f) : _tireFriction;
+		var surface = -1;
+		if (contact >= 0 && state.GetContactColliderObject(contact) is StaticBody3D ground)
+		{
+			var id = ground.GetInstanceId();
+			var point = state.GetContactColliderPosition(contact);
+			var cell = new Vector2I(Mathf.FloorToInt(point.X / 5), Mathf.FloorToInt((point.Z + 736f) / 5));
+			if (id == _groundId && cell == _cell) surface = _lastSurface;
+			else
+			{
+				_groundId = id;
+				_cell = cell;
+				if (ground.HasMeta(TerrainKey) && ground.GetMeta(TerrainKey).AsGodotObject() is Node world)
+					surface = world.Call(SurfaceAt, point).AsInt32();
+			}
+		}
+		else _groundId = 0;
+		if (strongest >= 0)
+		{
+			_nextImpact = now + (ulong)Engine.PhysicsTicksPerSecond / 4;
+			var hit = state.GetContactColliderObject(strongest) as Node;
+			var point = state.GetContactColliderPosition(strongest);
+			var normal = state.GetContactLocalNormal(strongest);
+			var shape = state.GetContactColliderShape(strongest);
+			var detail = string.Create(CultureInfo.InvariantCulture,
+				$"tick={now} p={point} n={normal} shape={shape} impulse={impulse:F2} mean_N={impulse * Engine.PhysicsTicksPerSecond:F1} dv={drop:F2} surface={surface} body={hit?.Name}");
+			GD.Print("CONTACT610 ", detail);
+			EnsembleRoot.Common.Diagnostics.PerfTelemetryRecorder.Shared.RecordWarning("wheel", detail);
+			if (hit != null && hit.HasMeta(TerrainKey) && hit.GetMeta(TerrainKey).AsGodotObject() is Node terrain)
+				terrain.Call("trace_contact", point, normal, detail);
+		}
+		if (_lastSurface == surface) return;
+		_lastSurface = surface;
+		// One static body welds the seams. Apply the former surface factor at the tire.
+		var factor = surface switch { 0 => 1.05f, 1 => 1.1f, 2 => .78f, 3 => .6f, 4 => .48f, 5 => .88f, 6 => .42f, 7 => .45f, _ => 1f };
+		var grip = surface == 2 && _roadTire ? MathF.Min(WheelCatalog.MaxGrip, _tireFriction * 1.25f) : _tireFriction;
+		material.Friction = grip * factor;
 	}
 
 	/// <summary>Takes the pieces' own bodies out of the physics space, leaving only this body's shapes.</summary>

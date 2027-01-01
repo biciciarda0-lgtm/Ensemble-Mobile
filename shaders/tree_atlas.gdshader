@@ -4,9 +4,11 @@ render_mode cull_disabled, unshaded;
 uniform sampler2D atlas : source_color, filter_linear_mipmap, repeat_disable;
 uniform float split = 0.;
 varying float cover69;
+varying float canopy_height;
 void vertex(){
 	cover69 = smoothstep(split-16.,split+16.,distance(CAMERA_POSITION_WORLD,MODEL_MATRIX[3].xyz));
 
+	canopy_height=1.-UV.y;
 	vec3 to_eye = CAMERA_POSITION_WORLD - MODEL_MATRIX[3].xyz;
 	vec3 facing = normalize(vec3(to_eye.x,0.,to_eye.z+0.0001));
 	vec3 side = vec3(facing.z,0.,-facing.x);
@@ -22,9 +24,15 @@ void fragment() {
 	if (cover69 <= noise69) discard;
 	vec4 tex = texture(atlas,UV);
 	// Atlas already includes the baked key light. Retain depth fog, avoid relighting it.
-	vec3 base = min(tex.rgb*1.24,vec3(.32,.40,.24));
-	vec3 night = base*vec3(.16,.23,.36)+vec3(.005,.009,.016);
-	ALBEDO = mix(night,base*(1.-.38*weather69.w),weather69.x);
+	// The baked atlas has very dark linear midtones. Lift only foliage
+	// interiors, retain silhouette alpha and roll off the bright sky-facing tips.
+	vec3 raw = max(tex.rgb,vec3(0.));
+	float canopy = smoothstep(.06,.30,canopy_height);
+	vec3 lifted = raw*.74+sqrt(raw)*.34;
+	vec3 floor_color = mix(vec3(.048,.033,.021),vec3(.057,.092,.034),canopy);
+	vec3 base = min(max(lifted,floor_color),vec3(.30,.38,.22));
+	vec3 night = base*vec3(.29,.34,.51)+vec3(.011,.019,.026);
+	ALBEDO = mix(night,base*(1.-.27*weather69.w),weather69.x);
 	ALPHA = tex.a;
 	ALPHA_SCISSOR_THRESHOLD = .36;
 	ROUGHNESS = 1.;

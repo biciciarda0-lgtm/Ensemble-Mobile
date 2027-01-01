@@ -117,7 +117,9 @@ func _build_roads() -> void:
 			var v2 := Vector3(r1.x, y_r1, r1.y)
 			var v3 := Vector3(l1.x, y_l1, l1.y)
 
-			spans.append_array(PackedVector3Array([v0,v2,v1,v0,v3,v2]))
+			# The 8 cm render offset must not become a physical step.
+			for v:Vector3 in [v0,v2,v1,v0,v3,v2]:
+				spans.append(v-Vector3.UP*ROAD_OFFSET_Y)
 			_rail(v0,v3)
 			_rail(v1,v2)
 

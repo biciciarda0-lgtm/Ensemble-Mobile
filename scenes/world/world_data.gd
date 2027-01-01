@@ -235,9 +235,10 @@ static func _river_center_x(z: float) -> float:
 	return 290.0 + 95.0 * sin(z * 0.0024 + 0.35) + 42.0 * cos(z * 0.0061)
 
 static func river_distance(x: float, z: float) -> float:
-	if z < -1080.0 or z > 1360.0:
-		return 9999.0
-	return absf(x - _river_center_x(z))
+	# Taper the river into the terrain instead of a vertical cliff at either end.
+	if z < -1080. or z > 1360.: return 9999.
+	var end_distance:=minf(z+1080.,1360.-z)
+	return absf(x-_river_center_x(z))+78.*(1.-smoothstep(0.,96.,end_distance))
 
 static func lake_distance(x: float, z: float) -> float:
 	var p := Vector2(x, z) - LAKE_CENTER
@@ -456,10 +457,22 @@ static func _get_height_with_road(x: float, z: float, rinfo: Vector3) -> float:
 		var c_blend := (1.0 - smoothstep(12.0, 36.0, across)) * (1.0 - smoothstep(350.0, 460.0, absf(along)))
 		h = lerpf(h, 1.2, c_blend)
 
-	if rinfo.x < rinfo.y * 1.9:
+	# Blend the union of shoulder envelopes at junctions. The nearest
+	# centerline can switch abruptly between roads of different widths.
+	if rinfo.x < 30.4:
+		var relative:=rinfo.x/rinfo.y
+		if relative>.7:
+			var p:=Vector2(x,z)
+			for i:int in _cells.get(Vector2i(floori(x/100.),floori(z/100.)),[]):
+				var width:=_segment_class[i].x
+				if width<=rinfo.y: continue
+				var diff:=p-_seg_a[i]
+				var ab:=_seg_ab[i]
+				relative=minf(relative,(diff-ab*clampf(diff.dot(ab)/maxf(.001,_seg_len_sq[i]),0.,1.)).length()/width)
+		if relative>=1.9: return h
 		var grade := road_grade(x,z)
 		var bank := minf(river_distance(x,z)-17.,lake_distance(x,z)-LAKE_RADIUS+4.)
-		var strength := smoothstep(0.,14.,bank)*(1.-smoothstep(.7,1.9,rinfo.x/rinfo.y))
+		var strength := smoothstep(0.,14.,bank)*(1.-smoothstep(.7,1.9,relative))
 		h = lerpf(h,grade,strength)
 	return h
 

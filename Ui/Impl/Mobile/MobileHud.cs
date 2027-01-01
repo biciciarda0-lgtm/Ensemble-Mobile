@@ -1067,12 +1067,9 @@ public partial class MobileHud : Node, IAutoload
 		vbox.AddChild(timing);
 		var sync = new CheckButton { Text = "VSync", ButtonPressed = MobileGraphicsSettings.SyncDisplay };
 		sync.Toggled += value => MobileGraphicsSettings.SyncDisplay = value;
+		timing.AddChild(sync);
 		if (OS.HasFeature("android"))
-		{
-			sync.Free();
-			timing.AddChild(new Label { Text = L("VSync · Sistem", "VSync · System") });
-		}
-		else timing.AddChild(sync);
+			timing.AddChild(new Label { Text = L("Sistem sınırlayabilir", "Subject to OS limits") });
 		timing.AddChild(new Label { Text = L("Tek oyuncu fiziği", "Solo physics") });
 		var climate = new HFlowContainer();
 		vbox.AddChild(climate);
