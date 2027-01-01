@@ -103,7 +103,7 @@ func _process(delta:float) -> void:
 	if DisplayServer.get_name()!="headless":
 		var dist:=Vector2(at.x,at.z).distance_to(WorldData.INDUSTRIAL_CENTER)
 		var vp:=get_viewport()
-		var want:=_last_profile>=2 and dist<(265. if vp.use_occlusion_culling else 195.)
+		var want:=_last_profile >= 3 or (_last_profile == 2 and dist < (265. if vp.use_occlusion_culling else 195.))
 		if vp.use_occlusion_culling!=want: vp.use_occlusion_culling=want
 	_under=submerged
 	if submerged and _bubbles: _bubbles.global_position=cam.global_position+Vector3.DOWN*1.5

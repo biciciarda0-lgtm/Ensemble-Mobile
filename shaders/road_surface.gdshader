@@ -57,7 +57,7 @@ void fragment() {
 		// Keep the baked ribbon and its collision grade. Blend local material bands.
 		vec2 location = v_world_pos.xz;
 		float forest = smoothstep(150., 550., location.x);
-		float gravel = 1. - smoothstep(-850., -420., location.x);
+		float gravel = 1. - smoothstep(-735., -565., location.x);
 		float variation = sin(location.x*.091 + sin(location.y*.22)) * sin(location.y*.13);
 		float tracks = 1. - smoothstep(.048, .088, abs(abs(UV.x-.5)-.23 + variation*.015));
 		float center_grass = (1.-smoothstep(.04,.155,abs(UV.x-.5))) * smoothstep(.06,.65,variation);

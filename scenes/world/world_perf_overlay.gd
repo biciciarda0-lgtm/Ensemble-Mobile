@@ -245,7 +245,10 @@ func _capture610(now:int)->void:
 			record610("PACE613 cpu=%.2f gpu=%.2f physics=%.2f cap=%d thermal=%s"%[cpu613,gpu613,physics613,Engine.max_fps,_policy.getThermal() if _policy else -1])
 			_last_vote=now
 			record610("PACE612 stable_ms=%.2f requested=%d actual_hz=%.1f vs=%d"%[ms,request,DisplayServer.screen_get_refresh_rate(),DisplayServer.window_get_vsync_mode()])
-			if OS.has_feature("android") and maxf(physics613,maxf(cpu613,gpu613))<ms*.82:
+			# Missing timers are not proof of spare GPU time. Avoid repeated
+			# refresh votes while throttled or actively filling the frame budget.
+			var thermal := int(_policy.getThermal()) if _policy else -1
+			if OS.has_feature("android") and thermal < 3 and gpu613 > 0. and maxf(physics613, maxf(cpu613, gpu613)) < ms * .82:
 				_requested=-1
 				if Engine.max_fps>0 and (request==0 or Engine.max_fps<request): Engine.max_fps=request
 	else: _plateau=0
@@ -270,4 +273,4 @@ func _capture610(now:int)->void:
 	_heap=heap
 
 func _copy610()->void:
-	DisplayServer.clipboard_set("FORMNIX Dev6.13\n"+"\n".join(_events))
+	DisplayServer.clipboard_set("FORMNIX Dev6.14\n"+"\n".join(_events))

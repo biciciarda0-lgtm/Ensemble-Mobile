@@ -91,7 +91,11 @@ func run():
 	Engine.set_meta("formnix_weather",1)
 	Engine.set_meta("formnix_day",2)
 	for i in 30: ctl._process(.11)
-	assert(ctl._wetness<1. and ctl._wetness>.5 and not ctl._rain.emitting)
+	assert(ctl._wetness < 1. and ctl._wetness > .5)
+	assert(ctl._storm > 0. and ctl._storm < 1. and ctl._rain.emitting)
+	for i in 40:
+		ctl._process(.11)
+	assert(ctl._storm == 0. and not ctl._rain.emitting and ctl._wetness > .5)
 	assert(sun.light_energy>0. and sun.light_energy<day)
 	camera.position=Vector3(350,-10,0)
 	ctl._process(.11)

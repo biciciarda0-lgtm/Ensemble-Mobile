@@ -131,6 +131,16 @@ func _ready() -> void:
 		_step_player = AudioStreamPlayer.new()
 		_step_player.volume_db = -13.0
 		add_child(_step_player)
+		for track in ["forest", "river"]:
+			var stream := load("res://assets/dev614/" + track + ".ogg") as AudioStreamOggVorbis
+			if stream == null: continue
+			stream.loop = true
+			var player := AudioStreamPlayer.new()
+			player.stream = stream
+			player.volume_db = -80.
+			add_child(player)
+			_ambience[track] = player
+			player.play()
 	# Share one body with the central slab. Jolt filters internal edges only
 	# within a body. HeightMaps keep their original sample spacing.
 	_ground=get_node_or_null("../Terrain") as StaticBody3D
@@ -330,6 +340,7 @@ func _init_shared_resources() -> void:
 	_ind_concrete_mat.uv1_scale = Vector3(0.1, 0.1, 1.0)
 	_ind_concrete_mat.uv1_triplanar = true
 
+var _ambience := {}
 var _step_player: AudioStreamPlayer
 var _steps: Dictionary = {}
 
@@ -476,8 +487,16 @@ func _process(delta: float) -> void:
 	_stream_timer += delta
 	if _stream_timer >= 0.35:
 		var focus:=_collect_visual_focus()
+		if not _ambience.is_empty():
+			var forest := canopy(Vector3(focus.x, 0., focus.y)) / 9.
+			var river := 1. - smoothstep(22., 84., WorldData.river_distance(focus.x, focus.y))
+			for track in _ambience:
+				var player: AudioStreamPlayer = _ambience[track]
+				var gain := .34 * river if track == "river" else .26 * forest
+				player.volume_db = linear_to_db(maxf(.0001, lerpf(db_to_linear(player.volume_db), gain, .28)))
+				player.stream_paused = player.volume_db < -70. and gain == 0.
 		var movement:=focus-_previous_focus
-		_ahead=(movement*1.85/_stream_timer).limit_length(96.) if movement.length_squared()<3600. else Vector2.ZERO
+		_ahead=(movement*2.0/_stream_timer).limit_length(110.) if movement.length_squared()<3600. else Vector2.ZERO
 		_previous_focus=focus
 		_stream_timer = 0.0
 		_update_visual_streaming()
@@ -731,7 +750,7 @@ static func _tire_material(surface: int, x: float) -> int:
 	if surface == WorldData.SurfaceType.DIRT:
 		if x > 550.:
 			return 9 # forest mud
-		if x < -850.:
+		if x < -650.:
 			return 10 # canyon gravel
 	return surface
 
@@ -1025,6 +1044,8 @@ static func _meadow(key: Vector2i, grid: PackedVector3Array, mask: PackedByteArr
 					if road.x<road.y*.5+2. or p.y<WorldData.WATER_LEVEL+.4 or WorldData.is_in_build_hub(p.x,p.z) or WorldData.is_in_industrial_zone(p.x,p.z): continue
 				p.y -= .035
 				var scale_factor := rng.randf_range(.7,1.35)
+				if p.y < WorldData.WATER_LEVEL + 2.4 and WorldData.river_distance(p.x, p.z) < 48.:
+					scale_factor *= 1.45
 				if not patches.has(cell): patches[cell] = []
 				patches[cell].append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(scale_factor*1.6,scale_factor,scale_factor*1.6)),p))
 	return patches
@@ -1039,6 +1060,32 @@ static func _emit_skirt(verts: PackedVector3Array, cols: PackedColorArray, norms
 	verts[idx] = bd; cols[idx] = cb; norms[idx] = n; idx += 1
 	verts[idx] = b; cols[idx] = cb; norms[idx] = n; idx += 1
 	return idx
+
+# Sections follow mesh edges. Each top stays below every vertex on its span.
+static func _ridge(grid: PackedVector3Array, n: int) -> ArrayOccluder3D:
+	var points := PackedVector3Array()
+	var faces := PackedInt32Array()
+	var mid := n >> 1
+	for axis in [1, n + 1]:
+		var origin := mid * (n + 1 if axis == 1 else 1)
+		for segment in 4:
+			var start: int = origin + ((segment * n) >> 2) * axis
+			var end: int = origin + (((segment + 1) * n) >> 2) * axis
+			var low := grid[start].y
+			for i in range(start, end + 1, axis):
+				low = minf(low, grid[i].y)
+			if low < 24.: continue
+			var a := grid[start]
+			var b := grid[end]
+			var offset := points.size()
+			a.y = low - 1.
+			b.y = a.y
+			points.append_array([a,b,Vector3(b.x,-8.,b.z),Vector3(a.x,-8.,a.z)])
+			for i in [0,1,2,0,2,3]: faces.append(offset+i)
+	if faces.is_empty(): return null
+	var ridge := ArrayOccluder3D.new()
+	ridge.set_arrays(points,faces)
+	return ridge
 
 func _apply_visual_chunk_data(data: Dictionary) -> void:
 	var t0 := Time.get_ticks_usec()
@@ -1070,6 +1117,11 @@ func _apply_visual_chunk_data(data: Dictionary) -> void:
 
 	(entry["mesh_node"] as MeshInstance3D).mesh = mesh
 	if DisplayServer.get_name() != "headless":
+		var ridge := _ridge(data.verts, [LOD0_DIVS,LOD1_DIVS,LOD2_DIVS][lod])
+		if ridge and not entry.has("ridge"):
+			entry.ridge = OccluderInstance3D.new()
+			entry.root.add_child(entry.ridge)
+		if entry.has("ridge"): entry.ridge.occluder = ridge
 		_clear_meadow(entry)
 		entry["patches"] = data.get("patches",{})
 		var focus := _collect_visual_focus()
@@ -1447,7 +1499,7 @@ func _cached_meadow(key:Vector2i, grid:PackedVector3Array, mask:PackedByteArray,
 	if hit != null: return hit
 	var patches := _meadow(key,grid,mask,row)
 	_patch_lock.lock()
-	if _patch_cache.size()>=18: _patch_cache.erase(_patch_cache.keys()[0])
+	if _patch_cache.size()>=12: _patch_cache.erase(_patch_cache.keys()[0])
 	_patch_cache[key]=patches
 	_patch_lock.unlock()
 	return patches
@@ -1557,7 +1609,14 @@ func _spray(rb: RigidBody3D, p: Vector3) -> void:
 		return
 	fx.position = Vector3(p.x,base+.08,p.z)
 	var pm := fx.process_material as ParticleProcessMaterial
-	pm.color = Color(.64,.86,1,.6) if wet else Color(.94,.9,.84,.43) if surface==6 else Color(.69,.49,.26,.33)
+	if wet:
+		pm.color = Color(.64,.86,1,.6)
+	elif surface == WorldData.SurfaceType.SNOW:
+		pm.color = Color(.94,.96,1.,.55)
+	elif _tire_material(surface, p.x) == 9:
+		pm.color = Color(.29,.18,.11,.64)
+	else:
+		pm.color = Color(.69,.49,.26,.33)
 	fx.restart()
 
 # Ring buffer of tyre imprints. One draw, no per-track scene nodes.

@@ -66,7 +66,10 @@ void fragment() {
 	vec3 col = grass_col;
 	float canopy=texture(canopy_map,(v_local+1500.)/3000.).r;
 	if(canopy>.01 && quality_level>.6) {
-		vec3 litter=texture(forest_tex,uv_near*.53).rgb;
+		vec3 litter = texture(forest_tex, uv_near * .53).rgb;
+		vec3 rotated_litter = texture(forest_tex, vec2(-uv_far.y, uv_far.x) * 1.73).rgb;
+		litter = mix(litter, rotated_litter, .18 + .36 * macro2);
+		litter *= mix(vec3(.79,.72,.57), vec3(.63,.81,.54), macro);
 		col=mix(col,mix(litter,grass_col*vec3(.48,.65,.37),.18+.22*macro),canopy);
 	}
 	if (quality_level>.7 && v_cam_dist<65. && w.a<.98) {
@@ -116,7 +119,7 @@ void fragment() {
 	}
 
 	float rel_y = v_world_pos.y - 80.4;
-	float snow_mask = smoothstep(snow_start_height, snow_full_height, rel_y) * (1.0 - smoothstep(0.45, 0.75, slope));
+	float snow_mask = smoothstep(snow_start_height, snow_full_height, rel_y + (macro2 - .5) * 9.) * (1.0 - smoothstep(0.45, 0.75, slope));
 	if (snow_mask > 0.01) {
 		vec3 snow_col = vec3(0.91, 0.94, 0.98) * mix(0.94, 1.02, macro);
 		col = mix(col, snow_col, snow_mask * (1.0 - clamp(w.g, 0.0, 1.0)));
