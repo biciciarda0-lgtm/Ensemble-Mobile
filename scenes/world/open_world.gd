@@ -247,7 +247,7 @@ func get_perf_stats() -> Dictionary:
 		var inventory:Dictionary=region.data
 		var count:int=inventory.pines.size()+inventory.broads.size()
 		fixed_count+=inventory.pines_fixed.size()+inventory.broads_fixed.size()
-		if region.far: fixed_count+=count
+		if region.get("cards_only",region.far): fixed_count+=count
 		else: candidate_count+=count
 	return {
 		"tree_candidates":candidate_count, "fixed_cards":fixed_count,
@@ -411,7 +411,7 @@ func _service_greenery(start:int) -> void:
 			var old:Dictionary=_foliage_regions[k]
 			var focus:=_collect_visual_focus()
 			var far:=minf(_region_distance(k,focus+_ahead),_region_distance(k,focus))>_grove.card_distance()+52.
-			if far!=old.far:
+			if far!=old.far or old.get("cards_only",true)!=(far or not _allow_3d):
 				_switch_trees(old,far)
 	for i in 2:
 		if _pending_grass.is_empty(): break
@@ -557,9 +557,7 @@ func _collect_physics_focuses() -> Array[Dictionary]:
 				if _ultra and DisplayServer.get_name() != "headless":
 					_spray(rb,lp)
 				var lv := rb.linear_velocity
-				var ahead := Vector2(lv.x, lv.z) * PHYS_LOOKAHEAD_SEC
-				if ahead.length() > PHYS_LOOKAHEAD_MAX:
-					ahead = ahead.normalized() * PHYS_LOOKAHEAD_MAX
+				var ahead := Vector2.ZERO if rb.sleeping or rb.freeze else (Vector2(lv.x,lv.z)*PHYS_LOOKAHEAD_SEC).limit_length(PHYS_LOOKAHEAD_MAX)
 				focuses.append({"pos": Vector2(lp.x, lp.z), "ahead": ahead})
 				continue
 			for ch in cur.get_children():
@@ -607,6 +605,12 @@ func _needed_physics_tiles(focuses: Array[Dictionary]) -> Dictionary:
 		buckets[center][pos] = true
 		if ahead.length_squared() > 25.0:
 			var pt := pos + ahead
+			# Sweep the middle too for fast vehicles and submit it before the far endpoint.
+			if ahead.length_squared()>PHYS_TILE_SIZE*PHYS_TILE_SIZE:
+				var mid:=pos+ahead*.5
+				var mk:=_world_to_phys_tile(mid.x,mid.y)
+				if not buckets.has(mk): buckets[mk]={}
+				buckets[mk][mid]=true
 			center = _world_to_phys_tile(pt.x, pt.y)
 			if not buckets.has(center):
 				buckets[center] = {}
@@ -743,7 +747,7 @@ func tire_surface(point:Vector3) -> int:
 	var surface:int=_phys_tiles[key].surfaces[x+10*z]
 	# Preserve broad homogeneous cells. Refine contacts around the road corridor.
 	var road:=WorldData._get_road_info_raw(p.x,p.z)
-	if road.x < road.y*.55+3.6 or WorldData.is_in_build_hub(p.x,p.z):
+	if road.x < road.y*.55+3.6 or WorldData.on_trail(p.x,p.z,6.) or WorldData.is_in_build_hub(p.x,p.z):
 		surface=WorldData.get_surface_type(p.x,p.z)
 	return _tire_material(surface,p.x)
 
@@ -1041,7 +1045,7 @@ static func _meadow(key: Vector2i, grid: PackedVector3Array, mask: PackedByteArr
 				var v := rng.randf()
 				var p := a*(1-maxf(u,v))+grid[i+row+1]*minf(u,v)
 				p += grid[i+1 if u>v else i+row]*absf(u-v)
-				if canopy(p)>=9: continue
+				if canopy(p)>=9 or WorldData.on_trail(p.x,p.z,.35): continue
 				if mask[i]+mask[i+1]+mask[i+row]+mask[i+row+1] < 4:
 					var road := WorldData._get_road_info_raw(p.x,p.z)
 					if road.x<road.y*.5+2. or p.y<WorldData.WATER_LEVEL+.4 or WorldData.is_in_build_hub(p.x,p.z) or WorldData.is_in_industrial_zone(p.x,p.z): continue
@@ -1174,6 +1178,7 @@ func _partition_stands(data: Dictionary, key: Vector2i, from_cache: bool) -> Dic
 					continue
 			elif absi(hash(t.origin)) % 9 < canopy(t.origin):
 				continue
+			if WorldData.on_trail(t.origin.x,t.origin.z,.85): continue
 			var size:=t.basis.y.length()
 			var target:=clampf(size*1.4, .49, 25./(9.6 if group=="pines" else 8.4))
 			t.basis=t.basis.scaled(Vector3.ONE*target/maxf(size,.001))
@@ -1319,8 +1324,8 @@ func _apply_foliage_data(data: Dictionary) -> void:
 func _switch_trees(entry:Dictionary,far:bool)->void:
 	var next:=Node3D.new()
 	var data:Dictionary=entry.data
-	_grove.place(next,data.pines,"pine",_foliage_distance,far)
-	_grove.place(next,data.broads,"broad",_foliage_distance,far)
+	_grove.place(next,data.pines,"pine",_foliage_distance,far or not _allow_3d)
+	_grove.place(next,data.broads,"broad",_foliage_distance,far or not _allow_3d)
 	if not far: _dress(next,data)
 	entry.node.add_child(next)
 	if entry.has("dynamic_trees"):
@@ -1328,6 +1333,7 @@ func _switch_trees(entry:Dictionary,far:bool)->void:
 		entry.dynamic_trees.queue_free()
 	entry.dynamic_trees=next
 	entry.far=far
+	entry.cards_only=far or not _allow_3d
 
 # ------------------------------------------------------------------------------
 # WATER, INDUSTRIAL ZONE, AND CLOUDS (Preserved & shared materials)
@@ -1456,6 +1462,20 @@ func _build_clouds() -> void:
 # Shared visual landmarks and server collision shapes use one seeded layout.
 var _scatters := {}
 var _stone_hulls := {}
+var _shape_cache := {}
+# Eviction drops only the cache reference, never an active collider.
+func _rock_shape(tr:Transform3D)->ConvexPolygonShape3D:
+	if _shape_cache.has(tr): return _shape_cache[tr]
+	var id := _grove.variant_of(tr,"rock")
+	if not _stone_hulls.has(id):
+		var mesh := _grove.MODELS.get_meta(id) as ArrayMesh
+		_stone_hulls[id] = mesh.create_convex_shape(true,true).points
+	var stone := ConvexPolygonShape3D.new()
+	stone.points = Transform3D(tr.basis,Vector3.ZERO)*(_stone_hulls[id] as PackedVector3Array)
+	if _shape_cache.size()>=512: _shape_cache.erase(_shape_cache.keys()[0])
+	_shape_cache[tr]=stone
+	return stone
+
 var _ultra := false
 var _grove := preload("res://scenes/world/grove.gd").new()
 var _detail: NoiseTexture2D
@@ -1466,12 +1486,20 @@ func _attach_props(tile: Node3D, key: Vector2i) -> void:
 	if not _scatters.has(region):
 		var local:=_scatter(region,false)
 		_scatters[region]={"pines":local.pines,"broads":local.broads,"rocks":local.rocks,"cacti":local.cacti}
-	var data: Dictionary = _scatters[region]
+	var source:Dictionary = _scatters[region]
+	if not source.has("tiles"):
+		var tiles:Dictionary={}
+		for group in ["pines","broads","rocks","cacti"]:
+			for tr:Transform3D in source[group]:
+				var tk:=_world_to_phys_tile(tr.origin.x,tr.origin.z)
+				if not tiles.has(tk): tiles[tk]={"pines":[],"broads":[],"rocks":[],"cacti":[]}
+				tiles[tk][group].append(tr)
+		source.tiles=tiles
+	if not source.tiles.has(key): return
+	var data:Dictionary=source.tiles[key]
 	var body: StaticBody3D
 	for kind in ["pines","broads","rocks","cacti"]:
 		for tr: Transform3D in data[kind]:
-			if _world_to_phys_tile(tr.origin.x,tr.origin.z) != key:
-				continue
 			if not body:
 				body = StaticBody3D.new()
 				body.name = "Landmarks"
@@ -1479,13 +1507,7 @@ func _attach_props(tile: Node3D, key: Vector2i) -> void:
 			var col := CollisionShape3D.new()
 			var lift := 0.0
 			if kind == "rocks":
-				var stone := ConvexPolygonShape3D.new()
-				var id := _grove.variant_of(tr, "rock")
-				if not _stone_hulls.has(id):
-					var mesh := _grove.MODELS.get_meta(id) as ArrayMesh
-					_stone_hulls[id] = mesh.create_convex_shape(true, true).points
-				stone.points = Transform3D(tr.basis, Vector3.ZERO) * (_stone_hulls[id] as PackedVector3Array)
-				col.shape = stone
+				col.shape = _rock_shape(tr)
 				lift = -.33
 			else:
 				var trunk := CylinderShape3D.new()
@@ -1502,6 +1524,7 @@ func _attach_props(tile: Node3D, key: Vector2i) -> void:
 
 var show_grass := true
 var show_trees := true
+var _allow_3d:=true
 var _patch_cache:Dictionary={}
 var _patch_lock:=Mutex.new()
 
@@ -1556,6 +1579,10 @@ func set_visual_probe(kind:String,active:bool) -> void:
 			if entry.has("grass"): entry.grass.visible=active
 		for entry in _foliage_regions.values():
 			if entry.has("dynamic_trees") and entry.dynamic_trees.has_node("Understory"): entry.dynamic_trees.get_node("Understory").visible=active
+	elif kind=="lod":
+		_allow_3d=active
+		for k in _foliage_regions:
+			if not _foliage_regions[k].far: _pending_regions[k]=true
 	elif kind=="trees":
 		show_trees=active
 		for entry in _foliage_regions.values(): entry.node.visible=active
@@ -1564,7 +1591,11 @@ func _dress(region: Node3D, data: Dictionary) -> void:
 	var count:int=[45,90,160,230][_grove.tier]
 	var tufts:Array=[]
 	for tr:Transform3D in data.get("cover",[]):
-		if canopy(tr.origin)<9: tufts.append(tr)
+		var shade:=canopy(tr.origin)
+		if shade>=9 or WorldData.on_trail(tr.origin.x,tr.origin.z,.5): continue
+		if shade>=2 and shade<=6 and absi(hash(tr.origin))%4==0:
+			tr.basis=tr.basis.scaled(Vector3(2.25,2.5,2.25))
+		tufts.append(tr)
 		if tufts.size()>=count: break
 	if not tufts.is_empty():
 		var cover:=Node3D.new()

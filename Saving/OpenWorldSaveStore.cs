@@ -214,19 +214,20 @@ public static class OpenWorldSaveStore
 				return false;
 			}
 			using var doc = JsonDocument.Parse(raw);
-				var root = doc.RootElement;
-				if (!root.TryGetProperty("FormatVersion", out var version) ||
-					!root.TryGetProperty("Structures", out var structures) || structures.ValueKind != JsonValueKind.Array)
-					throw new JsonException("Incomplete world header.");
-				if (version.GetInt32() > 2)
-				{
-					error = "Newer world format. Preserve original file.";
-					return false;
-				}
-				foreach (var entry in structures.EnumerateArray())
-					if (!entry.TryGetProperty("Parts", out var parts) || parts.ValueKind != JsonValueKind.Array)
-						throw new JsonException("Missing parts.");
-				var parsed = JsonSerializer.Deserialize(raw, OpenWorldJsonContext.Default.OpenWorldSaveData);
+			var root = doc.RootElement;
+			if (!root.TryGetProperty("FormatVersion", out var version))
+				throw new JsonException("Missing world version.");
+			if (version.GetInt32() > 2)
+			{
+				error = "Newer world format. Preserve original file.";
+				return false;
+			}
+			if (!root.TryGetProperty("Structures", out var structures) || structures.ValueKind != JsonValueKind.Array)
+				throw new JsonException("Incomplete world header.");
+			foreach (var entry in structures.EnumerateArray())
+				if (!entry.TryGetProperty("Parts", out var parts) || parts.ValueKind != JsonValueKind.Array)
+					throw new JsonException("Missing parts.");
+			var parsed = JsonSerializer.Deserialize(raw, OpenWorldJsonContext.Default.OpenWorldSaveData);
 			if (!ValidWorld(parsed))
 			{
 				error = "Invalid world save header.";

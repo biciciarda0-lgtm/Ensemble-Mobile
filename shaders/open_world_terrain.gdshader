@@ -131,6 +131,11 @@ void fragment() {
 		col = mix(col, concrete_col, clamp(w.a, 0.0, 1.0));
 	}
 
+	if (v_local.x>1070. && v_local.x<1190. && v_local.y>=-505. && v_local.y<=275.) {
+		float center=1130.+33.*sin(v_local.y*.021)+12.*sin(v_local.y*.048);
+		float stripe=1.-smoothstep(1.08,1.9,abs(v_local.x-center));
+		if (stripe>0.) col=mix(col,texture(earth_tex,uv_near*.71).rgb,stripe*.89);
+	}
 	float shade = texture(shade_map,(v_local+1500.)/3000.).r;
 	ALBEDO = col*(1.-shade*mix(.09,.24,weather69.x));
 	ROUGHNESS = mix(0.92, 0.68, snow_mask * 0.6);

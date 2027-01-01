@@ -141,7 +141,11 @@ public sealed class EnetSession(SceneMultiplayer multiplayer, ISessionConfig con
 		};
 
 		if (result is Error.Ok)
+		{
 			result = SetUpDtls(peer.Host, address);
+			if (result is not Error.Ok)
+				Log.Warning("DTLS initialization failed. Server={Server}, result={Result}", IsServer, result);
+		}
 
 		if (result is not Error.Ok)
 		{
@@ -255,6 +259,7 @@ public sealed class EnetSession(SceneMultiplayer multiplayer, ISessionConfig con
 	// ENet gives no reason, as a host that's offline, full, or behind a closed port simply never answers
 	private void OnConnectionFailed()
 	{
+		Log.Warning("ENet connection failed after transport setup. Handshake completion unknown.");
 		var join = (JoinConfig)config;
 
 		Failed?.Invoke(

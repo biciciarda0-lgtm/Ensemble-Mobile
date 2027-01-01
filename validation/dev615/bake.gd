@@ -22,11 +22,13 @@ func _initialize():
    var original=a[Mesh.ARRAY_INDEX].size()
    var target=.30 if id.ends_with("Mid") else .60
    var best=absf(1.-target)
+   var far_indices=PackedInt32Array()
    for l in im.get_surface_lod_count(i):
     var indices=im.get_surface_lod_indices(i,l)
     var ratio=float(indices.size())/original
+    if id.ends_with("Mid") and indices.size()>=36 and ratio>.07 and ratio<.18 and (far_indices.is_empty() or indices.size()<far_indices.size()):
+     far_indices=indices
     if ratio<target*.60 or absf(ratio-target)>=best or indices.size()<36:continue
-    if indices.to_byte_array().is_empty():continue
     var imported=im.get_surface_arrays(i)
     imported[Mesh.ARRAY_INDEX]=indices
     a=imported
@@ -35,7 +37,15 @@ func _initialize():
    before+=original
    after+=final_count
    print(id," ",m.surface_get_name(i)," ",original/3," -> ",final_count/3)
-   out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
+   var lods={}
+   if far_indices.size()>0 and far_indices.size()<final_count*.75: lods[.11]=far_indices
+   # Bake a soft radial canopy occlusion approximation. Preserve UVs and normals.
+   var colors=PackedColorArray()
+   for p in a[Mesh.ARRAY_VERTEX]:
+    var inside=1.-smoothstep(.4,3.2,Vector2(p.x,p.z).length())
+    colors.append(Color(1.-.16*inside*(1.-smoothstep(3.,10.,p.y)),1.,1.,1.))
+   a[Mesh.ARRAY_COLOR]=colors
+   out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a,[],lods)
    out.surface_set_name(i,m.surface_get_name(i))
   bank.set_meta(id,out)
  print("Total ",before/3," -> ",after/3)

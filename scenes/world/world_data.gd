@@ -491,6 +491,13 @@ static func road_grade(x:float,z:float) -> float:
 static func over_water(p:Vector2) -> bool:
 	return river_distance(p.x,p.y)<44. or lake_distance(p.x,p.y)<LAKE_RADIUS+42.
 
+# Narrow, unwalled forest tracks. No extra mesh, collision seam or raised shoulder.
+static func trail_x(z:float)->float:
+	return 1130.+33.*sin(z*.021)+12.*sin(z*.048)
+
+static func on_trail(x:float,z:float,margin:=0.)->bool:
+	return x>1070. and x<1190. and z>=-505. and z<=275. and absf(x-trail_x(z))<1.55+margin
+
 static func get_surface_type(x: float, z: float) -> SurfaceType:
 	if is_in_build_hub(x, z):
 		# Build Hub is guaranteed y = 0.0 (above WATER_LEVEL = -6.5); test center lanes directly
@@ -510,6 +517,7 @@ static func get_surface_type(x: float, z: float) -> SurfaceType:
 	var w := _get_biome_weights_with_road(x, z, rinfo.x, rinfo.y, rinfo.z > 0.5)
 	if w.w > 0.5:
 		return SurfaceType.CONCRETE
+	if on_trail(x,z): return SurfaceType.DIRT
 	if h > 82.0:
 		return SurfaceType.SNOW
 	if w.z > 0.45:

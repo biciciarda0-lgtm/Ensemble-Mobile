@@ -46,12 +46,12 @@ func _ready() -> void:
 	if _open_world and _open_world.has_method("set_visual_probe"):
 		var buttons:=HBoxContainer.new()
 		stack.add_child(buttons)
-		for kind:String in ["grass","trees","shadow"]:
+		for kind:String in ["grass","trees","shadow","lod"]:
 			var b:=Button.new()
-			b.text={"grass":"Çim","trees":"Bitki","shadow":"Gölge"}[kind]
+			b.text={"grass":"Çim","trees":"Bitki","shadow":"Gölge","lod":"3D"}[kind]
 			b.toggle_mode=true
 			b.button_pressed=true
-			b.custom_minimum_size=Vector2(72,48)
+			b.custom_minimum_size=Vector2(61,48)
 			b.focus_mode=Control.FOCUS_NONE
 			b.toggled.connect(_probe.bind(kind))
 			buttons.add_child(b)
@@ -70,6 +70,7 @@ func _ready() -> void:
 var _buttons:Array[Button]=[]
 var _shadow_was_on:=false
 func _probe(active:bool,kind:String) -> void:
+	record610("PROBE615 %s %s"%[kind,active])
 	_times.clear()
 	_cursor=0
 	_last_tick=0
@@ -142,6 +143,7 @@ func _refresh_metrics() -> void:
 	text += "Draw Calls: %d | Static: %.1f MB\n" % [draws, mem_mb]
 
 	if OS.has_feature("android"):
+		text += "Game Mode %d | retries %d\n" % [Engine.get_meta("game_mode615",-1),_attempts]
 		text += "Frame API %s | thermal %d\n" % ["missing" if _missing_policy else ("sent" if _policy else "waiting"), _policy.getThermal() if _policy else -1]
 		text += "RSS/PSS MB: %s | GPU est: %.0f MB\n" % [Engine.get_meta("process_mb", "-"), Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0]
 	if _open_world and _open_world.has_method("get_perf_stats"):

@@ -1,13 +1,16 @@
 """Run measure.gd first, then run from project root. Write stable regional budgets."""
+import sys
 from pathlib import Path
 import numpy as np
 from scipy.ndimage import gaussian_filter
 from PIL import Image
 import re
-data=np.loadtxt('points')
+data=np.loadtxt(sys.argv[1] if len(sys.argv)>1 else 'points')
 region,ordinal,x,z,slope,road,sand=data.T
 assert len(x)==27808
 valid=(slope<1.15)&(sand<.65)
+valid &= ~((z>=-505)&(z<=275)&(np.abs(x-(1130+33*np.sin(z*.021)+12*np.sin(z*.048)))<2.40))
+valid &= (road>2.0)&(np.maximum(abs(x),abs(z))>202)&((abs(x+560)>142)|(abs(z+300)>132))
 count=np.bincount(region.astype(int),minlength=225)
 caps=np.bincount(region[valid].astype(int),minlength=225)
 quota=count*.7

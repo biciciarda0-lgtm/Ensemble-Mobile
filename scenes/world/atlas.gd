@@ -25,6 +25,9 @@ func _ready():
 			var x:float=(points[i-1].x+points[i].x)*.5
 			var tint:=Color("b57b56") if x>550. else Color("b4aca0") if x< -650. else Color("cc9e64")
 			routes.append({"points":PackedVector2Array([points[i-1],points[i]]),"color":tint})
+	var track:=PackedVector2Array()
+	for z in range(-505,276,5): track.append(Vector2(WorldData.trail_x(z),z))
+	routes.append({"points":track,"color":Color("aa8158")})
 	for z in range(-1080,1361,24): river.append(Vector2(WorldData._river_center_x(z),z))
 
 func _process(dt:float):
