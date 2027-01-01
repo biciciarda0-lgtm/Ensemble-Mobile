@@ -7,7 +7,7 @@ namespace EnsembleRoot.BuildAssets.Mechanics.Thrusters;
 public partial class JetEngine : AssetHandle, ISimulationTicked, IReplicatedState
 {
 	private Key _forward, _cut;
-	private float _spool, _force;
+	private float _spool, _force, _response;
 	private bool _flooded;
 	private Transform3D _mount;
 	private Node3D? _flame;
@@ -29,6 +29,7 @@ public partial class JetEngine : AssetHandle, ISimulationTicked, IReplicatedStat
 		_forward = GetKeyProperty("powerUpKey");
 		_cut = GetKeyProperty("powerDownKey");
 		_force = GetNumberProperty("maxForce", 0, AssetId == 240 ? 900 : AssetId == 241 ? 4200 : 14000);
+		_response = AssetId == 240 ? 1.25f : AssetId == 241 ? 1f : .75f;
 		_mount = Assembly!.GlobalTransform.AffineInverse() * GlobalTransform;
 		if (Main.IsHeadlessServer || DisplayServer.GetName() == "headless") return;
 		_flame = GetNode<Node3D>("Plume");
@@ -68,7 +69,14 @@ public partial class JetEngine : AssetHandle, ISimulationTicked, IReplicatedStat
 	{
 		var pose = Assembly!.State.Transform * _mount;
 		_flooded = WaterPhysics.Flooded(pose.Origin.Y, WaterPhysics.Height, _flooded);
-		SetSpool(Advance(_spool, tick.Input.IsPressed(_forward), tick.Input.IsPressed(_cut), _flooded, (float)tick.Delta));
-		if (_spool > 0) Assembly.AddForce(-pose.Basis.Z.Normalized() * (_spool * _force), pose.Origin);
+		SetSpool(Advance(_spool, tick.Input.IsPressed(_forward), tick.Input.IsPressed(_cut), _flooded, (float)tick.Delta * _response));
+		if (_spool > 0)
+		{
+			var axis = -pose.Basis.Z.Normalized();
+			var forward = Math.Max(0f,Assembly.State.LinearVelocity.Dot(axis));
+			var reference = AssetId == 240 ? 60f : AssetId == 241 ? 100f : 135f;
+			var efficiency = 1f / (1f + forward * forward / (reference * reference));
+			Assembly.AddForce(axis * (_spool * _force * efficiency), pose.Origin);
+		}
 	}
 }

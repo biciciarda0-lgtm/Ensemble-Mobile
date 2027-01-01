@@ -136,34 +136,14 @@ public partial class LiveCreation : Node3D
 	}
 
 	// Jolt owns contact/wake. Only skip mechanical work on sleeping, undriven islands.
-	private readonly HashSet<int> _distant = [];
 	private readonly HashSet<int> _parked = [];
 	private readonly HashSet<int> _wasDriven = [];
 	private readonly HashSet<int> _braking = [];
-	private double _distanceTimer;
 	private void UpdateIdleGroups(double dt)
 	{
-		_distanceTimer -= dt;
-		if (_distanceTimer <= 0 || _isResuming)
-		{
-			_distanceTimer = .25;
-			_distant.Clear();
-			var observed = false;
-			foreach (var member in GPlayers.GetAll())
-			{
-				if (GPlayerManager.GetHandleOrNull(member.Id) is not { } player) continue;
-				if (!observed)
-				{
-					foreach (var group in Drives.Keys) _distant.Add(group);
-					observed = true;
-				}
-				var origin = player.Body.GlobalPosition;
-				foreach (var a in _assemblies)
-					if (a.GlobalPosition.DistanceSquaredTo(origin) <= 900f) _distant.Remove(a.ControlGroup);
-			}
-		}
 		_parked.Clear();
-		foreach (var group in _distant) _parked.Add(group);
+		// Local parked groups also sleep. Inputs, occupied seats and any moving member veto it.
+		foreach (var group in Drives.Keys) _parked.Add(group);
 		foreach (var (group, drive) in Drives)
 		{
 			if (drive.Driver?.Seat != null || group == RemoteGroup || drive.Current.Mask != 0 || drive.Previous.Mask != 0)

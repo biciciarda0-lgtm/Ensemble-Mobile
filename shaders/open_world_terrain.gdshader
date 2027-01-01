@@ -137,7 +137,7 @@ void fragment() {
 		ROUGHNESS = mix(ROUGHNESS,clamp(micro.a,.34,1.),fade);
 		AO = mix(1.,micro.b,fade);
 	}
-	if (quality_level > .99 && v_cam_dist < 100.0) {
+	if (quality_level > .99 && v_cam_dist < 72.0) {
 		float fine = texture(detail_map, v_world_pos.xz / 9.0).r - .5;
 		float fade_detail = 1.0-smoothstep(14.0,100.0,v_cam_dist);
 		ALBEDO *= 1.0+fine*.32*fade_detail;

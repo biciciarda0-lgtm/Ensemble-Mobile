@@ -86,6 +86,18 @@ public partial class LiveCreation
 			foreach (var assembly in _assemblies)
 				assembly.BatchRigidBlocks();
 
+		// Independent wheel motors only. Physical transmissions keep their own differential.
+		foreach (var seat in Seats)
+		{
+			if (!seat.HasControls || seat.Handle.Assembly is not { } chassis) continue;
+			var wheels = _ticked.Select(pair => pair.Ticked)
+				.OfType<EnsembleRoot.BuildAssets.Mechanics.Hinges.Motor>()
+				.Where(m => m.Base.Assembly?.ControlGroup == chassis.ControlGroup &&
+					m.Head.Assembly is { TireRadius: > 0, IsDrivePort: false }).ToArray();
+			if (wheels.Length < 2) continue;
+			foreach (var wheel in wheels) wheel.SteeringBody = chassis;
+		}
+
 		_relayGate = new TokenGate(GetRelayRate(), GTimeProvider);
 		LogSummary(handles.Values.Sum(static handle => handle.Joints.Count));
 

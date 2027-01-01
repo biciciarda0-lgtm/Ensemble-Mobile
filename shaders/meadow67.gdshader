@@ -17,14 +17,14 @@ void vertex() {
 	}
 	float phase = dot(center.xz,vec2(.21,.47));
 	float tint = fract(phase);
-	blade = mix(vec3(.085,.091,.028),vec3(.27,.288,.098),min(tip*1.53,1.));
+	blade = mix(vec3(.042,.073,.019),vec3(.19,.26,.071),min(tip*1.53,1.));
 	blade *= .83 + tint*.29;
 	blade = mix(blade,vec3(.139,.145,.061),fade);
 	if (d < 36.) {
 		VERTEX.x += sin(TIME*1.7+phase)*tip*breeze*weather69.z*(1.-smoothstep(20.,36.,d));
 	}
 	VERTEX.y *= 1.-fade;
-	VERTEX.xz *= 1.-fade;
+	VERTEX.xz *= (1.-fade)*(1.+.28*fade);
 }
 void fragment() {
 	ALBEDO = OUTPUT_IS_SRGB ? sqrt(blade) : blade;

@@ -474,6 +474,10 @@ static func _get_height_with_road(x: float, z: float, rinfo: Vector3) -> float:
 		var bank := minf(river_distance(x,z)-17.,lake_distance(x,z)-LAKE_RADIUS+4.)
 		var strength := smoothstep(0.,14.,bank)*(1.-smoothstep(.7,1.9,relative))
 		h = lerpf(h,grade,strength)
+		# Keep the bank underneath the bridge deck, including the shallow approach.
+		if bank<22. and relative<.7:
+			var inset:=.16*(1.-smoothstep(11.,22.,bank))*(1.-smoothstep(.5,.7,relative))
+			h=minf(h,grade-inset)
 	return h
 
 static func road_grade(x:float,z:float) -> float:

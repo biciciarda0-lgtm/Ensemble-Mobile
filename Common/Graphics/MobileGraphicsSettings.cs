@@ -227,7 +227,7 @@ public static class MobileGraphicsSettings
 
 	public static bool SyncDisplay
 	{
-		get => UserData.GetValue(Section,"sync_display",true).AsBool();
+		get => UserData.GetValue(Section,"sync_display",false).AsBool();
 		set { UserData.SetValue(Section,"sync_display",value); SettingsChanged?.Invoke(); }
 	}
 
@@ -236,6 +236,13 @@ public static class MobileGraphicsSettings
 	{
 		get => ValidRate(UserData.GetValue(Section,"solo_physics",60).AsInt32(),false);
 		set => UserData.SetValue(Section,"solo_physics",ValidRate(value,false));
+	}
+
+	internal static void ResumeFramePolicy()
+	{
+		_lastRequestedVsync = null;
+		ApplyVsyncMode(SyncDisplay ? DisplayServer.VSyncMode.Enabled : DisplayServer.VSyncMode.Disabled);
+		ApplyFrameLimit();
 	}
 
 	internal static void ApplyFrameLimit()
@@ -273,6 +280,7 @@ public static class MobileGraphicsSettings
 
 	public static void ApplySceneEffects(Node root)
 	{
+		Engine.Singleton.SetMeta("shadows612", _shadowsEnabled);
 		foreach (var node in root.FindChildren("*", nameof(DirectionalLight3D), true, false))
 		{
 			if (node is DirectionalLight3D dirLight)

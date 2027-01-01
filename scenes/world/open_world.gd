@@ -241,7 +241,16 @@ func get_perf_stats() -> Dictionary:
 	var queued_fol := _ready_fol.size()
 	var inflight := _inflight_phys.size() + _inflight_vis.size() + _inflight_fol.size()
 	_mutex.unlock()
+	var candidate_count:=0
+	var fixed_count:=0
+	for region:Dictionary in _foliage_regions.values():
+		var inventory:Dictionary=region.data
+		var count:int=inventory.pines.size()+inventory.broads.size()
+		fixed_count+=inventory.pines_fixed.size()+inventory.broads_fixed.size()
+		if region.far: fixed_count+=count
+		else: candidate_count+=count
 	return {
+		"tree_candidates":candidate_count, "fixed_cards":fixed_count,
 		"stream_ms":_stream_last_us*.001,
 		"vis_chunks": _vis_chunks.size(),
 		"max_vis_chunks": MAX_VISUAL_CHUNKS,
@@ -1130,14 +1139,29 @@ func _worker_build_foliage(key: Vector2i) -> void:
 
 var _stands:Resource=load("res://assets/dev611/stands.res") if ResourceLoader.exists("res://assets/dev611/stands.res") else null
 
+const Forest612=preload("res://scenes/world/forest612.gd")
+func _partition612(data:Dictionary,key:Vector2i)->Dictionary:
+	var flags:PackedByteArray=Forest612.DATA[key.x*15+key.y].hex_decode()
+	var n:=0
+	for group in ["pines","broads"]:
+		var near:Array[Transform3D]=[]
+		var fixed:Array[Transform3D]=[]
+		for t:Transform3D in data[group]:
+			if (flags[n>>3] & (1<<(n%8)))!=0: near.append(t)
+			else: fixed.append(t)
+			n+=1
+		data[group]=near
+		data[group+"_fixed"]=fixed
+	return data
+
 func _scatter(key: Vector2i, include_cover:=true) -> Dictionary:
 	if _stands:
 		var name_key:="cell_%d_%d"%[key.x,key.y]
 		if _stands.has_meta(name_key):
 			var data:Dictionary=bytes_to_var(_stands.get_meta(name_key))
 			if not include_cover: data.erase("cover")
-			return data
-	return _generate_scatter(key,include_cover)
+			return _partition612(data,key)
+	return _partition612(_generate_scatter(key,include_cover),key)
 
 func _generate_scatter(key:Vector2i,include_cover:=true) -> Dictionary:
 	var min_x := -WorldData.HALF_SIZE + float(key.x) * WorldData.CHUNK_SIZE
@@ -1237,7 +1261,7 @@ func _apply_foliage_data(data: Dictionary) -> void:
 	var cacti: Array = data["cacti"]
 	if not _scatters.has(key):
 		_scatters[key]={"pines":pines,"broads":broads,"rocks":rocks,"cacti":cacti}
-	if pines.is_empty() and broads.is_empty() and rocks.is_empty() and cacti.is_empty():
+	if data.pines_fixed.is_empty() and data.broads_fixed.is_empty() and pines.is_empty() and broads.is_empty() and rocks.is_empty() and cacti.is_empty():
 		_empty_foliage_regions[key] = true
 		return
 
@@ -1249,6 +1273,8 @@ func _apply_foliage_data(data: Dictionary) -> void:
 	_foliage_root.add_child(region_node)
 
 	if DisplayServer.get_name() != "headless":
+		_grove.fixed_cards(region_node,data.pines_fixed,"pine",_foliage_distance)
+		_grove.fixed_cards(region_node,data.broads_fixed,"broad",_foliage_distance)
 		_grove.place(region_node,pines,"pine",_foliage_distance,far)
 		_grove.place(region_node,broads,"broad",_foliage_distance,far)
 		_grove.place(region_node,rocks,"rock",_foliage_distance)
@@ -1564,7 +1590,7 @@ func set_visual_probe(kind:String,active:bool) -> void:
 		for entry in _foliage_regions.values(): entry.node.visible=active
 
 func _dress(region: Node3D, data: Dictionary) -> void:
-	var count:int=[45,100,220,360][_grove.tier]
+	var count:int=[45,90,160,230][_grove.tier]
 	var tufts:Array=data.get("cover",[]).slice(0,count)
 	if not tufts.is_empty():
 		var cover:=Node3D.new()

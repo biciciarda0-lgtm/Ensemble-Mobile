@@ -91,6 +91,9 @@ public partial class Motor : DrivenHinge, ITelemetrySource, IDriveConstraint
 		ApplyMotorCommand(0f);
 	}
 
+	internal Assembly? SteeringBody { get; set; }
+	private float _turnRatio = 1f;
+	private float _lastTarget;
 	private bool _flooded;
 	protected override void Drive(bool isDirectionChanged, in SimulationTick tick)
 	{
@@ -112,7 +115,20 @@ public partial class Motor : DrivenHinge, ITelemetrySource, IDriveConstraint
 		UpdateSlipTelemetry(axis, spin);
 
 		if (tick.IsResuming || isDirectionChanged) _applied = 0;
-		var targetSpeed = Direction * Speed;
+		var ratio = 1f;
+		if (SteeringBody is { IsKilled: false } chassis && !Head.Assembly.IsDrivePort &&
+			(tick.Input.IsPressed(Key.A) || tick.Input.IsPressed(Key.D)))
+		{
+			var state = chassis.State;
+			var velocity = state.LinearVelocity;
+			var up = state.Transform.Basis.Y.Normalized();
+			velocity -= up * velocity.Dot(up);
+			// Relative path speed at this axle follows measured yaw, including reverse.
+			var local = (up * state.AngularVelocity.Dot(up)).Cross(Head.Assembly.State.Transform.Origin - state.Transform.Origin);
+			ratio = Math.Clamp(1f + local.Dot(velocity) / Math.Max(4f,velocity.LengthSquared()), .76f, 1.16f);
+		}
+		_turnRatio = Mathf.MoveToward(_turnRatio, ratio, (float)tick.Delta * 1.6f);
+		var targetSpeed = Direction * Speed * _turnRatio;
 		TargetRpm = targetSpeed * 60 / MathF.Tau;
 		MeasuredRpm = spin * 60 / MathF.Tau;
 		var brakeFirst = _brakeBeforeReverse &&
@@ -126,9 +142,10 @@ public partial class Motor : DrivenHinge, ITelemetrySource, IDriveConstraint
 			_driveAxis = axis;
 			_driveTarget = brakeFirst ? 0f : targetSpeed;
 		}
-		else if (isDirectionChanged || brakeFirst != _isBrakingBeforeReverse)
+		else if (isDirectionChanged || brakeFirst != _isBrakingBeforeReverse || MathF.Abs(_lastTarget-targetSpeed)>.005f)
 		{
 			_isBrakingBeforeReverse = brakeFirst;
+			_lastTarget=targetSpeed;
 			ApplyMotorCommand(brakeFirst ? 0f : targetSpeed);
 		}
 
@@ -272,7 +289,7 @@ public partial class Motor : DrivenHinge, ITelemetrySource, IDriveConstraint
 	private float GetTorque(float spin, bool brakeFirst) =>
 		ComputeMotorTorque(
 			Torque, _brakeMultiplier, brakeFirst, Direction is 0 && _brakesWhenIdle,
-			_hasTorqueFalloff && Direction is not 0, spin, Direction * Speed);
+			_hasTorqueFalloff && Direction is not 0, spin, Direction * Speed * _turnRatio);
 
 	internal bool HasPowerCommand => !_flooded && Direction != 0 && SpeedRpm != 0 && Torque > 0;
 	internal bool DriveRequested => !_flooded && _external && Direction != 0;

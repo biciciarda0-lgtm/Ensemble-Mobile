@@ -211,7 +211,7 @@ public partial class Main : Node
 	public override void _Notification(int what)
 	{
 		if (what == NotificationApplicationResumed && !IsHeadlessServer && OS.HasFeature("android"))
-			Callable.From(MobileGraphicsSettings.ApplyFrameLimit).CallDeferred();
+			Callable.From(MobileGraphicsSettings.ResumeFramePolicy).CallDeferred();
 		if (what == NotificationApplicationPaused && IsPerfRecording)
 		{
 			PerfTelemetryRecorder.Shared.RecordPause();

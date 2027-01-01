@@ -67,6 +67,7 @@ func _probe(active:bool,kind:String) -> void:
 	_cursor=0
 	_last_tick=0
 	if kind=="shadow":
+		Engine.set_meta("probe612",active)
 		var sun:=get_tree().root.find_child("SunLight",true,false) as DirectionalLight3D
 		if sun:
 			if not active: _shadow_was_on=sun.shadow_enabled
@@ -140,7 +141,8 @@ func _refresh_metrics() -> void:
 		text += "Vis Chunks: %d / %d\n" % [s["vis_chunks"], s["max_vis_chunks"]]
 		text += "Phys Tiles (1m): %d\n" % s["phys_tiles"]
 		text += "Foliage Regions: %d / %d\n" % [s["foliage_regions"], s["max_foliage"]]
-		text += "LOD grass/tree: %d / %d\n" % [s.get("grass_queue",0),s.get("tree_queue",0)]
+		text += "2D / 3D eligible: %d / %d\n"%[s.fixed_cards,s.tree_candidates]
+		text += "Queue grass/tree: %d / %d\n" % [s.get("grass_queue",0),s.get("tree_queue",0)]
 		text += "Jobs (run/ready): %d / %d\n" % [s["inflight_jobs"], s["ready_jobs"]]
 		text += "Active: %d | Sleep: %d\n" % [s.get("active_vehicle_bodies", 0), s.get("sleeping_vehicle_bodies", 0)]
 		text += "Last Build: %.2f ms" % s["last_build_ms"]
@@ -212,12 +214,24 @@ func record610(event:String)->void:
 	_events.append("%d %s"%[Time.get_ticks_msec(),event])
 	print(event)
 
+var _plateau:=0
+var _period:=0.
+var _last_vote:=0
 func _capture610(now:int)->void:
 	var ms:=(now-_previous_us)*.001
 	_previous_us=now
 	if ms>2000. or _baseline_ms==0.:
 		_baseline_ms=clampf(ms,8.,33.)
 		return
+	var request:=int(Engine.get_meta("requested_fps",0))
+	if ms>=22. and ms<95. and (request==0 or ms>1250./request):
+		_plateau=(_plateau+1) if absf(ms-_period)<2. else 1
+		_period=ms
+		if _plateau>=15 and now-_last_vote>12000000:
+			_last_vote=now
+			record610("PACE612 stable_ms=%.2f requested=%d actual_hz=%.1f vs=%d"%[ms,request,DisplayServer.screen_get_refresh_rate(),DisplayServer.window_get_vsync_mode()])
+			if OS.has_feature("android") and DisplayServer.screen_get_refresh_rate()+1.<(120 if request==0 else request): _requested=-1
+	else: _plateau=0
 	var spike:=ms>maxf(19.,_baseline_ms*1.55)
 	_baseline_ms=lerpf(_baseline_ms,minf(ms,_baseline_ms*1.25),.065)
 	if not spike or now<_next_event or not _open_world or not _open_world.has_method("get_perf_stats"): return
@@ -239,4 +253,4 @@ func _capture610(now:int)->void:
 	_heap=heap
 
 func _copy610()->void:
-	DisplayServer.clipboard_set("FORMNIX Dev6.11\n"+"\n".join(_events))
+	DisplayServer.clipboard_set("FORMNIX Dev6.12\n"+"\n".join(_events))

@@ -48,7 +48,7 @@ public final class FramePolicy {
                     flags.preferredRefreshRate = preference;
                     window.setAttributes(flags);
                 }
-                if (Build.VERSION.SDK_INT>=30) vote(root,target);
+                if (Build.VERSION.SDK_INT>=30) vote(root,preference);
                 Log.i("EnsembleHz","request="+fps+" target="+target+" active="+screen.getRefreshRate());
             } catch (RuntimeException e) { Log.w("EnsembleHz","Display preference unavailable",e); }
         });

@@ -10,7 +10,7 @@ varying float cover69;
 varying float frost;
 void vertex() {
 	frost = smoothstep(78.,108.,MODEL_MATRIX[3].y-80.4);
-	cover69 = smoothstep(split-16.,split+16.,distance(CAMERA_POSITION_WORLD,MODEL_MATRIX[3].xyz));
+	cover69 = smoothstep(split-5.,split+5.,distance(CAMERA_POSITION_WORLD,MODEL_MATRIX[3].xyz));
 
 	exposure = abs(normalize(MODEL_NORMAL_MATRIX * NORMAL).y);
 	float phase = dot(MODEL_MATRIX[3].xz,vec2(.17,.23));
@@ -21,13 +21,16 @@ void fragment() {
 	float noise69 = fract(52.982 * fract(dot(floor(FRAGCOORD.xy), vec2(.06711056,.00583715))));
 	if (split>0. && cover69 > noise69) discard;
 	vec4 texel = texture(leaf, UV);
-	ALPHA = texel.a;
-	ALPHA_SCISSOR_THRESHOLD = .42;
+	if (!bark && texel.a < .42) discard;
+	SPECULAR = .06;
 	vec3 pigment = texel.rgb * mix(vec3(1.), COLOR.rgb, .78);
+	if (!bark) {
+		pigment = min(pigment*vec3(.78,.92,.65),vec3(.14,.25,.09));
+	}
 	float dust = frost * (bark ? .12*exposure : (.34+.61*exposure));
 	ALBEDO = mix(pigment,vec3(.77,.84,.91),dust);
 	ROUGHNESS = .87-.18*weather69.y;
 	EMISSION = ALBEDO * mix(vec3(.048,.068,.11),vec3(.025,.034,.012),weather69.x);
-	BACKLIGHT = ALBEDO * (bark ? 0. : .28);
+	BACKLIGHT = ALBEDO * (bark ? 0. : .12);
 	if (!FRONT_FACING) { NORMAL = -NORMAL; }
 }

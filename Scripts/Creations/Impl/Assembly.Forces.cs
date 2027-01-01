@@ -34,8 +34,25 @@ public partial class Assembly
 
 	// After every asset has ticked. Only sums that aren't zero are applied, as applying one wakes the body, and an idle
 	// creation should fall asleep.
+	private Vector3 _projectedAreas;
+	private float _dragScale;
 	internal void EndTick()
 	{
+		if (IsFree && !Sleeping && TireRadius <= 0 && State.LinearVelocity.LengthSquared() > 1f)
+		{
+			if (_dragScale == 0)
+			{
+				var s = Bounds.Size.Abs();
+				_projectedAreas = new Vector3(s.Y*s.Z, s.X*s.Z, s.X*s.Y);
+				var slenderness = s.MinAxisIndex();
+				_dragScale = .6125f * Math.Clamp(.6f + .55f * s[slenderness] / Math.Max(.01f,s[s.MaxAxisIndex()]), .6f, 1.15f);
+			}
+			var v = State.LinearVelocity;
+			var direction = State.Transform.Basis.Transposed() * v.Normalized();
+			var area = _projectedAreas.Dot(direction.Abs());
+			// Bound the per-step velocity change for extreme lightweight designs.
+			Force -= v * Math.Min(_dragScale * area * v.Length(), _mass * Engine.PhysicsTicksPerSecond * .12f);
+		}
 		if (IsFree && !Sleeping && float.IsFinite(WaterPhysics.Height))
 		{
 			var surface = WaterPhysics.Height;

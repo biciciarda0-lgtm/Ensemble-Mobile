@@ -106,8 +106,13 @@ func grass_cell(parent:Node3D, items:Array) -> MultiMeshInstance3D:
 	layer.name="Detail"
 	return base
 
-func _card(kind:String) -> QuadMesh:
-	var id := "atlas_"+kind
+func fixed_cards(parent:Node3D, items:Array, kind:String, distance:float)->void:
+	if items.is_empty(): return
+	var node:=_batch(parent,items,_card(kind,true),Transform3D.IDENTITY,distance+154.,false)
+	node.extra_cull_margin=12.
+
+func _card(kind:String, permanent:=false) -> QuadMesh:
+	var id := ("fixed_" if permanent else "atlas_")+kind
 	if cache.has(id): return cache[id]
 	var mesh := QuadMesh.new()
 	var height := 9.6 if kind=="pine" else 8.4
@@ -115,14 +120,14 @@ func _card(kind:String) -> QuadMesh:
 	mesh.center_offset = Vector3.UP*height*.5
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://shaders/tree_atlas.gdshader")
-	mat.set_shader_parameter("split",card_distance())
+	mat.set_shader_parameter("split",0. if permanent else card_distance())
 	mat.set_shader_parameter("atlas",load("res://assets/dev611/"+kind+".png"))
 	mesh.material = mat
 	cache[id]=mesh
 	return mesh
 
 func card_distance() -> float:
-	return [75.,115.,175.,250.][tier]
+	return [34.,40.,45.,45.][tier]
 
 func place(parent:Node3D, transforms:Array, kind:String, distance:float, far:bool=false) -> void:
 	if transforms.is_empty(): return
@@ -140,7 +145,7 @@ func place(parent:Node3D, transforms:Array, kind:String, distance:float, far:boo
 				var subset:Array=groups[id]
 				if subset.is_empty(): continue
 				var asset:=_asset(id)
-				_batch(group,subset,asset.mesh,asset.local,180.,false)
+				_batch(group,subset,asset.mesh,asset.local,136.,false)
 		return
 	var tree := kind in ["pine","broad"]
 	if far and tree:
@@ -167,17 +172,18 @@ func place(parent:Node3D, transforms:Array, kind:String, distance:float, far:boo
 		var split:float=card_distance()
 		for id in batches:
 			var asset:=_asset(id)
-			var node:=_batch(group,batches[id],asset.mesh,asset.local,split if tree else minf(distance+144.,265.),tier>=2)
+			var node:=_batch(group,batches[id],asset.mesh,asset.local,split if tree else minf(distance+144.,265.),tier>=2 and not tree)
 			if tree:
+				node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if tier>=2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				# Identical bounds and a shared GPU instance buffer. Mid cells use
 				# the imported mesh simplifications and no distant shadow pass.
-				var close_range:float=[45.,65.,90.,125.][tier]
+				var close_range:float=[17.,20.,23.,25.][tier]
 				var middle:=MultiMeshInstance3D.new()
 				middle.multimesh=node.multimesh
 				middle.custom_aabb=bounds
 				middle.lod_bias=[.09,.14,.2,.32][tier]
 				middle.visibility_range_begin=close_range
-				middle.visibility_range_end=split+56.
+				middle.visibility_range_end=split+64.
 				middle.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				group.add_child(middle)
 				node.visibility_range_end=close_range
@@ -187,5 +193,5 @@ func place(parent:Node3D, transforms:Array, kind:String, distance:float, far:boo
 		if tree:
 			var proxy:=_batch(group,items,_card(kind),Transform3D.IDENTITY,distance+144.,false)
 			proxy.custom_aabb=bounds
-			proxy.visibility_range_begin=maxf(1.,split-56.)
+			proxy.visibility_range_begin=maxf(1.,split-64.)
 			proxy.visibility_range_begin_margin=0.

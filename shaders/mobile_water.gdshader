@@ -25,8 +25,12 @@ void vertex() {
 void fragment() {
 	float t = TIME * wave_speed;
 	vec2 p = v_world_pos.xz * wave_scale;
-	float w1 = sin(p.x * 1.7 + t * 1.3 + sin(p.y * 1.1 - t * 0.6) * 0.9);
-	float w2 = cos(p.y * 2.1 - t * 1.1 + cos(p.x * 1.3 + t * 0.8) * 0.8);
+	float w1 = 0.;
+	float w2 = 0.;
+	if (length(VERTEX)<220.) {
+	w1 = sin(p.x * 1.7 + t * 1.3 + sin(p.y * 1.1 - t * 0.6) * 0.9);
+	w2 = cos(p.y * 2.1 - t * 1.1 + cos(p.x * 1.3 + t * 0.8) * 0.8);
+	}
 	float wave = 0.5 + 0.25 * (w1 + w2);
 
 	// Cheap Fresnel sky reflection tint (no expensive screen/depth texture passes on mobile)

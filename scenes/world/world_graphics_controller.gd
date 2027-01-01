@@ -68,9 +68,12 @@ func apply_profile(profile_index: int) -> void:
 		env.fog_sky_affect = 0.35
 
 	if DisplayServer.get_name() != "headless":
-		RenderingServer.directional_shadow_atlas_set_size([1024,1024,2048,4096][idx],true)
+		RenderingServer.directional_shadow_atlas_set_size([1024,1024,2048,2048][idx],true)
 		RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW if idx==3 else RenderingServer.SHADOW_QUALITY_HARD)
 	if _sun_light:
+		_sun_light.directional_shadow_blend_splits=true
+		_sun_light.shadow_normal_bias=1.4
+		_sun_light.shadow_bias=.035
 		_sun_light.shadow_blur = 1.3 if idx==3 else 1.0
 		_sun_light.directional_shadow_max_distance = SHADOW_DISTANCES[idx]
 		_sun_light.directional_shadow_mode = (
@@ -114,7 +117,7 @@ func _process(delta:float) -> void:
 	var light:=smoothstep(-.28,.36,cos(_clock*TAU/1440.)) if hour==0 else (1. if hour==1 else .0)
 	var mode:=int(Engine.get_meta("formnix_weather",0))
 	var rain:=mode==2 or (mode==0 and fmod(_clock,480.)>394.)
-	_storm=move_toward(_storm,float(rain),.045)
+	_storm=move_toward(_storm,float(rain),.015)
 	_wetness=move_toward(_wetness,float(rain),.016 if rain else .0035)
 	var gust:=1.+.21*sin(_clock*.81)+.11*sin(_clock*1.57)+_storm*.82
 	RenderingServer.global_shader_parameter_set("weather69",Vector4(light,_wetness,gust,_storm))
@@ -129,6 +132,8 @@ func _process(delta:float) -> void:
 	env.fog_aerial_perspective=0. if submerged else [.25,.45,.65,.65][maxi(0,_last_profile)]
 	env.background_energy_multiplier=(.04+.96*light)*(1.-.41*_storm)*(.25 if submerged else 1.)
 	if _sun_light:
+		var shadows:=bool(Engine.get_meta("shadows612",true)) and bool(Engine.get_meta("probe612",true)) and light>.08
+		if _sun_light.shadow_enabled!=shadows: _sun_light.shadow_enabled=shadows
 		_sun_light.light_energy=_base_light*(.085+.915*light)*(1.-.48*_storm)
 		_sun_light.light_color=Color("89b6ff").lerp(Color("fff6e5"),light)
 		_sun_light.rotation_degrees=_base_rotation+Vector3(0.,18.*sin(_clock*TAU/1440.) if hour==0 else 0.,0.)

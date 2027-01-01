@@ -68,7 +68,7 @@ window/size/sharp_corners=true
 window/stretch/aspect="expand"
 window/stretch/scale_mode="integer"
 window/vsync/vsync_mode=2
-window/vsync/vsync_mode.android=1
+window/vsync/vsync_mode.android=0
 window/vsync/vsync_mode.editor=3
 window/size/mode.editor=0
 
