@@ -2,6 +2,7 @@ shader_type spatial;
 global uniform vec4 weather69;
 render_mode cull_back, diffuse_burley, specular_schlick_ggx;
 
+uniform sampler2D canopy_map : filter_linear, repeat_disable;
 uniform sampler2D forest_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D mud_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D earth_tex : source_color, filter_linear_mipmap, repeat_enable;
@@ -63,6 +64,11 @@ void fragment() {
 	grass_col *= mix(vec3(0.86, 0.96, 0.78), vec3(1.06, 1.01, 0.84), macro2);
 
 	vec3 col = grass_col;
+	float canopy=texture(canopy_map,(v_local+1500.)/3000.).r;
+	if(canopy>.01 && quality_level>.6) {
+		vec3 litter=texture(forest_tex,uv_near*.53).rgb;
+		col=mix(col,mix(litter,grass_col*vec3(.48,.65,.37),.18+.22*macro),canopy);
+	}
 	if (quality_level>.7 && v_cam_dist<65. && w.a<.98) {
 		float h = texture(grass_pbr,uv_near).b-.8;
 		float k = 1.-smoothstep(15.,65.,v_cam_dist);
@@ -139,7 +145,7 @@ void fragment() {
 	}
 	if (quality_level > .99 && v_cam_dist < 72.0) {
 		float fine = texture(detail_map, v_world_pos.xz / 9.0).r - .5;
-		float fade_detail = 1.0-smoothstep(14.0,100.0,v_cam_dist);
+		float fade_detail = 1.0-smoothstep(14.0,72.0,v_cam_dist);
 		ALBEDO *= 1.0+fine*.32*fade_detail;
 		ROUGHNESS = clamp(ROUGHNESS+fine*.18*fade_detail,.32,1.);
 		AO *= 1.0+min(fine,0.)*.36*fade_detail;

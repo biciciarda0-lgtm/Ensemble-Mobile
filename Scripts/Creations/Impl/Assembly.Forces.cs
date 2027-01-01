@@ -49,9 +49,11 @@ public partial class Assembly
 			}
 			var v = State.LinearVelocity;
 			var direction = State.Transform.Basis.Transposed() * v.Normalized();
-			var area = _projectedAreas.Dot(direction.Abs());
+			var projected = _projectedAreas * direction.Abs();
+			// Smooth diagonal drag peaks on boxy assemblies.
+			var area = .65f * (projected.X + projected.Y + projected.Z) + .35f * projected.Length();
 			// Bound the per-step velocity change for extreme lightweight designs.
-			Force -= v * Math.Min(_dragScale * area * v.Length(), _mass * Engine.PhysicsTicksPerSecond * .12f);
+			Force -= v * Math.Min(_dragScale * area * v.Length(), _mass * Engine.PhysicsTicksPerSecond * .085f);
 		}
 		if (IsFree && !Sleeping && float.IsFinite(WaterPhysics.Height))
 		{

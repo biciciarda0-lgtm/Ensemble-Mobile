@@ -10,7 +10,7 @@ varying float cover69;
 varying float frost;
 void vertex() {
 	frost = smoothstep(78.,108.,MODEL_MATRIX[3].y-80.4);
-	cover69 = smoothstep(split-5.,split+5.,distance(CAMERA_POSITION_WORLD,MODEL_MATRIX[3].xyz));
+	cover69 = smoothstep(split-19.,split+19.,distance(MAIN_CAM_INV_VIEW_MATRIX[3].xyz,MODEL_MATRIX[3].xyz));
 
 	exposure = abs(normalize(MODEL_NORMAL_MATRIX * NORMAL).y);
 	float phase = dot(MODEL_MATRIX[3].xz,vec2(.17,.23));

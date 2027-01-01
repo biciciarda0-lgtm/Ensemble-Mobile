@@ -74,7 +74,7 @@ public partial class JetEngine : AssetHandle, ISimulationTicked, IReplicatedStat
 		{
 			var axis = -pose.Basis.Z.Normalized();
 			var forward = Math.Max(0f,Assembly.State.LinearVelocity.Dot(axis));
-			var reference = AssetId == 240 ? 60f : AssetId == 241 ? 100f : 135f;
+			var reference = AssetId == 240 ? 52f : AssetId == 241 ? 95f : 132f;
 			var efficiency = 1f / (1f + forward * forward / (reference * reference));
 			Assembly.AddForce(axis * (_spool * _force * efficiency), pose.Origin);
 		}

@@ -10,3 +10,17 @@ https://polyhaven.com/a/grass_medium_01
 https://polyhaven.com/a/tree_stump_01
 https://polyhaven.com/a/dead_tree_trunk
 Selected single variants, simplified geometry and materials.
+
+Dev6.13 ground vegetation, CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+Mesh extraction, scaling, texture resizing, custom materials and wind by FORMNIX.
+LOLIPOP — Grass pack (lowpoly, game-ready)
+https://sketchfab.com/3d-models/grass-pack-lowpoly-game-ready-422f42f618d342c6958b02613dc57403
+LOLIPOP — Grass (pack of 9 vars)
+https://sketchfab.com/3d-models/grass-pack-of-9-vars-lowpoly-game-ready-0561204a1fa14c17939300ee1108948b
+LOLIPOP — Clover
+https://sketchfab.com/3d-models/clover-game-ready-lowpoly-4f637654bdea448caa3e9503caca338d
+Mega 3D — Realistic Lowpoly Grass
+https://sketchfab.com/3d-models/realistic-lowpoly-grass-e07f59582b6342b4800ae5fe91bf6f30
+Logan S. — Low Poly Fern
+https://sketchfab.com/3d-models/low-poly-fern-f440280792f34d4cad97ca8bca8194fc
+Dev6.13 also adds four 25-view atlases rendered from the Deni S. models credited above.

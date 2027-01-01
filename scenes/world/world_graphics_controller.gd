@@ -68,18 +68,19 @@ func apply_profile(profile_index: int) -> void:
 		env.fog_sky_affect = 0.35
 
 	if DisplayServer.get_name() != "headless":
-		RenderingServer.directional_shadow_atlas_set_size([1024,1024,2048,2048][idx],true)
+		RenderingServer.directional_shadow_atlas_set_size([1024,1024,2048,4096][idx],true)
 		RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW if idx==3 else RenderingServer.SHADOW_QUALITY_HARD)
 	if _sun_light:
 		_sun_light.directional_shadow_blend_splits=true
-		_sun_light.shadow_normal_bias=1.4
-		_sun_light.shadow_bias=.035
+		_sun_light.shadow_normal_bias=.85
+		_sun_light.shadow_bias=.024
 		_sun_light.shadow_blur = 1.3 if idx==3 else 1.0
 		_sun_light.directional_shadow_max_distance = SHADOW_DISTANCES[idx]
 		_sun_light.directional_shadow_mode = (
-			DirectionalLight3D.SHADOW_ORTHOGONAL if idx <= 1 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS 
+			DirectionalLight3D.SHADOW_ORTHOGONAL if idx <= 1 else (DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if idx==3 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS)
 		)
 
+var _daylight:=-1.
 var _clock:=0.
 var _weather_step:=0.
 var _dry_color:Color
@@ -115,6 +116,9 @@ func _process(delta:float) -> void:
 		_captured=true
 	var hour:=int(Engine.get_meta("formnix_day",0))
 	var light:=smoothstep(-.28,.36,cos(_clock*TAU/1440.)) if hour==0 else (1. if hour==1 else .0)
+	if _daylight<0.: _daylight=light
+	_daylight=move_toward(_daylight,light,.018)
+	light=_daylight
 	var mode:=int(Engine.get_meta("formnix_weather",0))
 	var rain:=mode==2 or (mode==0 and fmod(_clock,480.)>394.)
 	_storm=move_toward(_storm,float(rain),.015)
@@ -127,12 +131,12 @@ func _process(delta:float) -> void:
 	var haze:=.003*_storm
 	env.fog_enabled=true
 	env.fog_density=(.079+clampf((WorldData.WATER_LEVEL-at.y)*.006,0.,.06)) if submerged else FOG_DENSITIES[maxi(0,_last_profile)]+haze
-	env.fog_sky_affect=1. if submerged else (.76 if rain else .35)
-	env.fog_light_color=Color("086577").lerp(Color("022938"),clampf((WorldData.WATER_LEVEL-at.y)/10.,0.,1.)) if submerged else Color("23364f").lerp(_dry_color,light)
+	env.fog_sky_affect=1. if submerged else lerpf(.35,.76,_storm)
+	env.fog_light_color=Color("086577").lerp(Color("022938"),clampf((WorldData.WATER_LEVEL-at.y)/10.,0.,1.)) if submerged else Color("23364f").lerp(_dry_color.lerp(Color("94a4ac"),.33*_storm),light)
 	env.fog_aerial_perspective=0. if submerged else [.25,.45,.65,.65][maxi(0,_last_profile)]
 	env.background_energy_multiplier=(.04+.96*light)*(1.-.41*_storm)*(.25 if submerged else 1.)
 	if _sun_light:
-		var shadows:=bool(Engine.get_meta("shadows612",true)) and bool(Engine.get_meta("probe612",true)) and light>.08
+		var shadows:=bool(Engine.get_meta("shadows612",true)) and bool(Engine.get_meta("probe612",true)) and light>(.065 if _sun_light.shadow_enabled else .105)
 		if _sun_light.shadow_enabled!=shadows: _sun_light.shadow_enabled=shadows
 		_sun_light.light_energy=_base_light*(.085+.915*light)*(1.-.48*_storm)
 		_sun_light.light_color=Color("89b6ff").lerp(Color("fff6e5"),light)

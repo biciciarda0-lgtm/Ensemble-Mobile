@@ -61,18 +61,21 @@ func _asset(id: String) -> Dictionary:
 func reach() -> float:
 	return [34.,55.,102.,218.][tier]
 
-func _tuft(coarse:bool) -> Mesh:
-	var key := "tuft5" if coarse else "tuft16"
+func herb(key:String, index:int, limit:float)->Mesh:
+	var id:=key+str(index)
+	if cache.has(id): return cache[id]
+	var mesh:=load("res://assets/dev613/"+id+".res") as ArrayMesh
+	var copy:=mesh.duplicate() as ArrayMesh
 	if not cache.has(key):
-		var mesh := load("res://assets/dev67/"+key+".res").duplicate() as ArrayMesh
-		var mat := ShaderMaterial.new()
-		mat.shader = load("res://shaders/meadow67.gdshader")
-		mat.set_shader_parameter("reach",reach())
-		mat.set_shader_parameter("extra_layer",not coarse)
-		mat.set_shader_parameter("breeze",[0.,.018,.033,.052][tier])
-		mesh.surface_set_material(0,mat)
-		cache[key] = mesh
-	return cache[key]
+		var mat:=ShaderMaterial.new()
+		mat.shader=preload("res://shaders/meadow67.gdshader")
+		mat.set_shader_parameter("leaf",load("res://assets/dev613/"+key+".png"))
+		mat.set_shader_parameter("reach",limit)
+		mat.set_shader_parameter("breeze",[.0,.035,.055,.07][tier])
+		cache[key]=mat
+	copy.surface_set_material(0,cache[key])
+	cache[id]=copy
+	return copy
 
 func _batch(parent:Node3D, items:Array, mesh:Mesh, local:Transform3D, limit:float, shadows:bool) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
@@ -99,58 +102,69 @@ func _batch(parent:Node3D, items:Array, mesh:Mesh, local:Transform3D, limit:floa
 	return node
 
 func grass_cell(parent:Node3D, items:Array) -> MultiMeshInstance3D:
-	var stride:int = [8,4,2,1][tier]
-	var base := _batch(parent,items.slice(0,items.size(),stride*2),_tuft(true),Transform3D.IDENTITY,reach()+31.,false)
-	# Both buffers have a stable lifetime. Only the additional layer bends away.
-	var layer := _batch(base,items.slice(0,items.size(),stride),_tuft(false),Transform3D.IDENTITY,minf(reach(),85.)+31.,false)
-	layer.name="Detail"
+	var stride:int=[6,4,2,1][tier]
+	var p:Vector3=items[0].origin
+	var seed613:=absi(hash(p))
+	var base:=_batch(parent,items.slice(0,items.size(),stride*2),herb("field",seed613%9,reach()),Transform3D.IDENTITY,reach()+32.,false)
+	if tier==0 or items.size()<2: return base
+	var close:=minf(96.,reach())
+	var dry:=sin(p.x*.024)+cos(p.z*.021)
+	var variant:=3 if dry>1.1 else 0 if dry>.4 else 6
+	var short:=_batch(base,items.slice(1,items.size(),stride*2),herb("short",variant+seed613%3,close),Transform3D.IDENTITY,close+32.,false)
+	short.name="Detail"
+	if items.size()>5:
+		_batch(base,items.slice(2,items.size(),stride*5),herb("tall",seed613%6,close),Transform3D.IDENTITY,close+32.,false)
+	if tier>=2 and items.size()>9:
+		var accent:="wild" if seed613%2==0 else "clover"
+		_batch(base,items.slice(4,items.size(),stride*13),herb(accent,seed613/2%6,48.),Transform3D.IDENTITY,80.,false)
 	return base
 
+func variant_of(t:Transform3D,kind:String)->String:
+	var p:=t.origin
+	var mix_value:=sin(p.x*.014)+cos(p.z*.017)+float(absi(hash(p))%100)*.035-1.75
+	if kind=="pine": return "Tall" if mix_value>.25 else "Pine"
+	return "Oak" if t.basis.y.length()>1.85 or mix_value>0. else "Birch"
+
 func fixed_cards(parent:Node3D, items:Array, kind:String, distance:float)->void:
-	if items.is_empty(): return
-	var node:=_batch(parent,items,_card(kind,true),Transform3D.IDENTITY,distance+154.,false)
-	node.extra_cull_margin=12.
+	var groups:={}
+	for t:Transform3D in items:
+		var id:=variant_of(t,kind)
+		if not groups.has(id): groups[id]=[]
+		groups[id].append(t)
+	for id in groups:
+		var node:=_batch(parent,groups[id],_card(id,true),Transform3D.IDENTITY,distance+154.,false)
+		node.extra_cull_margin=16.
 
 func _card(kind:String, permanent:=false) -> QuadMesh:
 	var id := ("fixed_" if permanent else "atlas_")+kind
 	if cache.has(id): return cache[id]
 	var mesh := QuadMesh.new()
-	var height := 9.6 if kind=="pine" else 8.4
-	mesh.size = Vector2.ONE*height*1.04
+	var height := 9.6 if kind in ["Pine","Tall"] else 8.4
+	mesh.size = Vector2.ONE*height*1.22
 	mesh.center_offset = Vector3.UP*height*.5
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://shaders/tree_atlas.gdshader")
 	mat.set_shader_parameter("split",0. if permanent else card_distance())
-	mat.set_shader_parameter("atlas",load("res://assets/dev611/"+kind+".png"))
+	mat.set_shader_parameter("half_height",height*.5)
+	mat.set_shader_parameter("atlas",load("res://assets/dev613/"+kind+".png"))
 	mesh.material = mat
 	cache[id]=mesh
 	return mesh
 
 func card_distance() -> float:
-	return [34.,40.,45.,45.][tier]
+	return [48.,70.,95.,120.][tier]
 
 func place(parent:Node3D, transforms:Array, kind:String, distance:float, far:bool=false) -> void:
 	if transforms.is_empty(): return
 	var group:=Node3D.new()
 	parent.add_child(group)
 	if kind=="cover":
-		_batch(group,transforms,_tuft(true),Transform3D.IDENTITY,reach()+44.,false)
 		if tier>=1:
-			var groups:={"Grass":[],"Fern":[],"Shrub":[],"Log":[],"Stump":[]}
-			for tr:Transform3D in transforms:
-				var n:=absi(hash(tr.origin))%100
-				var id:="Log" if n<2 else "Stump" if n<5 else "Shrub" if n<19 else "Fern" if n<38 else "Grass"
-				if n<63: groups[id].append(tr)
-			for id in groups:
-				var subset:Array=groups[id]
-				if subset.is_empty(): continue
-				var asset:=_asset(id)
-				_batch(group,subset,asset.mesh,asset.local,136.,false)
+			_batch(group,transforms,herb("fern",0,48.),Transform3D.IDENTITY,193.,false)
 		return
 	var tree := kind in ["pine","broad"]
 	if far and tree:
-		var canopy:=_batch(group,transforms,_card(kind),Transform3D.IDENTITY,distance+144.,false)
-		canopy.extra_cull_margin=9.
+		fixed_cards(group,transforms,kind,distance)
 		return
 	var variants:Array = {"pine":["Pine","Tall"],"broad":["Oak","Birch"],"rock":["Rock_Medium_2","Rock_Medium_1","Rock_Medium_3"]}[kind]
 	var cells:Dictionary={}
@@ -164,11 +178,11 @@ func place(parent:Node3D, transforms:Array, kind:String, distance:float, far:boo
 		var batches:Dictionary={}
 		for t:Transform3D in items:
 			bounds=bounds.expand(t.origin)
-			var id:String=variants[absi(hash(t.origin))%mini(variants.size(),tier+1)]
+			var id:String=variant_of(t,kind) if tree else variants[absi(hash(t.origin))%mini(variants.size(),tier+1)]
 			if not batches.has(id): batches[id]=[]
 			batches[id].append(t)
 		# Shared bounds make all variants and the fallback switch at the same point.
-		bounds=bounds.grow(7.).expand(bounds.end+Vector3.UP*16.)
+		bounds=bounds.grow(14.).expand(bounds.end+Vector3.UP*27.)
 		var split:float=card_distance()
 		for id in batches:
 			var asset:=_asset(id)
@@ -177,7 +191,7 @@ func place(parent:Node3D, transforms:Array, kind:String, distance:float, far:boo
 				node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if tier>=2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				# Identical bounds and a shared GPU instance buffer. Mid cells use
 				# the imported mesh simplifications and no distant shadow pass.
-				var close_range:float=[17.,20.,23.,25.][tier]
+				var close_range:float=[22.,32.,46.,60.][tier]
 				var middle:=MultiMeshInstance3D.new()
 				middle.multimesh=node.multimesh
 				middle.custom_aabb=bounds
@@ -189,9 +203,9 @@ func place(parent:Node3D, transforms:Array, kind:String, distance:float, far:boo
 				node.visibility_range_end=close_range
 				node.lod_bias = [.3,.5,.8,1.5][tier]
 				node.custom_aabb=bounds
-				node.visibility_range_end_margin=0.
-		if tree:
-			var proxy:=_batch(group,items,_card(kind),Transform3D.IDENTITY,distance+144.,false)
-			proxy.custom_aabb=bounds
-			proxy.visibility_range_begin=maxf(1.,split-64.)
-			proxy.visibility_range_begin_margin=0.
+				node.visibility_range_end_margin=4.
+				middle.visibility_range_begin_margin=4.
+				var proxy:=_batch(group,batches[id],_card(id),Transform3D.IDENTITY,distance+144.,false)
+				proxy.custom_aabb=bounds
+				proxy.visibility_range_begin=maxf(1.,split-64.)
+				proxy.visibility_range_begin_margin=3.

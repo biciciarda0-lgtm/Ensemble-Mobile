@@ -54,6 +54,11 @@ func _ready() -> void:
 			b.toggled.connect(_probe.bind(kind))
 			buttons.add_child(b)
 			_buttons.append(b)
+	var diff:=CheckButton.new()
+	diff.text="Otomatik diferansiyel"
+	diff.button_pressed=bool(Engine.get_meta("diff613",true))
+	diff.toggled.connect(func(on:bool): Engine.set_meta("diff613",on))
+	stack.add_child(diff)
 	var copy:=Button.new()
 	copy.text="Kayıtları kopyala"
 	copy.pressed.connect(_copy610)
@@ -100,6 +105,9 @@ func _process(delta: float) -> void:
 	if OS.has_feature("android"):
 		_update_android_rate()
 	_capture610(Time.get_ticks_usec())
+	if delta>.12 and _previous_us>_stall_next:
+		_stall_next=_previous_us+3000000
+		record610("STALL613 dt=%.3f physics_ticks=%d max_steps=%d"%[delta,Engine.physics_ticks_per_second,Engine.max_physics_steps_per_frame])
 	if not _enabled:
 		return
 	var now := Time.get_ticks_usec()
@@ -214,13 +222,15 @@ func record610(event:String)->void:
 	_events.append("%d %s"%[Time.get_ticks_msec(),event])
 	print(event)
 
+var _stall_next:=0
 var _plateau:=0
 var _period:=0.
 var _last_vote:=0
 func _capture610(now:int)->void:
 	var ms:=(now-_previous_us)*.001
 	_previous_us=now
-	if ms>2000. or _baseline_ms==0.:
+	if ms>2000. or _baseline_ms==0. or now<1000000:
+		_plateau=0
 		_baseline_ms=clampf(ms,8.,33.)
 		return
 	var request:=int(Engine.get_meta("requested_fps",0))
@@ -228,9 +238,16 @@ func _capture610(now:int)->void:
 		_plateau=(_plateau+1) if absf(ms-_period)<2. else 1
 		_period=ms
 		if _plateau>=15 and now-_last_vote>12000000:
+			var rid613:=get_viewport().get_viewport_rid()
+			var cpu613:=RenderingServer.viewport_get_measured_render_time_cpu(rid613)
+			var gpu613:=RenderingServer.viewport_get_measured_render_time_gpu(rid613)
+			var physics613:=Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000.
+			record610("PACE613 cpu=%.2f gpu=%.2f physics=%.2f cap=%d thermal=%s"%[cpu613,gpu613,physics613,Engine.max_fps,_policy.getThermal() if _policy else -1])
 			_last_vote=now
 			record610("PACE612 stable_ms=%.2f requested=%d actual_hz=%.1f vs=%d"%[ms,request,DisplayServer.screen_get_refresh_rate(),DisplayServer.window_get_vsync_mode()])
-			if OS.has_feature("android") and DisplayServer.screen_get_refresh_rate()+1.<(120 if request==0 else request): _requested=-1
+			if OS.has_feature("android") and maxf(physics613,maxf(cpu613,gpu613))<ms*.82:
+				_requested=-1
+				if Engine.max_fps>0 and (request==0 or Engine.max_fps<request): Engine.max_fps=request
 	else: _plateau=0
 	var spike:=ms>maxf(19.,_baseline_ms*1.55)
 	_baseline_ms=lerpf(_baseline_ms,minf(ms,_baseline_ms*1.25),.065)
@@ -253,4 +270,4 @@ func _capture610(now:int)->void:
 	_heap=heap
 
 func _copy610()->void:
-	DisplayServer.clipboard_set("FORMNIX Dev6.12\n"+"\n".join(_events))
+	DisplayServer.clipboard_set("FORMNIX Dev6.13\n"+"\n".join(_events))

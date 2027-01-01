@@ -253,6 +253,8 @@ public static class MobileGraphicsSettings
 			Engine.Singleton.SetMeta("requested_fps", FpsLimit);
 		var limit = android ? FrameLimit(FpsLimit, DisplayServer.ScreenGetRefreshRate(),
 			DisplayServer.WindowGetVsyncMode() == DisplayServer.VSyncMode.Enabled) : FpsLimit;
+		if (android && Engine.MaxPhysicsStepsPerFrame < 8)
+			Engine.MaxPhysicsStepsPerFrame = 8;
 		if (limit != Engine.MaxFps) Engine.MaxFps = limit;
 	}
 

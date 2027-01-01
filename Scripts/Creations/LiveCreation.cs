@@ -200,7 +200,7 @@ public partial class LiveCreation : Node3D
 		foreach (var assembly in _assemblies)
 			if (!assembly.IsKilled)
 			{
-				assembly.UpdateTireContact();
+				if (!assembly.Sleeping || !_parked.Contains(assembly.ControlGroup)) assembly.UpdateTireContact();
 				assembly.EndTick();
 			}
 

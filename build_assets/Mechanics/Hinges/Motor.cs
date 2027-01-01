@@ -116,7 +116,7 @@ public partial class Motor : DrivenHinge, ITelemetrySource, IDriveConstraint
 
 		if (tick.IsResuming || isDirectionChanged) _applied = 0;
 		var ratio = 1f;
-		if (SteeringBody is { IsKilled: false } chassis && !Head.Assembly.IsDrivePort &&
+		if (SteeringBody is { IsKilled: false } chassis && !Head.Assembly.IsDrivePort && Engine.Singleton.GetMeta("diff613", true).AsBool() &&
 			(tick.Input.IsPressed(Key.A) || tick.Input.IsPressed(Key.D)))
 		{
 			var state = chassis.State;
@@ -125,9 +125,9 @@ public partial class Motor : DrivenHinge, ITelemetrySource, IDriveConstraint
 			velocity -= up * velocity.Dot(up);
 			// Relative path speed at this axle follows measured yaw, including reverse.
 			var local = (up * state.AngularVelocity.Dot(up)).Cross(Head.Assembly.State.Transform.Origin - state.Transform.Origin);
-			ratio = Math.Clamp(1f + local.Dot(velocity) / Math.Max(4f,velocity.LengthSquared()), .76f, 1.16f);
+			ratio = Math.Clamp(1f + local.Dot(velocity) / Math.Max(3f,velocity.LengthSquared()), .74f, 1.18f);
 		}
-		_turnRatio = Mathf.MoveToward(_turnRatio, ratio, (float)tick.Delta * 1.6f);
+		_turnRatio = Mathf.MoveToward(_turnRatio, ratio, (float)tick.Delta * 2.1f);
 		var targetSpeed = Direction * Speed * _turnRatio;
 		TargetRpm = targetSpeed * 60 / MathF.Tau;
 		MeasuredRpm = spin * 60 / MathF.Tau;

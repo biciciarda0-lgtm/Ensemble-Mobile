@@ -200,6 +200,8 @@ func apply_graphics_profile(view_dist: float, lod0_dist: float, lod1_dist: float
 	MAX_FOLIAGE_REGIONS = 74 if _ultra else 48
 	MAX_VISUAL_CHUNKS = 225 if _ultra else _regular_cap
 	if changed:
+		_pending_grass.clear()
+		_pending_regions.clear()
 		for entry in _vis_chunks.values():
 			if entry.has("patches"): _clear_meadow(entry)
 		for item in _foliage_regions.values():
@@ -293,6 +295,7 @@ func _init_shared_resources() -> void:
 	var terrain_shader := load("res://shaders/open_world_terrain.gdshader") as Shader
 	_terrain_mat = ShaderMaterial.new()
 	_terrain_mat.shader = terrain_shader
+	_terrain_mat.set_shader_parameter("canopy_map",load("res://assets/dev613/canopy.png"))
 	if DisplayServer.get_name() != "headless":
 		_set_surface_maps(_grove.tier)
 	_terrain_mat.set_shader_parameter("quality_level", 0.5)
@@ -461,9 +464,9 @@ func _service_greenery(start:int) -> void:
 				old.node.visible=false
 				old.node.queue_free()
 				_apply_foliage_data(old.data)
-	for i in 3:
+	for i in 2:
 		if _pending_grass.is_empty(): break
-		if (i>0 or _frame_counter%3!=0) and Time.get_ticks_usec()-start>2200: break
+		if (i>0 or _frame_counter%3!=0) and Time.get_ticks_usec()-start>1750: break
 		var job:Array=_pending_grass.pop_front()
 		if not is_instance_id_valid(job[0]): continue
 		var parent=instance_from_id(job[0])
@@ -534,7 +537,7 @@ func _process(delta: float) -> void:
 	if _stream_timer >= 0.35:
 		var focus:=_collect_visual_focus()
 		var movement:=focus-_previous_focus
-		_ahead=(movement*1.38/_stream_timer).limit_length(68.) if movement.length_squared()<3600. else Vector2.ZERO
+		_ahead=(movement*1.85/_stream_timer).limit_length(96.) if movement.length_squared()<3600. else Vector2.ZERO
 		_previous_focus=focus
 		_stream_timer = 0.0
 		_update_visual_streaming()
@@ -1042,6 +1045,10 @@ func _compute_visual_chunk_data(key: Vector2i, lod: int) -> Dictionary:
 		"patches": _cached_meadow(key,grid_v,grass_cells,row) if lod==0 else {}}
 
 # Sample the rendered triangles. Reuse their heights and road mask without extra noise calls.
+static func canopy(p:Vector3)->int:
+	var row:String=Forest613.COVER[clampi(floori((p.z+1500.)*.1),0,299)]
+	return row.unicode_at(clampi(floori((p.x+1500.)*.1),0,299))-48
+
 static func _meadow(key: Vector2i, grid: PackedVector3Array, mask: PackedByteArray, row: int) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 46159 + key.x*991 + key.y*173
@@ -1053,12 +1060,16 @@ static func _meadow(key: Vector2i, grid: PackedVector3Array, mask: PackedByteArr
 				continue
 			var a := grid[i]
 			if absf(a.y-grid[i+row+1].y)>2.7: continue
+			var shade:=canopy(a)
+			if shade>=9: continue
 			var cell := Vector2i(x/10,z/10)
 			for j in 3:
+				if shade>0 and rng.randi_range(0,8)<shade: continue
 				var u := rng.randf()
 				var v := rng.randf()
 				var p := a*(1-maxf(u,v))+grid[i+row+1]*minf(u,v)
 				p += grid[i+1 if u>v else i+row]*absf(u-v)
+				if canopy(p)>=9: continue
 				if mask[i]+mask[i+1]+mask[i+row]+mask[i+row+1] < 4:
 					var road := WorldData._get_road_info_raw(p.x,p.z)
 					if road.x<road.y*.5+2. or p.y<WorldData.WATER_LEVEL+.4 or WorldData.is_in_build_hub(p.x,p.z) or WorldData.is_in_industrial_zone(p.x,p.z): continue
@@ -1139,15 +1150,18 @@ func _worker_build_foliage(key: Vector2i) -> void:
 
 var _stands:Resource=load("res://assets/dev611/stands.res") if ResourceLoader.exists("res://assets/dev611/stands.res") else null
 
-const Forest612=preload("res://scenes/world/forest612.gd")
-func _partition612(data:Dictionary,key:Vector2i)->Dictionary:
-	var flags:PackedByteArray=Forest612.DATA[key.x*15+key.y].hex_decode()
+const Forest613=preload("res://scenes/world/forest613.gd")
+func _partition613(data:Dictionary,key:Vector2i)->Dictionary:
+	var flags:PackedByteArray=Forest613.DATA[key.x*15+key.y].hex_decode()
 	var n:=0
 	for group in ["pines","broads"]:
 		var near:Array[Transform3D]=[]
 		var fixed:Array[Transform3D]=[]
 		for t:Transform3D in data[group]:
-			if (flags[n>>3] & (1<<(n%8)))!=0: near.append(t)
+			var size:=t.basis.y.length()
+			var target:=clampf(size*1.4, .49, 25./(9.6 if group=="pines" else 8.4))
+			t.basis=t.basis.scaled(Vector3.ONE*target/maxf(size,.001))
+			if n/8<flags.size() and (flags[n>>3] & (1<<(n%8)))!=0: near.append(t)
 			else: fixed.append(t)
 			n+=1
 		data[group]=near
@@ -1160,8 +1174,8 @@ func _scatter(key: Vector2i, include_cover:=true) -> Dictionary:
 		if _stands.has_meta(name_key):
 			var data:Dictionary=bytes_to_var(_stands.get_meta(name_key))
 			if not include_cover: data.erase("cover")
-			return _partition612(data,key)
-	return _partition612(_generate_scatter(key,include_cover),key)
+			return _partition613(data,key)
+	return _partition613(_generate_scatter(key,include_cover),key)
 
 func _generate_scatter(key:Vector2i,include_cover:=true) -> Dictionary:
 	var min_x := -WorldData.HALF_SIZE + float(key.x) * WorldData.CHUNK_SIZE
@@ -1435,7 +1449,8 @@ var _regular_cap := 85
 func _attach_props(tile: Node3D, key: Vector2i) -> void:
 	var region := Vector2i(key.x >> 2, key.y >> 2)
 	if not _scatters.has(region):
-		_scatters[region] = _scatter(region,false)
+		var local:=_scatter(region,false)
+		_scatters[region]={"pines":local.pines,"broads":local.broads,"rocks":local.rocks,"cacti":local.cacti}
 	var data: Dictionary = _scatters[region]
 	var body: StaticBody3D
 	for kind in ["pines","broads","rocks","cacti"]:
@@ -1543,7 +1558,7 @@ func _cached_meadow(key:Vector2i, grid:PackedVector3Array, mask:PackedByteArray,
 	if hit != null: return hit
 	var patches := _meadow(key,grid,mask,row)
 	_patch_lock.lock()
-	if _patch_cache.size()>=24: _patch_cache.erase(_patch_cache.keys()[0])
+	if _patch_cache.size()>=18: _patch_cache.erase(_patch_cache.keys()[0])
 	_patch_cache[key]=patches
 	_patch_lock.unlock()
 	return patches
@@ -1591,7 +1606,10 @@ func set_visual_probe(kind:String,active:bool) -> void:
 
 func _dress(region: Node3D, data: Dictionary) -> void:
 	var count:int=[45,90,160,230][_grove.tier]
-	var tufts:Array=data.get("cover",[]).slice(0,count)
+	var tufts:Array=[]
+	for tr:Transform3D in data.get("cover",[]):
+		if canopy(tr.origin)<9: tufts.append(tr)
+		if tufts.size()>=count: break
 	if not tufts.is_empty():
 		var cover:=Node3D.new()
 		cover.name="Understory"

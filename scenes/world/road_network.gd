@@ -81,7 +81,7 @@ func _build_roads() -> void:
 	for id in ["asphalt","dirt"]:
 		var mi := MeshInstance3D.new()
 		mi.name = "AsphaltRoads" if id=="asphalt" else "DirtTrails"
-		mi.mesh = load("res://assets/dev611/asphalt.res" if id=="asphalt" else "res://assets/dev67/dirt.res")
+		if DisplayServer.get_name()!="headless": mi.mesh = load("res://assets/dev611/asphalt.res" if id=="asphalt" else "res://assets/dev67/dirt.res")
 		mi.material_override = _asphalt_mat if id=="asphalt" else _dirt_mat
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.visibility_range_end = 1900.0 if id=="asphalt" else 1400.0
@@ -152,7 +152,7 @@ func _rail(a:Vector3,b:Vector3) -> void:
 	for t:float in [0.,.333333,.5,.666667,1.]:
 		var point:=a.lerp(b,t)
 		var lane:=WorldData._get_road_info_raw(point.x,point.z)
-		if lane.x<lane.y*.40: return
+		if lane.x<lane.y*.44: return
 	var h:=Vector3.UP*.78
 	spans.append_array(PackedVector3Array([a,b,a+h,b,b+h,a+h]))
 	var basis:=Basis.looking_at(b-a)*Basis.from_scale(Vector3(.18,1.15,a.distance_to(b)+.04))

@@ -33,6 +33,17 @@ public final class FramePolicy {
                 float target = fps<=0 ? highest : Math.min(fps,highest);
                 WindowManager.LayoutParams flags = window.getAttributes();
                 float preference = match>0 ? match : highest;
+                // For a software cap prefer a clean multiple at native resolution.
+                if (fps>0 && match==0) {
+                    float multiple=0;
+                    for (Display.Mode mode : screen.getSupportedModes()) {
+                        if (mode.getPhysicalWidth()!=current.getPhysicalWidth() ||
+                            mode.getPhysicalHeight()!=current.getPhysicalHeight()) continue;
+                        float rate=mode.getRefreshRate();
+                        if (Math.abs(rate - Math.round(rate/fps)*fps)<.51f) multiple=Math.max(rate,multiple);
+                    }
+                    if (multiple>0) preference=multiple;
+                }
                 int chosen = 0;
                 for (Display.Mode mode : screen.getSupportedModes()) {
                     if (mode.getPhysicalWidth()==current.getPhysicalWidth() &&
