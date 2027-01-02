@@ -1,0 +1,155 @@
+FORMNIX Dev6.15 • 2 Ocak 2027 • GPT_1 • geriye dönük çalışma kaydı
+Temel 930e453c08041d95004a9ae0fa89e5635c0abfa5
+Ara 93fc5e8210422aec0854b90a9f3f8910dc427c12
+Son 741ad627c575832f5042b7f33b5910a05168faca • alpha-0.6.0-dev615-test
+44 dosya. https://github.com/biciciarda0-lgtm/Ensemble-Mobile/compare/930e453...741ad62
+APK https://github.com/biciciarda0-lgtm/Ensemble-Mobile/actions/runs/53192652512/artifacts/18422193049
+Test ve oturum https://github.com/biciciarda0-lgtm/Ensemble-Mobile/actions/runs/53192652552
+Derleme geçti. Cihaz geri bildirimi performans hedefine ulaşılmadığını gösterdi. 1080p düşükte Bitki açık 53 ve kapalı 105 FPS bildirildi. Bu kontrol kaya ve kaktüsleri de etkiliyor.
+Planın kısa durum dökümü. U uygulanmış veya mevcut, K kısmi, A açık, T test veya cihaz karşılaştırması bekliyor. U tek başına cihazda doğrulama anlamına gelmez.
+
+01–10 Dünya
+1. U 27.808 ağaçtan 19.466 kaldı
+2. U Bölge başına orantılı kota
+3. U Sabit tohumla yoğunluk dağılımı korundu
+4. U Çok dik zeminler elendi
+5. K Sınır ve eğimle 1.037 kalıcı kart seçildi. Gerçek erişilebilirlik analizi yok
+6. U Geri kalan 18.429 ağaç mesafeli LOD adayı
+7. K Biyom filtresi var, tür dağılımı kısmen önceki veriye bağlı
+8. U Çöl yüksekliğinin tek başına kar üretmesi engellendi
+9. K Kuzey ve yükseklik kullanılıyor
+10. U Boy farkları korundu
+11–20 Modeller
+11. U Seçilen yüzeylerde 207.182 üçgen 103.611'e indi
+12. U Yaprak indeksleri sadeleştirildi
+13. K Dallar genel geometriyle sadeleştirildi
+14. U Yakın model
+15. U Orta model
+16. K Uygun alt ağlarda ek uzak LOD
+17. U Uzak kartlar
+18. T 3D düğmesiyle karşılaştırma mevcut, maliyet sahneye bağlı
+19. K Geçişte piksel dağıtımı var
+20. K Ortak renklendirme tam eşleşmeyi garanti etmiyor
+21–30 Ağaç çizimi
+21. K Özel yakın türler uzakta değişebilir
+22. T Kart çizgilenmesi
+23. T Gece beyazlığı
+24. K Yaprak shader maliyeti sürüyor
+25. U Basit gövde silindirleri
+26. K Dinamik grup yeniden kuruluyor
+27. U Sabit grup korunuyor
+28. U Materyal önbelleği
+29. U Orman altı karartısı
+30. U 1024 piksel yoğunluk haritası
+31–40 Gölge
+31. U Yumuşak dip izi
+32. U Alt yaprak karartısı
+33. K Tepe içi karartı yaklaşık
+34. K Kart ve modelde ortak alt ton
+35. U Orman kenarı yumuşatıldı
+36. T Gece seviyesi
+37. T Yüzer gövde kontrolü
+38. A Ayrı gölge vekili
+39. K Yakın gölge ve sabit karartı
+40. T Kamera açısı hatası
+41–50 Görünürlük
+41. K Grup sınırları değişti
+42. K Kamera dışı eleme grup düzeyinde
+43. U 40 m hücreler
+44. K Mevcut sırt örtücüleri
+45. U Gölge yakın gruplarla sınırlı
+46. T Çizim çağrısı azalması
+47. K Geometri azaldı, toplam ekran yükü değişken
+48. K Shader dalları
+49. A Üst üste piksel maliyeti
+50. U Arazi LOD mesafeleri incelendi
+51–60 Mobil
+51. K Kuyruklar karelere dağıtılıyor
+52. K Ot konumları kaydırıldı
+53. K Kullanılmayan model ayıklandı
+54. T Bellek ölçümü cihaz gerektiriyor
+55. U Android oyun kategorisi
+56. U Eski isGame alanı
+57. U Game Mode sorgusu
+58. A ADPF performans oturumu
+59. T Xiaomi otomatik tanıma üreticiye bağlı
+60. T Diğer üreticiler
+61–70 Zamanlama
+61. U Yenileme tercihi
+62. K Geçersiz yüzey kontrolü
+63. T VSync reddi
+64. T FPS kilitleri
+65. K Sınırlı tekrar denemesi
+66. U Termal durum
+67. U Viewport GPU sayacı
+68. U İstek ve sınır göstergesi
+69. A Donanım saatleri
+70. T Arka plandan dönüş
+71–80 Araçlar
+71. K Yedi şablon ve başlangıç aracı ayarlandı, şasi baştan yapılmadı
+72. K Sürüş ayarları
+73. A Ağırlık merkezlerinin ayrı kalibrasyonu
+74. K RPM ve tork değişti
+75. T Şaft ve diferansiyel
+76. U Süspansiyon ayarları
+77. T Jetsiz hızlanma
+78. U Genel km/sa sınırı bulunmadı, motor devir sınırı korundu
+79. K Mevcut sürükleme ve güç hesabı
+80. T Farklı jet kuvvetleri
+81–90 Fizik
+81. U Çoklu jette azalan verim
+82. T Otomatik diferansiyel
+83. T İki servo yönü
+84. T Eski servo kaydı
+85. K Takılma araştırması sürdü
+86. U 14.777 noktada 1.075 yanlış yüzey eşleşmesi testte sıfıra indi
+87. U Yol yakınında hassas sorgu
+88. U Temas malzemesi telemetrisi
+89. T Kot farkları için sürüş gerekli
+90. U Hızlı cisimler için ara örnek
+91–100 Ağ
+91. U 512 kaya şekli önbelleği ve karo dizini
+92. K Gövde yükü
+93. T 60/90/120 Hz karşılaştırması
+94. T Şablon hızlanma ve fren
+95. U Misafir sürüş izni
+96. K Ortak düzenleme
+97. K Blok yerleştirme izni
+98. T Ekleme ve silme eşleşmesi
+99. K Kontrolcü seçimi
+100. T Koltuk eşleşmesi
+101–110 Kayıt
+101. K Oyuncu kontrolü
+102. T İki istemci araç kontrolü
+103. K DTLS hata kaydı, neden kesinleşmedi
+104. U İsim etiketinde UUID kaldırıldı
+105. U Sağlıklı yedek koruması
+106. U Sürüm, vektör, parça doğrulaması
+107. U Yazma ve yükleme kilidi
+108. U Yinelenen kayıt engeli
+109. K Canlı parça kimliğiyle yeniden yükleme
+110. K Bozuk yapılar reddediliyor
+111–120 Arayüz
+111. U Eksik parça varsa yapı reddediliyor
+112. K Geri alma istisnaları sürüyor
+113. T Gerçek eski kayıt
+114. K Oturum sonrası sahiplik kontrolü
+115. U Dokunma sonunda kayıt
+116. K Tek parmak takibi
+117. K Atıl kanal değişkeni çıkarıldı
+118. K Atıl kanal işlevi çıkarıldı
+119. U Oak8 yedek kayıtları Android üretiminden çıkarıldı
+120. K Eski iş akışları incelendi
+121–132 Teslim
+121. U Dev6.15 test kimliği
+122. U Derleme bağımlılıkları CI üzerinde çalıştı
+123. K Fazladan otomasyonlar sınırlandı
+124. U ZIP 193.261.327 bayt
+125. U Bu sürüm raporu
+126. K Büyük eğreltiler kullanıldı, ayrı çalı modeli yok
+127. U Dar orman patikası
+128. U Minimap yüzey renkleri
+129. U Yüke duyarlı motor sesi
+130. U Kütleye göre sınırlı yay düzeltmesi
+131. K Uzak ve uyuyan gövde tahmini
+132. U Lastik malzemesi ses seçimine bağlandı
