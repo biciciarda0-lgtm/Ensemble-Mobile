@@ -46,8 +46,13 @@ public final class FramePolicy {
                 }
                 Window window = activity.getWindow();
                 View root = window.getDecorView();
-                if (!root.isAttachedToWindow() || !root.isShown() || activity.isDestroyed()) {
+                if (!activity.hasWindowFocus() || !root.isAttachedToWindow() || !root.isShown() || activity.isDestroyed()) {
                     Log.i("EnsembleHz", "Deferred refresh request while surface is detached");
+                    return;
+                }
+                // Avoid changing display mode while Android is rebuilding the swapchain.
+                if (Build.VERSION.SDK_INT >= 30 && !hasSurface(root)) {
+                    Log.i("EnsembleHz", "Deferred display change until surface creation");
                     return;
                 }
                 Display screen = root.getDisplay();
@@ -96,7 +101,21 @@ public final class FramePolicy {
             } catch (RuntimeException e) { Log.w("EnsembleHz","Display preference unavailable",e); }
         });
     }
+    private static boolean hasSurface(View v) {
+        if (!v.isAttachedToWindow() || !v.isShown()) return false;
+        if (v instanceof SurfaceView) {
+            Surface surface = ((SurfaceView)v).getHolder().getSurface();
+            return surface != null && surface.isValid();
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup)v;
+            for (int i=0; i<group.getChildCount(); i++)
+                if (hasSurface(group.getChildAt(i))) return true;
+        }
+        return false;
+    }
     private static boolean vote(View v,float hz) {
+        if (!v.isAttachedToWindow() || !v.isShown()) return false;
         if(v instanceof SurfaceView) {
             Surface s=((SurfaceView)v).getHolder().getSurface();
             if (s == null || !s.isValid()) {

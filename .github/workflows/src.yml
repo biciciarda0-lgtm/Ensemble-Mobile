@@ -4,7 +4,7 @@ on:
   push:
     branches-ignore:
       - collaboration-test
-      - alpha-0.6.0-dev617-test
+      - alpha-0.6.0-dev618-test
       - alpha-0.6.0-dev616-test
       - alpha-0.6.0-dev610-test
       - alpha-0.6.0-dev54-test

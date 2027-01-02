@@ -193,3 +193,28 @@ func place(parent: Node3D, transforms: Array, kind: String, distance: float, far
 			var margin:=radius+9.
 			mid.visibility_range_end=card_distance()+margin
 			proxy.visibility_range_begin=maxf(1.,card_distance()-margin)
+
+# Worker-only prefetch. Never mutate the shared material cache off thread.
+func warm_region(data: Dictionary) -> Array:
+	var ids := {}
+	for group in ["pines","broads","pines_fixed","broads_fixed","rocks","cacti"]:
+		var kind := "pine" if group.begins_with("pine") else "broad" if group.begins_with("broad") else "rock" if group=="rocks" else "cactus"
+		for t:Transform3D in data[group]:
+			var id := variant_of(t,kind)
+			if id=="Oak8": id="Oak7"
+			if kind in ["pine","broad"]:
+				ids[id+"Card"]=true
+				if group.ends_with("_fixed"): continue
+				ids[id+"Mid"]=true
+				var cell := Vector2i(floori(t.origin.x/40.),floori(t.origin.z/40.))
+				if absi(hash(cell))%11==0: ids["Beech" if kind=="broad" else "Spruce"]=true
+				if kind=="pine" and t.origin.z < -550. and t.origin.y > 90.: ids.Snow=true
+			ids[id]=true
+	var paths := {}
+	for id in ids:
+		var mesh := MODELS.get_meta(id) as ArrayMesh
+		for i in mesh.get_surface_count():
+			paths[mesh.surface_get_name(i).left(-1)] = true
+	var textures := []
+	for path in paths: textures.append(load("res://assets/dev614/"+path))
+	return textures

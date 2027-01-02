@@ -117,6 +117,8 @@ func _ready() -> void:
 	WorldData.ensure_roads()
 	_regular_cap = MAX_VISUAL_CHUNKS
 	_init_shared_resources()
+	if DisplayServer.get_name() != "headless":
+		_active_task_ids.append(WorkerThreadPool.add_task(_warm_herbs))
 
 	_chunks_root = Node3D.new()
 	_chunks_root.name = "TerrainChunks"
@@ -204,6 +206,9 @@ func apply_graphics_profile(view_dist: float, lod0_dist: float, lod1_dist: float
 	if changed or not is_equal_approx(_foliage_distance,minf(foliage_dist,[225.,310.,400.,490.][tier])):
 		_pending_grass.clear()
 		_pending_regions.clear()
+		for build in _tree_builds.values():
+			if is_instance_valid(build.layer): build.layer.queue_free()
+		_tree_builds.clear()
 		for entry in _vis_chunks.values():
 			if entry.has("patches"): _clear_meadow(entry)
 		for key in _foliage_regions:
@@ -262,7 +267,8 @@ func get_perf_stats() -> Dictionary:
 		"inflight_jobs": inflight,
 		"ready_jobs": queued_phys + queued_vis + queued_fol,
 		"grass_queue":_pending_grass.size(),
-		"tree_queue":_pending_regions.size(),
+		"tree_queue":_pending_regions.size()+_tree_builds.size(),
+		"detail_us":_detail_us,
 		"phys_tiles_queued": queued_phys,
 		"vis_chunks_queued": queued_vis,
 		"fol_regions_queued": queued_fol,
@@ -290,8 +296,7 @@ func _init_shared_resources() -> void:
 	var terrain_shader := load("res://shaders/open_world_terrain.gdshader") as Shader
 	_terrain_mat = ShaderMaterial.new()
 	_terrain_mat.shader = terrain_shader
-	_terrain_mat.set_shader_parameter("shade_map",load("res://assets/dev614/shade615.png"))
-	_terrain_mat.set_shader_parameter("canopy_map",load("res://assets/dev613/canopy.png"))
+	_terrain_mat.set_shader_parameter("shade_map",load("res://assets/dev614/shade618.png"))
 	if DisplayServer.get_name() != "headless":
 		_set_surface_maps(_grove.tier)
 	_terrain_mat.set_shader_parameter("quality_level", 0.5)
@@ -394,12 +399,34 @@ func _prebuild_hub() -> void:
 	# Guarantee immediate surrounding physics ring is ready on frame 0
 	ensure_ground_ready(Vector3.ZERO)
 
+# Keep strong references across profile switches. Load resources on workers;
+# creating meshes, materials and scene nodes stays on the main thread.
+var _herb_sources: Array = []
+var _tree_builds: Dictionary = {}
+var _detail_us := PackedInt64Array([0,0,0,0,0,0])
+
+func _warm_herbs() -> void:
+	var sources := []
+	var families := {"field":9,"short":9,"fern":1,"wild":6,"clover":6,"tall":6}
+	for family in families:
+		sources.append(load("res://assets/dev613/"+family+".png"))
+		for i in families[family]:
+			sources.append(load("res://assets/dev613/"+family+str(i)+".res"))
+	_mutex.lock()
+	if not _shutting_down: _herb_sources = sources
+	_mutex.unlock()
+
 var _pending_grass:Array[Array]=[]
 var _pending_regions:Dictionary={}
 var _previous_focus:=Vector2.INF
 var _ahead:=Vector2.ZERO
 
 func _service_greenery(start:int) -> void:
+	var section := Time.get_ticks_usec()
+	if not _tree_builds.is_empty() and (section-start<1450 or _frame_counter%4==0):
+		_step_tree_build(section)
+	_detail_us[3] = Time.get_ticks_usec()-section
+	section = Time.get_ticks_usec()
 	# Do not invalidate resident foliage until its replacement can be attached.
 	if not _pending_regions.is_empty() and (Time.get_ticks_usec()-start<1400 or _frame_counter%11==0):
 		var k:Vector2i=_pending_regions.keys()[0]
@@ -410,11 +437,19 @@ func _service_greenery(start:int) -> void:
 				_foliage_regions.erase(k)
 				_apply_foliage_data(old.data)
 				old.node.queue_free()
+				_detail_us[4] = Time.get_ticks_usec()-section
 				return
 			var focus:=_collect_visual_focus()
 			var far:=minf(_region_distance(k,focus+_ahead),_region_distance(k,focus))>_grove.card_distance()+52.
 			if far!=old.far or old.get("cards_only",true)!=(far or not _allow_3d):
 				_switch_trees(old,far)
+	_detail_us[4] = Time.get_ticks_usec()-section
+	if _pending_grass.is_empty(): return
+	_mutex.lock()
+	var warm := not _herb_sources.is_empty()
+	_mutex.unlock()
+	if not warm and DisplayServer.get_name()!="headless": return
+	section = Time.get_ticks_usec()
 	for i in 1:
 		if _pending_grass.is_empty(): break
 		if (i>0 or _frame_counter%3!=0) and Time.get_ticks_usec()-start>1750: break
@@ -424,8 +459,10 @@ func _service_greenery(start:int) -> void:
 		if not is_instance_valid(parent) or parent.is_queued_for_deletion(): continue
 		var cells:Dictionary=job[1]
 		cells[job[2]]=_grove.grass_cell(parent,job[3])
+	_detail_us[5] = Time.get_ticks_usec()-section
 
 func _process(delta: float) -> void:
+	_detail_us.fill(0)
 	var stream_start := Time.get_ticks_usec()
 	_frame_counter += 1
 	if _clouds_node and _clouds_node.visible:
@@ -648,10 +685,13 @@ func _needed_physics_tiles(focuses: Array[Dictionary]) -> Dictionary:
 
 func _update_physics_streaming() -> void:
 	_tick_counter += 1
+	var section := Time.get_ticks_usec()
 	var raw_focuses := _collect_physics_focuses()
 	_raw_focus_count = raw_focuses.size()
 	var needed := _needed_physics_tiles(raw_focuses)
 
+	_detail_us[0] = Time.get_ticks_usec()-section
+	section = Time.get_ticks_usec()
 	# Guarantee each active body's immediate center tile exists synchronously (no spawn/teleport void!)
 	var checked:Dictionary={}
 	for f in raw_focuses:
@@ -661,7 +701,18 @@ func _update_physics_streaming() -> void:
 		checked[center_tk]=true
 		var ctc := _phys_tile_center(center_tk)
 		if not WorldData.is_in_build_hub(ctc.x, ctc.y, -25.0) and not _phys_tiles.has(center_tk):
-			_apply_physics_tile_data(_compute_phys_tile_data(center_tk))
+			# A priority tile may already be waiting in the worker completion queue.
+			var ready := {}
+			_mutex.lock()
+			for i in _ready_phys.size():
+				if _ready_phys[i].key == center_tk:
+					ready = _ready_phys.pop_at(i)
+					_inflight_phys.erase(center_tk)
+					break
+			_mutex.unlock()
+			_apply_physics_tile_data(_compute_phys_tile_data(center_tk) if ready.is_empty() else ready)
+	_detail_us[1] = Time.get_ticks_usec()-section
+	section = Time.get_ticks_usec()
 
 	# Pin active tiles and schedule missing ones on WorkerThreadPool
 	for tk in needed.keys():
@@ -685,6 +736,7 @@ func _update_physics_streaming() -> void:
 				break
 		if not keep:
 			to_unload.append(tk)
+			if to_unload.size() >= 6: break
 
 	for tk in to_unload:
 		var body := _phys_tiles[tk]["body"] as Node3D
@@ -694,6 +746,7 @@ func _update_physics_streaming() -> void:
 		_ground.remove_child(old)
 		old.queue_free()
 		_phys_tiles.erase(tk)
+	_detail_us[2] = Time.get_ticks_usec()-section
 
 func _queue_phys_tile(key: Vector2i) -> void:
 	_mutex.lock()
@@ -1180,6 +1233,8 @@ func _worker_build_foliage(key: Vector2i) -> void:
 	var data := _scatter(key)
 	# Filter cover on the worker. Never touch scene nodes or profile state here.
 	data.cover=_select_cover(data)
+	if DisplayServer.get_name()!="headless":
+		data.textures = _grove.warm_region(data)
 	_mutex.lock()
 	if not _shutting_down:
 		_ready_fol.append(data)
@@ -1350,10 +1405,48 @@ func _apply_foliage_data(data: Dictionary) -> void:
 	_foliage_regions[key] = entry
 	if DisplayServer.get_name() != "headless": _switch_trees(entry,far)
 
+func _step_tree_build(start: int) -> void:
+	var key: Vector2i = _tree_builds.keys()[0]
+	var build: Dictionary = _tree_builds[key]
+	if not _foliage_regions.has(key) or not is_instance_valid(build.owner) or _foliage_regions[key].node != build.owner:
+		_tree_builds.erase(key)
+		return
+	var entry: Dictionary = _foliage_regions[key]
+	if entry.tier != _grove.tier or entry.distance != _foliage_distance:
+		build.layer.queue_free()
+		_tree_builds.erase(key)
+		return
+	for i in 4:
+		if build.jobs.is_empty(): break
+		var job: Array = build.jobs.pop_back()
+		_grove.place(build.layer,job[1],job[0],entry.distance)
+		if Time.get_ticks_usec()-start >= 850: break
+	if build.jobs.is_empty():
+		entry.models = build.layer
+		_tree_builds.erase(key)
+		_switch_trees(entry,entry.far)
+
 func _switch_trees(entry:Dictionary,far:bool)->void:
 	# Retain both representations only for visited regions, until region eviction.
 	var cards:=far or not _allow_3d
 	var slot:="billboards" if cards else "models"
+	if not cards and not entry.has(slot):
+		var key: Vector2i = entry.data.key
+		if not _tree_builds.has(key) or _tree_builds[key].owner != entry.node:
+			# Cells use the same 40 m boundaries and ordering as Grove.place.
+			var groups := {}
+			for kind in ["pine","broad"]:
+				for t:Transform3D in entry.data["pines" if kind=="pine" else "broads"]:
+					var cell := Vector3i(floori(t.origin.x/40.),floori(t.origin.z/40.),int(kind=="pine"))
+					if not groups.has(cell): groups[cell] = [kind,[]]
+					groups[cell][1].append(t)
+			var layer := Node3D.new()
+			layer.visible = false
+			entry.node.add_child(layer)
+			_tree_builds[key] = {"owner":entry.node,"layer":layer,"jobs":groups.values()}
+		# Keep the cheap representation visible until the last cell is complete.
+		cards = true
+		slot = "billboards"
 	if not entry.has(slot):
 		var next:=Node3D.new()
 		var data:Dictionary=entry.data

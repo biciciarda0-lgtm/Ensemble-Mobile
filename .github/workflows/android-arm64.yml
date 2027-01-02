@@ -1,7 +1,7 @@
 name: Android ARM64 test
 on:
   push:
-    branches: [alpha-0.6.0-dev617-test]
+    branches: [alpha-0.6.0-dev618-test]
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,8 +22,8 @@ jobs:
       - name: Prepare Android debug export in temporary checkout
         run: |
           set -euo pipefail
-          test "$GITHUB_REF_NAME" = alpha-0.6.0-dev617-test
-          echo "FORMNIX_TEST_VERSION=Dev6.17" >> "$GITHUB_ENV"
+          test "$GITHUB_REF_NAME" = alpha-0.6.0-dev618-test
+          echo "FORMNIX_TEST_VERSION=Dev6.18" >> "$GITHUB_ENV"
           echo "REVISION=${GITHUB_SHA::8}" >> "$GITHUB_ENV"
           echo "GODOT_VERSION=$(sh .github/scripts/godot-version.sh)" >> "$GITHUB_ENV"
           echo "6db6d56e1a28d528c1f32a725414232806634c2fae84f102e60faf0a045c99b4  addons/terrain_3d/bin/libterrain.android.debug.arm64.so" | sha256sum -c -
@@ -82,10 +82,11 @@ jobs:
           unzip -p "$apk" 'classes*.dex' | LC_ALL=C grep -aF 'Lorg/ensemble/FramePolicy;' >/dev/null
           unzip -Z1 "$apk" | awk -F/ '$1=="lib"{print $2}' | sort -u > /tmp/abis
           test "$(cat /tmp/abis)" = arm64-v8a
-          if [[ "$FORMNIX_TEST_VERSION" == Dev6.17 ]]; then
+          if [[ "$FORMNIX_TEST_VERSION" == Dev6.18 ]]; then
             unzip -p "$apk" assets/assets/dev614/CREDITS.txt | cmp - assets/dev614/CREDITS.txt
             unzip -p "$apk" assets/assets/dev614/models.res | cmp - assets/dev614/models.res
           fi
+          unzip -Z1 "$apk" | grep -Fx 'assets/assets/dev614/shade618.png.import'
           sha256sum "$apk"
           du -h "$apk"
       - uses: actions/upload-artifact@v4

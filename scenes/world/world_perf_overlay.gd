@@ -116,7 +116,7 @@ func _process(delta: float) -> void:
 	else: _capture610(Time.get_ticks_usec())
 	if delta>.12 and _previous_us>_stall_next:
 		_stall_next=_previous_us+3000000
-		record610("STALL617 dt=%.3f physics_ticks=%d max_steps=%d"%[delta,Engine.physics_ticks_per_second,Engine.max_physics_steps_per_frame])
+		record610("STALL618 dt=%.3f physics_ticks=%d max_steps=%d"%[delta,Engine.physics_ticks_per_second,Engine.max_physics_steps_per_frame])
 	if not _enabled:
 		return
 	var now := Time.get_ticks_usec()
@@ -175,6 +175,8 @@ func _refresh_metrics() -> void:
 
 var _next_thermal:=0
 var _requested := -1
+var _paused618 := false
+var _unfocused618 := false
 var _refresh_at := 0
 var _policy: Object
 var _missing_policy := false
@@ -182,7 +184,14 @@ var _confirm_at := 0
 var _retry_at := 0
 var _attempts := 0
 func _notification(what: int) -> void:
-	if what==NOTIFICATION_APPLICATION_PAUSED and _step>=0: _stop_run(false)
+	if what == NOTIFICATION_APPLICATION_PAUSED:
+		_paused618 = true
+		if _step>=0: _stop_run(false)
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT: _unfocused618 = true
+	if what == NOTIFICATION_APPLICATION_FOCUS_IN: _unfocused618 = false
+	if what == NOTIFICATION_APPLICATION_RESUMED: _paused618 = false
+	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_FOCUS_IN] and OS.has_feature("android"):
+		record610("SURFACE618 event=%d vs=%d hz=%.1f"%( [what,DisplayServer.window_get_vsync_mode(),DisplayServer.screen_get_refresh_rate()] ))
 	if what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN:
 		_previous_us=0
 		_requested = -1
@@ -192,6 +201,7 @@ func _notification(what: int) -> void:
 		_refresh_at = Time.get_ticks_msec()+350
 
 func _update_android_rate() -> void:
+	if _paused618 or _unfocused618: return
 	if Time.get_ticks_msec() < _refresh_at:
 		return
 	_refresh_at = Time.get_ticks_msec()+500
@@ -273,7 +283,9 @@ func _capture610(now:int)->void:
 	if not spike or now<_next_event or not _open_world or not _open_world.has_method("get_perf_stats"): return
 	_next_event=now+240000
 	var stats:Dictionary=_open_world.call("get_perf_stats")
-	if stats.stream_ms>8.: record610("STREAM617 us phys/mesh/region/scan/green "+str(stats.get("stream_parts_us",[])))
+	if stats.stream_ms>8. or Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)>.008:
+		record610("STREAM618 us phys/mesh/region/scan/green "+str(stats.get("stream_parts_us",[])))
+		record610("DETAIL618 us focus/center/schedule/models/switch/grass "+str(stats.get("detail_us",[])))
 	var rid:=get_viewport().get_viewport_rid()
 	var cpu:=RenderingServer.viewport_get_measured_render_time_cpu(rid)
 	var gpu:=RenderingServer.viewport_get_measured_render_time_gpu(rid)
@@ -281,7 +293,7 @@ func _capture610(now:int)->void:
 	var heap:=Performance.get_monitor(Performance.MEMORY_STATIC)
 	_spikes+=1
 	_last_spike=ms
-	record610("SPIKE617 ms=%.2f cpu=%.2f gpu=%.2f physics=%.2f stream=%.2f lod=%d/%d ready=%d bodies=%d draws=%d memMB=%.1f deltaKB=%.1f req=%d cap=%d vs=%d hz=%.1f cam=%s"%[
+	record610("SPIKE618 ms=%.2f cpu=%.2f gpu=%.2f physics=%.2f stream=%.2f lod=%d/%d ready=%d bodies=%d draws=%d memMB=%.1f deltaKB=%.1f req=%d cap=%d vs=%d hz=%.1f cam=%s"%[
 		ms,cpu,gpu,Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000.,
 		stats.stream_ms,stats.grass_queue,stats.tree_queue,stats.ready_jobs,stats.active_vehicle_bodies,
 		Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),heap/1048576.,(heap-_heap)/1024. if _heap>0 else 0.,
@@ -290,7 +302,7 @@ func _capture610(now:int)->void:
 	_heap=heap
 
 func _copy610()->void:
-	DisplayServer.clipboard_set("FORMNIX Dev6.17\n"+_report+"\n"+"\n".join(_events))
+	DisplayServer.clipboard_set("FORMNIX Dev6.18\n"+_report+"\n"+"\n".join(_events))
 
 # One changed factor per sample, with repeated baseline to expose drift.
 const PHASES=["base","lod","trees","grass","shadow","shade","water","terrain","repeat"]
@@ -400,7 +412,7 @@ func _stop_run(done:bool)->void:
 		_buttons[i].button_pressed=_saved[i]
 	_test.text="Bitti · tekrar" if done else "FPS testi"
 	if done:
-		var file:=FileAccess.open("user://FORMNIX-Dev6.17.csv",FileAccess.WRITE)
+		var file:=FileAccess.open("user://FORMNIX-Dev6.18.csv",FileAccess.WRITE)
 		if file:
 			file.store_string(_report)
 			file.close()

@@ -4,7 +4,7 @@ render_mode cull_back, diffuse_burley, specular_schlick_ggx;
 
 uniform bool canopy_shade=true;
 uniform sampler2D shade_map : filter_linear_mipmap, repeat_disable;
-uniform sampler2D canopy_map : filter_linear, repeat_disable;
+
 uniform sampler2D forest_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D mud_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D earth_tex : source_color, filter_linear_mipmap, repeat_enable;
@@ -56,7 +56,7 @@ void fragment() {
 	vec2 uv_far = v_world_pos.xz * (tile_scale * 0.23) + vec2(0.37, 0.61);
 
 	float detail_t = 1.0 - smoothstep(detail_fade_start, detail_fade_end, v_cam_dist);
-	bool use_dual_sample = (quality_level >= 0.45 && v_cam_dist < min(detail_fade_end, 60.0));
+	bool use_dual_sample = (quality_level >= 0.45 && v_cam_dist < min(detail_fade_end, 42.0));
 
 	// On Low/Medium far pixels, use a single texture sample per active biome to reduce mobile bandwidth
 	vec3 grass_col = vec3(0.);
@@ -66,28 +66,23 @@ void fragment() {
 	grass_col *= mix(vec3(0.86, 0.96, 0.78), vec3(1.06, 1.01, 0.84), macro2);
 
 	vec3 col = grass_col;
-	float canopy=0.;
-	if (quality_level>.6) canopy=texture(canopy_map,(v_local+1500.)/3000.).r;
+	float shade=0.;
+	if (w.a<.99) shade=texture(shade_map,(v_local+1500.)/3000.).r;
+	float canopy=smoothstep(.04,.69,shade)*(1.-smoothstep(100.,190.,v_cam_dist));
 	if(canopy>.01 && quality_level>.6) {
 		vec3 litter = texture(forest_tex, uv_near * .53).rgb;
 		
 		litter *= mix(vec3(.79,.72,.57), vec3(.63,.81,.54), macro);
 		col=mix(col,mix(litter,grass_col*vec3(.48,.65,.37),.18+.22*macro),canopy);
 	}
-	if (quality_level>.7 && v_cam_dist<65. && w.a<.98) {
+	if (quality_level>.99 && v_cam_dist<48. && w.a<.98) {
 		float h = texture(grass_pbr,uv_near).b-.8;
-		float k = 1.-smoothstep(15.,65.,v_cam_dist);
+		float k = 1.-smoothstep(12.,48.,v_cam_dist);
 		w.rgb = clamp(w.rgb-2.*h*k*w.rgb*(1.-w.rgb),vec3(0.),vec3(1.));
 		// Single-step near relief: no displacement of collision vertices.
 		vec2 offset = (mat3(INV_VIEW_MATRIX)*VIEW).xz*h*k*.039;
 		col = mix(col,texture(grass_tex,uv_near+offset).rgb,.38*k);
 	}
-	if (quality_level>.7 && v_cam_dist<80.0 && w.a<.2) {
-		float near_mask = 1.0-smoothstep(30.,80.,v_cam_dist);
-		float woodland = smoothstep(320.,560.,v_local.x)*(1.-smoothstep(260.,460.,v_local.y));
-		if (woodland>.01) col = mix(col,texture(forest_tex,uv_near*.7).rgb,woodland*near_mask*(.24+.35*macro));
-	}
-
 	// Conditional biome sampling: skip texture fetches for biomes with near-zero weight
 	if (w.g > 0.02) {
 		vec3 sand_col = use_dual_sample
@@ -100,9 +95,9 @@ void fragment() {
 		vec3 dirt_col = use_dual_sample
 			? mix(texture(dirt_tex, uv_far).rgb, texture(dirt_tex, uv_near).rgb, mix(0.35, 0.80, detail_t))
 			: texture(dirt_tex, uv_near * 0.5).rgb;
-		if (quality_level>.7 && v_cam_dist<110.) {
+		if (quality_level>.7 && v_cam_dist<85.) {
 			vec3 track = mix(texture(earth_tex,uv_near).rgb, texture(mud_tex,uv_near*.65).rgb,smoothstep(.3,.9,w.r));
-			dirt_col = mix(dirt_col,track,.72*(1.-smoothstep(50.,110.,v_cam_dist)));
+			dirt_col = mix(dirt_col,track,.72*(1.-smoothstep(42.,85.,v_cam_dist)));
 		}
 		col = mix(col, dirt_col, clamp(w.r, 0.0, 1.0));
 	}
@@ -137,8 +132,7 @@ void fragment() {
 		float stripe=1.-smoothstep(1.08,1.9,abs(v_local.x-center));
 		if (stripe>0.) col=mix(col,texture(earth_tex,uv_near*.71).rgb,stripe*.89);
 	}
-	float shade=0.;
-	if (canopy_shade && w.a<.99) shade = texture(shade_map,(v_local+1500.)/3000.).r;
+	if (!canopy_shade) shade=0.;
 	ALBEDO = col*(1.-shade*mix(.055,.14,weather69.x));
 	ROUGHNESS = mix(0.92, 0.68, snow_mask * 0.6);
 	AO = 1.0;
