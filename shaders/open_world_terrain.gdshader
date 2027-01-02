@@ -56,7 +56,7 @@ void fragment() {
 	vec2 uv_far = v_world_pos.xz * (tile_scale * 0.23) + vec2(0.37, 0.61);
 
 	float detail_t = 1.0 - smoothstep(detail_fade_start, detail_fade_end, v_cam_dist);
-	bool use_dual_sample = (quality_level >= 0.45 && v_cam_dist < detail_fade_end);
+	bool use_dual_sample = (quality_level >= 0.45 && v_cam_dist < min(detail_fade_end, 60.0));
 
 	// On Low/Medium far pixels, use a single texture sample per active biome to reduce mobile bandwidth
 	vec3 grass_col = vec3(0.);
@@ -70,8 +70,7 @@ void fragment() {
 	if (quality_level>.6) canopy=texture(canopy_map,(v_local+1500.)/3000.).r;
 	if(canopy>.01 && quality_level>.6) {
 		vec3 litter = texture(forest_tex, uv_near * .53).rgb;
-		vec3 rotated_litter = texture(forest_tex, vec2(-uv_far.y, uv_far.x) * 1.73).rgb;
-		litter = mix(litter, rotated_litter, .18 + .36 * macro2);
+		
 		litter *= mix(vec3(.79,.72,.57), vec3(.63,.81,.54), macro);
 		col=mix(col,mix(litter,grass_col*vec3(.48,.65,.37),.18+.22*macro),canopy);
 	}
@@ -83,8 +82,8 @@ void fragment() {
 		vec2 offset = (mat3(INV_VIEW_MATRIX)*VIEW).xz*h*k*.039;
 		col = mix(col,texture(grass_tex,uv_near+offset).rgb,.38*k);
 	}
-	if (quality_level>.7 && v_cam_dist<180.0 && w.a<.2) {
-		float near_mask = 1.0-smoothstep(75.,180.,v_cam_dist);
+	if (quality_level>.7 && v_cam_dist<80.0 && w.a<.2) {
+		float near_mask = 1.0-smoothstep(30.,80.,v_cam_dist);
 		float woodland = smoothstep(320.,560.,v_local.x)*(1.-smoothstep(260.,460.,v_local.y));
 		if (woodland>.01) col = mix(col,texture(forest_tex,uv_near*.7).rgb,woodland*near_mask*(.24+.35*macro));
 	}
@@ -140,7 +139,7 @@ void fragment() {
 	}
 	float shade=0.;
 	if (canopy_shade && w.a<.99) shade = texture(shade_map,(v_local+1500.)/3000.).r;
-	ALBEDO = col*(1.-shade*mix(.09,.24,weather69.x));
+	ALBEDO = col*(1.-shade*mix(.055,.14,weather69.x));
 	ROUGHNESS = mix(0.92, 0.68, snow_mask * 0.6);
 	AO = 1.0;
 	if (quality_level > 0.2 && v_cam_dist < 48.0) {

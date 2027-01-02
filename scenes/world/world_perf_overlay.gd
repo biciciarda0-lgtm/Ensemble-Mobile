@@ -116,7 +116,7 @@ func _process(delta: float) -> void:
 	else: _capture610(Time.get_ticks_usec())
 	if delta>.12 and _previous_us>_stall_next:
 		_stall_next=_previous_us+3000000
-		record610("STALL616 dt=%.3f physics_ticks=%d max_steps=%d"%[delta,Engine.physics_ticks_per_second,Engine.max_physics_steps_per_frame])
+		record610("STALL617 dt=%.3f physics_ticks=%d max_steps=%d"%[delta,Engine.physics_ticks_per_second,Engine.max_physics_steps_per_frame])
 	if not _enabled:
 		return
 	var now := Time.get_ticks_usec()
@@ -273,6 +273,7 @@ func _capture610(now:int)->void:
 	if not spike or now<_next_event or not _open_world or not _open_world.has_method("get_perf_stats"): return
 	_next_event=now+240000
 	var stats:Dictionary=_open_world.call("get_perf_stats")
+	if stats.stream_ms>8.: record610("STREAM617 us phys/mesh/region/scan/green "+str(stats.get("stream_parts_us",[])))
 	var rid:=get_viewport().get_viewport_rid()
 	var cpu:=RenderingServer.viewport_get_measured_render_time_cpu(rid)
 	var gpu:=RenderingServer.viewport_get_measured_render_time_gpu(rid)
@@ -280,7 +281,7 @@ func _capture610(now:int)->void:
 	var heap:=Performance.get_monitor(Performance.MEMORY_STATIC)
 	_spikes+=1
 	_last_spike=ms
-	record610("SPIKE610 ms=%.2f cpu=%.2f gpu=%.2f physics=%.2f stream=%.2f lod=%d/%d ready=%d bodies=%d draws=%d memMB=%.1f deltaKB=%.1f req=%d cap=%d vs=%d hz=%.1f cam=%s"%[
+	record610("SPIKE617 ms=%.2f cpu=%.2f gpu=%.2f physics=%.2f stream=%.2f lod=%d/%d ready=%d bodies=%d draws=%d memMB=%.1f deltaKB=%.1f req=%d cap=%d vs=%d hz=%.1f cam=%s"%[
 		ms,cpu,gpu,Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000.,
 		stats.stream_ms,stats.grass_queue,stats.tree_queue,stats.ready_jobs,stats.active_vehicle_bodies,
 		Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),heap/1048576.,(heap-_heap)/1024. if _heap>0 else 0.,
@@ -289,7 +290,7 @@ func _capture610(now:int)->void:
 	_heap=heap
 
 func _copy610()->void:
-	DisplayServer.clipboard_set("FORMNIX Dev6.16\n"+_report+"\n"+"\n".join(_events))
+	DisplayServer.clipboard_set("FORMNIX Dev6.17\n"+_report+"\n"+"\n".join(_events))
 
 # One changed factor per sample, with repeated baseline to expose drift.
 const PHASES=["base","lod","trees","grass","shadow","shade","water","terrain","repeat"]
@@ -304,6 +305,8 @@ var _frames:=PackedFloat32Array()
 var _report:=""
 var _sums:=PackedFloat64Array()
 var _saved:Array[bool]=[]
+var _source_camera:Camera3D
+var _test_camera:Camera3D
 var _camera:Transform3D
 var _moved:=false
 
@@ -314,12 +317,19 @@ func _toggle_run()->void:
 	var camera:=get_viewport().get_camera_3d()
 	if not camera or _buttons.size()!=4: return
 	_camera=camera.global_transform
+	_source_camera=camera
+	_test_camera=Camera3D.new()
+	for prop in ["projection","keep_aspect","near","far","size","fov","frustum_offset","h_offset","v_offset","cull_mask","environment","attributes","compositor"]:
+		_test_camera.set(prop,camera.get(prop))
+	_test_camera.transform=_camera
+	add_child(_test_camera)
+	_test_camera.make_current()
 	_saved.clear()
 	for b in _buttons:
 		_saved.append(b.button_pressed)
 		b.button_pressed=true
 		b.disabled=true
-	_report="viewport=%s hz=%.1f physics=%d cap=%d camera=%s\n"%[get_viewport().get_visible_rect().size,DisplayServer.screen_get_refresh_rate(),Engine.physics_ticks_per_second,Engine.max_fps,_camera]
+	_report="viewport=%s scale3d=%.3f hz=%.1f physics=%d cap=%d camera=%s\n"%[get_viewport().get_visible_rect().size,get_viewport().scaling_3d_scale,DisplayServer.screen_get_refresh_rate(),Engine.physics_ticks_per_second,Engine.max_fps,_camera]
 	_report+="phase,n,fps,p50_ms,p95_ms,p99_ms,cpu_ms,gpu_ms,phys_ms,draws,prims,stream_ms,thermal,moved,queue\n"
 	_step=0
 	_begin_sample()
@@ -340,11 +350,14 @@ func _begin_sample()->void:
 
 func _measure_run()->void:
 	var now:=Time.get_ticks_usec()
+	if not is_instance_valid(_source_camera) or get_viewport().get_camera_3d()!=_test_camera:
+		_stop_run(false)
+		return
 	var elapsed:=now-_since
 	if elapsed<2000000: return
 	if _stamp==0:
 		var state:Dictionary=_open_world.call("get_perf_stats")
-		if state.tree_queue>0 and elapsed<5000000: return
+		if (state.tree_queue+state.grass_queue+state.inflight_jobs)>0 and elapsed<7000000: return
 		_stamp=now
 		_since=now-2000000
 		return
@@ -363,7 +376,7 @@ func _measure_run()->void:
 	_frames.sort()
 	var n:=_frames.size()
 	var stats:Dictionary=_open_world.call("get_perf_stats")
-	_report+="%s,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.0f,%.0f,%.3f,%d,%s,%d\n"%[PHASES[_step],n,n*1000000./(elapsed-2000000),_frames[ceili(n*.50)-1],_frames[ceili(n*.95)-1],_frames[ceili(n*.99)-1],_sums[0]/n,_sums[1]/n,_sums[2]/n,_sums[3]/n,_sums[4]/n,_sums[5]/n,_policy.getThermal() if _policy else -1,str(_moved),stats.tree_queue]
+	_report+="%s,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.0f,%.0f,%.3f,%d,%s,%d\n"%[PHASES[_step],n,n*1000000./(elapsed-2000000),_frames[ceili(n*.50)-1],_frames[ceili(n*.95)-1],_frames[ceili(n*.99)-1],_sums[0]/n,_sums[1]/n,_sums[2]/n,_sums[3]/n,_sums[4]/n,_sums[5]/n,_policy.getThermal() if _policy else -1,str(_moved),stats.tree_queue+stats.grass_queue+stats.inflight_jobs]
 	if _step==PHASES.size()-1:
 		_stop_run(true)
 		return
@@ -374,6 +387,12 @@ func _measure_run()->void:
 func _stop_run(done:bool)->void:
 	_set_phase(true)
 	_step=-1
+	if is_instance_valid(_test_camera):
+		if _test_camera.current and is_instance_valid(_source_camera) and _source_camera.is_inside_tree():
+			_source_camera.make_current()
+		_test_camera.queue_free()
+	_test_camera=null
+	_source_camera=null
 	_previous_us=0
 	if _policy: _policy.markPhase(0)
 	for i in _buttons.size():
@@ -381,7 +400,7 @@ func _stop_run(done:bool)->void:
 		_buttons[i].button_pressed=_saved[i]
 	_test.text="Bitti · tekrar" if done else "FPS testi"
 	if done:
-		var file:=FileAccess.open("user://FORMNIX-Dev6.16.csv",FileAccess.WRITE)
+		var file:=FileAccess.open("user://FORMNIX-Dev6.17.csv",FileAccess.WRITE)
 		if file:
 			file.store_string(_report)
 			file.close()

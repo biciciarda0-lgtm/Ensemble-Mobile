@@ -22,12 +22,12 @@ func _model(id: String, permanent := false) -> ArrayMesh:
 		var texture_path := "res://assets/dev614/" + surface.left(-1)
 		var card := id.ends_with("Card")
 		var prop := id.begins_with("Stone") or id.begins_with("Moss") or id in ["Barrel", "Giant"]
-		var material_key := surface + str(card, permanent, prop)
+		var material_key := surface + str(card, permanent, prop, id.ends_with("Mid"))
 		if not cache.has(material_key):
 			var mat := ShaderMaterial.new()
 			if surface.ends_with("B") and not card and not prop:
 				mat.shader = preload("res://shaders/grove_bark.gdshader")
-			elif card or tier<2:
+			elif card or tier<2 or id.ends_with("Mid"):
 				mat.shader = preload("res://shaders/grove_fast.gdshader")
 			else:
 				mat.shader = preload("res://shaders/grove.gdshader")
@@ -44,7 +44,7 @@ func _model(id: String, permanent := false) -> ArrayMesh:
 
 # All resources are shared per world and tier. No scene instance per plant.
 func reach() -> float:
-	return [34.,55.,102.,218.][tier]
+	return [30.,44.,64.,86.][tier]
 
 func herb(key:String, index:int, limit:float)->Mesh:
 	var id:=key+str(index)
@@ -80,7 +80,7 @@ func _batch(parent:Node3D, items:Array, mesh:Mesh, local:Transform3D, limit:floa
 	mm.buffer = packed
 	var node := MultiMeshInstance3D.new()
 	node.multimesh = mm
-	node.lod_bias = [.075,.125,.18,.25][tier]
+	node.lod_bias = [.065,.09,.115,.15][tier]
 	node.visibility_range_end = limit
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(node)
@@ -99,7 +99,7 @@ func grass_cell(parent:Node3D, items:Array) -> MultiMeshInstance3D:
 	var seed613:=absi(hash(p))
 	var base:=_batch(parent,items.slice(0,items.size(),stride*2),herb("field",seed613%9,reach()),Transform3D.IDENTITY,reach()+32.,false)
 	if tier==0 or items.size()<2: return base
-	var close:=minf(96.,reach())
+	var close:=minf(48.,reach())
 	var dry:=sin(p.x*.024)+cos(p.z*.021)
 	var variant:=3 if dry>1.1 else 0 if dry>.4 else 6
 	var short:=_batch(base,items.slice(1,items.size(),stride*2),herb("short",variant+seed613%3,close),Transform3D.IDENTITY,close+32.,false)
@@ -114,7 +114,7 @@ func grass_cell(parent:Node3D, items:Array) -> MultiMeshInstance3D:
 # Adjacent cells share variants to cap the number of material batches.
 func variant_of(t: Transform3D, kind: String) -> String:
 	var point := t.origin
-	var region := Vector2i(floori(point.x / 100.), floori(point.z / 100.))
+	var region := Vector2i(floori((point.x+1500.) / 200.), floori((point.z+1500.) / 200.))
 	var seed_value := absi(hash(region))
 	var choice := absi(hash(point)) % (3 if kind in ["rock","cactus"] else 2)
 	if kind == "rock":
@@ -136,7 +136,7 @@ func fixed_cards(parent: Node3D, items: Array, kind: String, distance: float) ->
 		_batch(parent, groups[id], _model(id + "Card", true), Transform3D.IDENTITY, distance + 154., false)
 
 func card_distance() -> float:
-	return [48., 70., 95., 120.][tier]
+	return [40., 50., 62., 76.][tier]
 
 func place(parent: Node3D, transforms: Array, kind: String, distance: float, far := false) -> void:
 	if transforms.is_empty():
@@ -163,16 +163,16 @@ func place(parent: Node3D, transforms: Array, kind: String, distance: float, far
 			var items: Array = cells[cell][id]
 			if not tree:
 				var offset := Vector3.DOWN * (1.5 if kind == "cactus" else .33)
-				_batch(parent, items, _model(id), Transform3D(Basis.IDENTITY, offset), minf(distance + 144., 265.), tier >= 2)
+				_batch(parent, items, _model(id), Transform3D(Basis.IDENTITY, offset), minf(distance + 144., 175.), false)
 				continue
-			var close_range: float = [16., 23., 32., 40.][tier]
+			var close_range: float = [13., 16., 20., 24.][tier]
 			var near_id := id
 			var pos: Vector3 = items[0].origin
 			if tier>=2 and absi(hash(cell)) % 11 == 0:
 				near_id = "Beech" if kind == "broad" else "Spruce"
 			if kind == "pine" and pos.z < -550. and pos.y > 90.:
 				near_id = "Snow"
-			var near_node := _batch(parent, items, _model(near_id), Transform3D.IDENTITY, close_range, tier >= 2)
+			var near_node := _batch(parent, items, _model(near_id), Transform3D.IDENTITY, close_range, tier == 3)
 			var mid := _batch(parent, items, _model(id + "Mid"), Transform3D.IDENTITY, card_distance() + 48., false)
 			var proxy := _batch(parent, items, _model(id + "Card"), Transform3D.IDENTITY, distance + 144., false)
 			var bounds := AABB(pos, Vector3.ZERO)

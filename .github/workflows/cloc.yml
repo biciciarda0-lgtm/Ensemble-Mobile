@@ -3,6 +3,7 @@ name: Upload Source Lines of Code
 on:
   push:
     branches-ignore:
+      - alpha-0.6.0-dev617-test
       - alpha-0.6.0-dev616-test
       - collaboration-test
       - alpha-0.6.0-dev610-test

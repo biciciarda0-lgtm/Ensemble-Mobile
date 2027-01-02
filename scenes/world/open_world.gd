@@ -35,7 +35,7 @@ const PHYS_UNLOAD_RADIUS_SQ := PHYS_UNLOAD_RADIUS * PHYS_UNLOAD_RADIUS
 const PHYS_LOOKAHEAD_SEC := 1.8    # Velocity prediction for high-speed vehicles / jetpacks
 const PHYS_LOOKAHEAD_MAX := 150.0
 const MAX_PHYS_APPLY_PER_FRAME := 8
-const MAX_VIS_APPLY_PER_FRAME := 2
+const MAX_VIS_APPLY_PER_FRAME := 1
 const MAX_FOL_APPLY_PER_FRAME := 1
 
 var _terrain_mat: ShaderMaterial
@@ -67,10 +67,13 @@ var _active_task_ids: Array[int] = []
 var _shutting_down := false
 
 # Streaming & profile state
+var _last_scan:=Vector2.INF
+var _scan_ahead:=Vector2.ZERO
+var _scan_again:=true
 var _stream_timer := 0.0
 var _phys_timer := 0.0
 var _tick_counter := 0
-var _view_distance := 900.0
+var _view_distance := 760.0
 var _lod0_distance := 320.0
 var _lod1_distance := 620.0
 var _foliage_distance := 280.0
@@ -80,6 +83,7 @@ var _chunks_root: Node3D
 var _phys_root: Node3D
 var _ground:StaticBody3D
 var _stream_last_us:=0
+var _stream_parts:=PackedInt64Array([0,0,0,0,0])
 var _foliage_root: Node3D
 
 # Real measured stats for WorldPerfOverlay
@@ -194,17 +198,16 @@ func apply_graphics_profile(view_dist: float, lod0_dist: float, lod1_dist: float
 	if _terrain_mat and DisplayServer.get_name() != "headless":
 		_set_surface_maps(tier)
 	_ultra = terrain_quality >= .99
-	_view_distance = view_dist if _ultra else minf(view_dist,940.0)
-	MAX_FOLIAGE_REGIONS = 74 if _ultra else 48
-	MAX_VISUAL_CHUNKS = 225 if _ultra else _regular_cap
-	if changed:
+	_view_distance = minf(view_dist,[610.,720.,820.,940.][tier])
+	MAX_FOLIAGE_REGIONS = 54 if _ultra else 44
+	MAX_VISUAL_CHUNKS = 118 if _ultra else _regular_cap
+	if changed or not is_equal_approx(_foliage_distance,minf(foliage_dist,[225.,310.,400.,490.][tier])):
 		_pending_grass.clear()
 		_pending_regions.clear()
 		for entry in _vis_chunks.values():
 			if entry.has("patches"): _clear_meadow(entry)
-		for item in _foliage_regions.values():
-			item["node"].queue_free()
-		_foliage_regions.clear()
+		for key in _foliage_regions:
+			_pending_regions[key]=true
 	if _ultra and _terrain_mat and not _detail and DisplayServer.get_name() != "headless":
 		_detail = NoiseTexture2D.new()
 		_detail.width = 512
@@ -216,21 +219,15 @@ func apply_graphics_profile(view_dist: float, lod0_dist: float, lod1_dist: float
 		noise.fractal_octaves = 3
 		_detail.noise = noise
 		_terrain_mat.set_shader_parameter("detail_map",_detail)
-	_lod0_distance = lod0_dist
-	_lod1_distance = lod1_dist
-	_foliage_distance = foliage_dist
+	_lod0_distance = minf(lod0_dist,285.)
+	_lod1_distance = minf(lod1_dist,540.)
+	_foliage_distance = minf(foliage_dist,[225.,310.,400.,490.][tier])
 	if _terrain_mat:
 		_terrain_mat.set_shader_parameter("quality_level", terrain_quality)
 	if _water_mat:
 		_water_mat.set_shader_parameter("quality_level", water_quality)
 	if _clouds_node:
 		_clouds_node.visible = false # Clouds are integrated in the panorama.
-	for entry in _foliage_regions.values():
-		var rnode := entry["node"] as Node3D
-		if rnode != null and is_instance_valid(rnode):
-			for mm in rnode.get_children():
-				if mm is MultiMeshInstance3D:
-					mm.visibility_range_end = _foliage_distance + 144.0
 	if _chunks_root:
 		_update_visual_streaming()
 
@@ -251,7 +248,7 @@ func get_perf_stats() -> Dictionary:
 		else: candidate_count+=count
 	return {
 		"tree_candidates":candidate_count, "fixed_cards":fixed_count,
-		"stream_ms":_stream_last_us*.001,
+		"stream_ms":_stream_last_us*.001, "stream_parts_us":_stream_parts,
 		"vis_chunks": _vis_chunks.size(),
 		"max_vis_chunks": MAX_VISUAL_CHUNKS,
 		"phys_tiles": _phys_tiles.size(),
@@ -409,11 +406,16 @@ func _service_greenery(start:int) -> void:
 		_pending_regions.erase(k)
 		if _foliage_regions.has(k):
 			var old:Dictionary=_foliage_regions[k]
+			if old.tier != _grove.tier or old.distance != _foliage_distance:
+				_foliage_regions.erase(k)
+				_apply_foliage_data(old.data)
+				old.node.queue_free()
+				return
 			var focus:=_collect_visual_focus()
 			var far:=minf(_region_distance(k,focus+_ahead),_region_distance(k,focus))>_grove.card_distance()+52.
 			if far!=old.far or old.get("cards_only",true)!=(far or not _allow_3d):
 				_switch_trees(old,far)
-	for i in 2:
+	for i in 1:
 		if _pending_grass.is_empty(): break
 		if (i>0 or _frame_counter%3!=0) and Time.get_ticks_usec()-start>1750: break
 		var job:Array=_pending_grass.pop_front()
@@ -444,6 +446,8 @@ func _process(delta: float) -> void:
 		_apply_physics_tile_data(item)
 		phys_done += 1
 
+	var lap:=Time.get_ticks_usec()
+	_stream_parts[0]=lap-stream_start
 	# Priority 2: Apply completed visual chunks
 	var vis_done := 0
 	while vis_done < MAX_VIS_APPLY_PER_FRAME:
@@ -461,10 +465,12 @@ func _process(delta: float) -> void:
 			_apply_visual_chunk_data(item)
 		vis_done += 1
 
+	_stream_parts[1]=Time.get_ticks_usec()-lap
+	lap=Time.get_ticks_usec()
 	# Priority 3: Apply completed foliage MultiMesh batches
 	var fol_done := 0
 	while fol_done < MAX_FOL_APPLY_PER_FRAME:
-		if _frame_counter%3!=2 and Time.get_ticks_usec()-stream_start>1750: break
+		if _frame_counter%5!=2 and Time.get_ticks_usec()-stream_start>1750: break
 		_mutex.lock()
 		var item: Dictionary = _ready_fol.pop_front() if not _ready_fol.is_empty() else {}
 		if not item.is_empty(): _inflight_fol.erase(item["key"])
@@ -476,6 +482,8 @@ func _process(delta: float) -> void:
 			_apply_foliage_data(item)
 		fol_done += 1
 
+	_stream_parts[2]=Time.get_ticks_usec()-lap
+	lap=Time.get_ticks_usec()
 	# Faster cadence for physics focus tracking (every 0.12s) vs visual streaming (every 0.35s)
 	_phys_timer += delta
 	if _phys_timer >= 0.08:
@@ -497,8 +505,12 @@ func _process(delta: float) -> void:
 		_ahead=(movement*2.0/_stream_timer).limit_length(110.) if movement.length_squared()<3600. else Vector2.ZERO
 		_previous_focus=focus
 		_stream_timer = 0.0
-		_update_visual_streaming()
+		if _scan_again or focus.distance_squared_to(_last_scan)>4. or _ahead.distance_squared_to(_scan_ahead)>16.:
+			_update_visual_streaming()
+	_stream_parts[3]=Time.get_ticks_usec()-lap
+	lap=Time.get_ticks_usec()
 	_service_greenery(stream_start)
+	_stream_parts[4]=Time.get_ticks_usec()-lap
 	_stream_last_us=Time.get_ticks_usec()-stream_start
 	_stream_peak_us=maxi(_stream_peak_us,_stream_last_us)
 
@@ -808,6 +820,8 @@ func _chunk_center(key: Vector2i) -> Vector2:
 
 func _update_visual_streaming() -> void:
 	var cam_pos := _collect_visual_focus()
+	var terrain_jobs:Array=[]
+	var foliage_jobs:Array=[]
 
 	for cx in WorldData.CHUNKS_PER_AXIS:
 		for cz in WorldData.CHUNKS_PER_AXIS:
@@ -839,12 +853,12 @@ func _update_visual_streaming() -> void:
 						elif dist <= _lod1_distance - LOD_HYSTERESIS:
 							want_lod = 1
 					if want_lod != cur_lod:
-						_queue_visual_chunk(key, want_lod)
+						terrain_jobs.append([dist,key,want_lod])
 				else:
 					var init_lod := 0 if (is_hub or dist <= _lod0_distance) else (1 if dist <= _lod1_distance else 2)
-					_queue_visual_chunk(key, init_lod)
+					terrain_jobs.append([dist,key,init_lod])
 
-				if dist <= _foliage_distance + 144.0:
+				if dist <= _foliage_distance + 144.0 and center.distance_to(cam_pos)<=_foliage_distance+FOLIAGE_EVICT_MARGIN:
 					if _foliage_regions.has(key):
 						_foliage_regions[key]["last_used"] = _frame_counter
 						var region:Dictionary=_foliage_regions[key]
@@ -854,8 +868,19 @@ func _update_visual_streaming() -> void:
 					elif _empty_foliage_regions.has(key):
 						_foliage_requeue_avoided += 1
 					else:
-						_queue_foliage_region(key)
+						foliage_jobs.append([dist,key])
 
+	_last_scan=cam_pos
+	_scan_ahead=_ahead
+	_scan_again=not terrain_jobs.is_empty() or not foliage_jobs.is_empty()
+	terrain_jobs.sort_custom(func(a,b): return a[0]<b[0])
+	foliage_jobs.sort_custom(func(a,b): return a[0]<b[0])
+	for job in terrain_jobs:
+		if _inflight_vis.size()>=10: break
+		_queue_visual_chunk(job[1],job[2])
+	for job in foliage_jobs:
+		if _inflight_fol.size()>=5: break
+		_queue_foliage_region(job[1])
 	_evict_distant_visual_chunks(cam_pos)
 	_evict_distant_foliage(cam_pos)
 
@@ -1037,15 +1062,15 @@ static func _meadow(key: Vector2i, grid: PackedVector3Array, mask: PackedByteArr
 			var a := grid[i]
 			if maxf(absf(a.y-grid[i+1].y), absf(a.y-grid[i+row].y)) > 2.25 or absf(a.y-grid[i+row+1].y) > 2.7: continue
 			var shade:=canopy(a)
-			if shade>=9: continue
+			if shade>=6: continue
 			var cell := Vector2i(x/10,z/10)
-			for j in (7 if shade <= 1 else 3):
+			for j in (4 if shade <= 1 else 1):
 				if shade>0 and rng.randi_range(0,8)<shade: continue
 				var u := rng.randf()
 				var v := rng.randf()
 				var p := a*(1-maxf(u,v))+grid[i+row+1]*minf(u,v)
 				p += grid[i+1 if u>v else i+row]*absf(u-v)
-				if canopy(p)>=9 or WorldData.on_trail(p.x,p.z,.35): continue
+				if canopy(p)>=6 or WorldData.on_trail(p.x,p.z,.35): continue
 				if mask[i]+mask[i+1]+mask[i+row]+mask[i+row+1] < 4:
 					var road := WorldData._get_road_info_raw(p.x,p.z)
 					if road.x<road.y*.5+2. or p.y<WorldData.WATER_LEVEL+.4 or WorldData.is_in_build_hub(p.x,p.z) or WorldData.is_in_industrial_zone(p.x,p.z): continue
@@ -1153,6 +1178,8 @@ func _queue_foliage_region(key: Vector2i) -> void:
 
 func _worker_build_foliage(key: Vector2i) -> void:
 	var data := _scatter(key)
+	# Filter cover on the worker. Never touch scene nodes or profile state here.
+	data.cover=_select_cover(data)
 	_mutex.lock()
 	if not _shutting_down:
 		_ready_fol.append(data)
@@ -1161,12 +1188,13 @@ func _worker_build_foliage(key: Vector2i) -> void:
 var _stands:Resource=load("res://assets/dev611/stands.res") if ResourceLoader.exists("res://assets/dev611/stands.res") else null
 
 const Forest613=preload("res://scenes/world/forest613.gd")
+const Forest617=preload("res://scenes/world/forest617.gd")
 const Forest615=preload("res://scenes/world/forest615.gd")
 
 func _partition_stands(data: Dictionary, key: Vector2i, from_cache: bool) -> Dictionary:
 	var index := key.x * 15 + key.y
 	var flags: PackedByteArray = Forest615.FIXED[index].hex_decode()
-	var retained: PackedByteArray = Forest615.KEEP[index].hex_decode()
+	var retained: PackedByteArray = Forest617.KEEP[index].hex_decode()
 	var n:=0
 	for group in ["pines","broads"]:
 		var near:Array[Transform3D]=[]
@@ -1177,7 +1205,7 @@ func _partition_stands(data: Dictionary, key: Vector2i, from_cache: bool) -> Dic
 			if from_cache:
 				if (ordinal >> 3) >= retained.size() or (retained[ordinal >> 3] & (1 << (ordinal % 8))) == 0:
 					continue
-			elif absi(hash(t.origin)) % 9 < canopy(t.origin):
+			elif absi(hash(t.origin)) % 100 >= 40 or absi(hash(t.origin)) % 9 < canopy(t.origin):
 				continue
 			if WorldData.on_trail(t.origin.x,t.origin.z,.85): continue
 			var size:=t.basis.y.length()
@@ -1318,23 +1346,30 @@ func _apply_foliage_data(data: Dictionary) -> void:
 		_grove.place(region_node,rocks,"rock",_foliage_distance)
 		_grove.place(region_node, cacti, "cactus", _foliage_distance)
 
-	var entry := {"node":region_node,"last_used":_frame_counter,"far":far,"data":data}
+	var entry := {"tier":_grove.tier,"distance":_foliage_distance,"node":region_node,"last_used":_frame_counter,"far":far,"data":data}
 	_foliage_regions[key] = entry
 	if DisplayServer.get_name() != "headless": _switch_trees(entry,far)
 
 func _switch_trees(entry:Dictionary,far:bool)->void:
-	var next:=Node3D.new()
-	var data:Dictionary=entry.data
-	_grove.place(next,data.pines,"pine",_foliage_distance,far or not _allow_3d)
-	_grove.place(next,data.broads,"broad",_foliage_distance,far or not _allow_3d)
-	if not far: _dress(next,data)
-	entry.node.add_child(next)
-	if entry.has("dynamic_trees"):
-		entry.dynamic_trees.visible=false
-		entry.dynamic_trees.queue_free()
-	entry.dynamic_trees=next
+	# Retain both representations only for visited regions, until region eviction.
+	var cards:=far or not _allow_3d
+	var slot:="billboards" if cards else "models"
+	if not entry.has(slot):
+		var next:=Node3D.new()
+		var data:Dictionary=entry.data
+		_grove.place(next,data.pines,"pine",_foliage_distance,cards)
+		_grove.place(next,data.broads,"broad",_foliage_distance,cards)
+		entry.node.add_child(next)
+		entry[slot]=next
+	if entry.has("dynamic_trees"): entry.dynamic_trees.visible=false
+	entry.dynamic_trees=entry[slot]
+	entry.dynamic_trees.visible=true
+	if not far and not entry.has("dressed"):
+		_dress(entry.node,entry.data)
+		entry.dressed=true
+	if entry.node.has_node("Understory"): entry.node.get_node("Understory").visible=show_grass and not far
 	entry.far=far
-	entry.cards_only=far or not _allow_3d
+	entry.cards_only=cards
 
 # ------------------------------------------------------------------------------
 # WATER, INDUSTRIAL ZONE, AND CLOUDS (Preserved & shared materials)
@@ -1584,11 +1619,12 @@ func set_visual_probe(kind:String,active:bool) -> void:
 	elif kind=="shade":
 		if _terrain_mat: _terrain_mat.set_shader_parameter("canopy_shade",active)
 	elif kind=="grass":
+		_scan_again=true
 		show_grass=active
 		for entry in _vis_chunks.values():
 			if entry.has("grass"): entry.grass.visible=active
 		for entry in _foliage_regions.values():
-			if entry.has("dynamic_trees") and entry.dynamic_trees.has_node("Understory"): entry.dynamic_trees.get_node("Understory").visible=active
+			if entry.node.has_node("Understory"): entry.node.get_node("Understory").visible=active and not entry.far
 	elif kind=="lod":
 		_allow_3d=active
 		for k in _foliage_regions:
@@ -1597,16 +1633,21 @@ func set_visual_probe(kind:String,active:bool) -> void:
 		show_trees=active
 		for entry in _foliage_regions.values(): entry.node.visible=active
 
-func _dress(region: Node3D, data: Dictionary) -> void:
-	var count:int=[45,90,160,230][_grove.tier]
+func _select_cover(data:Dictionary)->Array:
 	var tufts:Array=[]
 	for tr:Transform3D in data.get("cover",[]):
 		var shade:=canopy(tr.origin)
-		if shade>=9 or WorldData.on_trail(tr.origin.x,tr.origin.z,.5): continue
+		if shade>=6 or WorldData.on_trail(tr.origin.x,tr.origin.z,.5): continue
 		if shade>=2 and shade<=6 and absi(hash(tr.origin))%4==0:
 			tr.basis=tr.basis.scaled(Vector3(2.25,2.5,2.25))
 		tufts.append(tr)
-		if tufts.size()>=count: break
+		if tufts.size()>=80: break
+	return tufts
+
+func _dress(region: Node3D, data: Dictionary) -> void:
+	var count:int=[0,32,54,80][_grove.tier]
+	if count==0: return
+	var tufts:Array=data.get("cover",[]).slice(0,count)
 	if not tufts.is_empty():
 		var cover:=Node3D.new()
 		cover.name="Understory"
