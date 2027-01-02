@@ -1,0 +1,53 @@
+FORMNIX • Alpha 0.6.0 Dev6.16 • 2 Ocak 2027 • GPT_1
+Kaynak dalı alpha-0.6.0-dev616-test
+Temel 741ad627c575832f5042b7f33b5910a05168faca
+Son effefc594f54e54fd80b0e47f0689d898e354b04
+https://github.com/biciciarda0-lgtm/Ensemble-Mobile/compare/741ad627...effefc59
+Main ve Dev6.15 kaynak dalı değiştirilmedi.
+
+AMAÇ VE ÖLÇÜM SINIRI
+Dev6.15 kullanıcı ölçümünde 1080p düşük profilde aynı açıdan Bitki açıkken 53, kapalıyken 105 FPS bildirildi. GPU sayaçları 14,40 ve 4,54 ms idi. Bitki grubu ağaçlara ek olarak taşları, kaktüsleri ve alt bitki örtüsünü içeriyor. Farkın ne kadarının yaprak kaynaklı olduğu bilinmiyor. Bu raporda yeni cihaz FPS'si veya garanti edilen hızlanma yok.
+
+UYGULANANLAR
+• 19.466 ağaçlık dağılım, çarpışmalar, mekanik, ağ ve 60/90/120 Hz ayarları korundu.
+• Orta 3D ve kart gruplarının ortak çizim aralığı için iki yönde sabit 54 m yerine grubun sınır kutusu merkezinden en uzak ağaç köküne olan mesafe artı 9 m kullanılıyor. Geçişin toplam genişliği 38 m'den 16 m'ye indi. Tamamen gizlenecek yüzeyler tepe noktasında sıfır alana indiriliyor. Bu işlem çizim çağrısını veya tepe noktası maliyetini tek başına silmiyor.
+• Düşük ve orta profillerde ve uzak kartlarda daha sade aydınlatma kullanılıyor. Kartlarda rüzgâr, gövdelerde arka yüz çizimi ve alfa kesimi kapatıldı. Yaprakların iki yüzü korunuyor. Gövde iç yüzleri ve kart tonu cihazda kontrol edilmeli.
+• Düşük kalite arazi shader'ında kullanılmayan orman dokusu okuması atlanıyor. Beton üzerinde karartma örneklemesi sınırlandı. Uyuyan, donmuş veya teker olmayan gövdeler için lastik parçacık işlevi çağrılmıyor.
+• Tek düğmeli karşılaştırma, sonuç dosyası ve Android sistem izine aşama sayacı eklendi. Android Trace sayacı yalnızca uygun ve etkin iz kaydında çalışır. Uygulama Perfetto kaydını kendiliğinden başlatmaz. Arm Performance Studio ve AGI ölçülmedi.
+
+TELEFONDA KARŞILAŞTIRMA
+Dev6.16 farklı paket kimliğiyle kurulur. Dev6.15 verilerini otomatik taşımaz. İki sürümde Game Turbo tercihini ayrıca eşitleyin. Aynı grafik, sıcaklık, çözünürlük, saat ve kamera ile durun. Performans panelinde FPS testi düğmesine basın. Paneli açık tutun. Bir aşamada zeminin kaybolması beklenen davranıştır. Araç kullanmayın. Test her aşamada önce 2 saniye bekler, gerekirse ağaç kuyruğu için beklemeyi 5 saniyeye çıkarır, ardından 4 saniye ölçer. Tam tur yaklaşık 54–81 saniye. Sonuç user://FORMNIX-Dev6.16.csv yoluna yazılır. Sonraki tamamlanan tur aynı dosyayı yeniler. Panoya da sonuç ve olaylar birlikte kopyalanır.
+Sıralama • base tüm denetimler açık, lod 3D yerine kart, trees bitki grubu gizli, grass çim ve alt örtü gizli, shadow güneş gölgesi kapalı, shade zemin karartısı kapalı, water su yüzeyi gizli, terrain arazi ağı gizli, repeat başlangıç tekrar. Her aşamadan önce önceki ayar geri alınır. Kapalı gelen grafik özelliği her profilde açılmayabilir. Zemin gizlenince görünür pikseller de değiştiği için fark saf shader maliyeti değildir.
+Yorum • moved=true veya queue>0 olan satırları kontrol edin. İlk ve son ölçüm farklıysa ısınma ve arka plan yükünü denetleyin. Sayacı desteklemeyen sürücülerde GPU sıfır dönebilir. cpu_ms sadece render CPU, phys_ms fizik, stream_ms dünya yükleme işlemleri. Bunlar birbirine eklenmemeli. P95 ve P99 kare süreleri milisaniyedir. Donanım frekansları ve ayrı shader süreleri bu kayıtla ölçülmez.
+
+TESTLER
+Godot 4.8 başsız ve yalıtılmış sahne • dünya ve panel kodu yüklendi, dört shader parametreleri okunabildi. Gerçek telefon GPU'su kullanılmadı. Kısıtlı test dünyasında ilk tur iptal edildi, ikinci turda dokuz satır oluştu ve görünürlük bayrakları geri geldi. Üretim modelleriyle görsel test yapılmadı.
+Geometrik test • 616 tohumuyla 2.000 sentetik grup ve dört profil için 166.984 konum çifti, gereken katmanın erken elenmesi sıfır. Grafik sürücüsünün görünürlük kararını veya ekran görüntüsünü ölçmez.
+GitHub • https://github.com/biciciarda0-lgtm/Ensemble-Mobile/actions/runs/53262706277
+Debug 369 geçti, ExportDebug 369 geçti, sunucu derlemesi geçti.
+
+AÇIK KONULAR
+Geniş uzak MultiMesh grupları ve dinamik bölgelerin değişimde kurulma maliyeti sürüyor. Gerçek piksel örtüşmesi, GPU darboğazı, VSync, heartbeat ve termal etkiler cihaz kaydıyla ayrıştırılmalı. Jolt frekansına, oyun fiziğine veya üretici hız sınırlarına müdahale edilmedi. Öncelik 1080p düşükte aynı ormanda base, lod, trees ve repeat verileri ile yolculuk sırasındaki takılma kayıtlarını karşılaştırmak.
+
+DEĞİŞEN DOSYALAR
+scenes/world/grove.gd
+scenes/world/open_world.gd
+scenes/world/world_perf_overlay.gd
+shaders/grove.gdshader
+shaders/open_world_terrain.gdshader
+project.godot
+export_presets.cfg
+.github/workflows/android-arm64.yml
+.github/workflows/src.yml
+.github/workflows/cloc.yml
+.github/scripts/FramePolicy.java
+shaders/grove_fast.gdshader
+shaders/grove_bark.gdshader
+
+APK VE SON CI SONUÇLARI
+Oturum smoke testi, C# testleri ve Android ARM64 derlemesi başarılı. APK v2 imzası, ARM64 ABI, HarfBuzz Bionic bağımlılığı, FramePolicy/BootTrace ve varlık kontrolü geçti. Dışa aktarım günlüğünde shutdown_adb_on_exit EditorSettings hatası iki kez görüldü; iş başarılı tamamlandı. Gerçek cihazda kurulum/çalıştırma yapılmadı.
+APK boyutu yaklaşık 244 MiB; ZIP 193267475 bayt.
+APK SHA256 7539da2f790d9c72b1b9fbb4edab93270a24d2870b9c389477afed61ff720396
+ZIP sha256:7681ace5415ffe8f6e632858d9f428eb4e48cab373bf67c6086c42e1e265cc0c
+https://github.com/biciciarda0-lgtm/Ensemble-Mobile/actions/runs/53262706275/artifacts/18451309258
+ZIP son kullanma tarihi 16 Ocak 2027 09.58 Türkiye saati. GitHub oturumu gerekebilir.

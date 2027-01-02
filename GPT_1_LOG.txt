@@ -8,3 +8,9 @@ Godot 4.8 izole ölçümünde 27.808 ağaç biti ve 11.860 3D adayı. 14.777 asf
 2 Ocak 2027 • Dev6.15 • GPT_1
 930e453c08041d95004a9ae0fa89e5635c0abfa5 → 741ad627c575832f5042b7f33b5910a05168faca
 Orman, fizik, izinler, kayıt koruması, HUD ve Android değişiklikleri. APK, C# ve oturuma katılma testleri geçti. Kullanıcı ormanda FPS gerilemesi bildirdi. Ayrıntılı durumlar, testler ve eksikler reports/FORMNIX-Dev6.15-741ad62-GPT1-Calisma-Raporu.txt dosyasında.
+
+2 Ocak 2027 • Dev6.16 • GPT_1
+741ad627c575832f5042b7f33b5910a05168faca → effefc594f54e54fd80b0e47f0689d898e354b04
+Kaynak dalı alpha-0.6.0-dev616-test. Ağaç sayısı korunarak LOD çizim aralığı, gövde ve kart shader'ları, arazi örneklemesi ve lastik parçacıkları optimize edildi. Dokuz aşamalı FPS testi eklendi. Debug ve ExportDebug 369'ar test, oturum smoke testi, Android derleme ve imza doğrulama başarılı. Cihaz FPS'si ölçülmedi. Sonraki adım 1080p düşük aynı sahnede FPS testi ve log karşılaştırması.
+Rapor reports/FORMNIX-Dev6.16-effefc5-GPT1-Calisma-Raporu.txt
+APK https://github.com/biciciarda0-lgtm/Ensemble-Mobile/actions/runs/53262706275/artifacts/18451309258
