@@ -12,6 +12,10 @@ public final class FramePolicy {
     private static volatile float maxRate = 0f;
     private static volatile boolean delivered;
     public static float getMaxRate() { return maxRate; }
+    public static void markPhase(int phase) {
+        if (Build.VERSION.SDK_INT >= 29 && android.os.Trace.isEnabled())
+            android.os.Trace.setCounter("FORMNIX benchmark", (long) phase);
+    }
     public static int getMode() { return mode; }
     public static boolean wasDelivered() { return delivered; }
     public static void sample(Activity activity) {

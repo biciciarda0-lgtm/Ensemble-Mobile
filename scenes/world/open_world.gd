@@ -554,7 +554,7 @@ func _collect_physics_focuses() -> Array[Dictionary]:
 				else:
 					_active_vehicle_bodies += 1
 				var lp := to_local(rb.global_position)
-				if _ultra and DisplayServer.get_name() != "headless":
+				if _ultra and not rb.sleeping and not rb.freeze and rb.has_meta("tire_radius") and DisplayServer.get_name() != "headless":
 					_spray(rb,lp)
 				var lv := rb.linear_velocity
 				var ahead := Vector2.ZERO if rb.sleeping or rb.freeze else (Vector2(lv.x,lv.z)*PHYS_LOOKAHEAD_SEC).limit_length(PHYS_LOOKAHEAD_MAX)
@@ -1123,6 +1123,7 @@ func _apply_visual_chunk_data(data: Dictionary) -> void:
 		_vis_chunks[key] = entry
 
 	(entry["mesh_node"] as MeshInstance3D).mesh = mesh
+	entry.mesh_node.visible=_draw_ground
 	if DisplayServer.get_name() != "headless":
 		var ridge := _ridge(data.verts, [LOD0_DIVS,LOD1_DIVS,LOD2_DIVS][lod])
 		if ridge and not entry.has("ridge"):
@@ -1525,6 +1526,7 @@ func _attach_props(tile: Node3D, key: Vector2i) -> void:
 var show_grass := true
 var show_trees := true
 var _allow_3d:=true
+var _draw_ground:=true
 var _patch_cache:Dictionary={}
 var _patch_lock:=Mutex.new()
 
@@ -1573,7 +1575,15 @@ func _sync_meadow(entry:Dictionary,focus:Vector2,dist:float) -> void:
 		else: _pending_grass.append(task)
 
 func set_visual_probe(kind:String,active:bool) -> void:
-	if kind=="grass":
+	if kind=="terrain":
+		_draw_ground=active
+		for entry in _vis_chunks.values(): entry.mesh_node.visible=active
+	elif kind=="water":
+		var water:=get_node_or_null("WaterSurface") as Node3D
+		if water: water.visible=active
+	elif kind=="shade":
+		if _terrain_mat: _terrain_mat.set_shader_parameter("canopy_shade",active)
+	elif kind=="grass":
 		show_grass=active
 		for entry in _vis_chunks.values():
 			if entry.has("grass"): entry.grass.visible=active

@@ -25,13 +25,18 @@ func _model(id: String, permanent := false) -> ArrayMesh:
 		var material_key := surface + str(card, permanent, prop)
 		if not cache.has(material_key):
 			var mat := ShaderMaterial.new()
-			mat.shader = preload("res://shaders/grove.gdshader")
+			if surface.ends_with("B") and not card and not prop:
+				mat.shader = preload("res://shaders/grove_bark.gdshader")
+			elif card or tier<2:
+				mat.shader = preload("res://shaders/grove_fast.gdshader")
+			else:
+				mat.shader = preload("res://shaders/grove.gdshader")
 			mat.set_shader_parameter("leaf", load(texture_path))
 			mat.set_shader_parameter("bark", surface.ends_with("B"))
 			mat.set_shader_parameter("neutral", prop or surface.ends_with("S"))
 			mat.set_shader_parameter("card", card)
 			mat.set_shader_parameter("split", 0.0 if permanent or prop else card_distance())
-			mat.set_shader_parameter("wind", 0.0 if prop else [0., .006, .009, .012][tier])
+			mat.set_shader_parameter("wind", 0.0 if prop or card else [0., .006, .009, .012][tier])
 			cache[material_key] = mat
 		mesh.surface_set_material(i, cache[material_key])
 	cache[key] = mesh
@@ -168,7 +173,7 @@ func place(parent: Node3D, transforms: Array, kind: String, distance: float, far
 			if kind == "pine" and pos.z < -550. and pos.y > 90.:
 				near_id = "Snow"
 			var near_node := _batch(parent, items, _model(near_id), Transform3D.IDENTITY, close_range, tier >= 2)
-			var mid := _batch(parent, items, _model(id + "Mid"), Transform3D.IDENTITY, card_distance() + 54., false)
+			var mid := _batch(parent, items, _model(id + "Mid"), Transform3D.IDENTITY, card_distance() + 48., false)
 			var proxy := _batch(parent, items, _model(id + "Card"), Transform3D.IDENTITY, distance + 144., false)
 			var bounds := AABB(pos, Vector3.ZERO)
 			for t: Transform3D in items:
@@ -179,4 +184,12 @@ func place(parent: Node3D, transforms: Array, kind: String, distance: float, far
 			mid.visibility_range_begin = close_range
 			near_node.visibility_range_end_margin = 4.
 			mid.visibility_range_begin_margin = 4.
-			proxy.visibility_range_begin = maxf(1., card_distance() - 54.)
+			# Godot tests the group center. Include the farthest origin and the
+			# shader blend width so even a diagonal approach has continuous coverage.
+			var radius:=0.
+			var center:=bounds.get_center()
+			for tr:Transform3D in items:
+				radius=maxf(radius,center.distance_to(tr.origin))
+			var margin:=radius+9.
+			mid.visibility_range_end=card_distance()+margin
+			proxy.visibility_range_begin=maxf(1.,card_distance()-margin)

@@ -2,6 +2,7 @@ shader_type spatial;
 global uniform vec4 weather69;
 render_mode cull_back, diffuse_burley, specular_schlick_ggx;
 
+uniform bool canopy_shade=true;
 uniform sampler2D shade_map : filter_linear_mipmap, repeat_disable;
 uniform sampler2D canopy_map : filter_linear, repeat_disable;
 uniform sampler2D forest_tex : source_color, filter_linear_mipmap, repeat_enable;
@@ -65,7 +66,8 @@ void fragment() {
 	grass_col *= mix(vec3(0.86, 0.96, 0.78), vec3(1.06, 1.01, 0.84), macro2);
 
 	vec3 col = grass_col;
-	float canopy=texture(canopy_map,(v_local+1500.)/3000.).r;
+	float canopy=0.;
+	if (quality_level>.6) canopy=texture(canopy_map,(v_local+1500.)/3000.).r;
 	if(canopy>.01 && quality_level>.6) {
 		vec3 litter = texture(forest_tex, uv_near * .53).rgb;
 		vec3 rotated_litter = texture(forest_tex, vec2(-uv_far.y, uv_far.x) * 1.73).rgb;
@@ -136,7 +138,8 @@ void fragment() {
 		float stripe=1.-smoothstep(1.08,1.9,abs(v_local.x-center));
 		if (stripe>0.) col=mix(col,texture(earth_tex,uv_near*.71).rgb,stripe*.89);
 	}
-	float shade = texture(shade_map,(v_local+1500.)/3000.).r;
+	float shade=0.;
+	if (canopy_shade && w.a<.99) shade = texture(shade_map,(v_local+1500.)/3000.).r;
 	ALBEDO = col*(1.-shade*mix(.09,.24,weather69.x));
 	ROUGHNESS = mix(0.92, 0.68, snow_mask * 0.6);
 	AO = 1.0;

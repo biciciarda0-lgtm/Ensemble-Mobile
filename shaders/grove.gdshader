@@ -15,16 +15,20 @@ void vertex() {
 	vec3 local_pos=MODEL_MATRIX[3].xyz-vec3(460.,80.4,-736.);
 	frost = smoothstep(78.,108.,local_pos.y)*(1.-smoothstep(-680.,-340.,local_pos.z));
 	lower_shade = neutral ? 0. : (1.-smoothstep(0.,7.,VERTEX.y));
-	cover69 = split<=0. ? 0. : smoothstep(split-19.,split+19.,distance(MAIN_CAM_INV_VIEW_MATRIX[3].xyz,MODEL_MATRIX[3].xyz));
+	cover69 = split<=0. ? 0. : smoothstep(split-8.,split+8.,distance(MAIN_CAM_INV_VIEW_MATRIX[3].xyz,MODEL_MATRIX[3].xyz));
 
+	// A fully hidden instance becomes degenerate before rasterization.
+	if (split>0. && (card ? cover69<=0. : cover69>=1.)) VERTEX=vec3(0.);
 	exposure = abs(normalize(MODEL_NORMAL_MATRIX * NORMAL).y);
 	float phase = dot(MODEL_MATRIX[3].xz,vec2(.17,.23));
 	float tip = max(VERTEX.y,0.);
 	if (wind>0. && tip>0.) VERTEX.x += tip * wind * weather69.z * (sin(TIME*1.65+phase+tip*.32)+.27*sin(TIME*3.0+phase));
 }
 void fragment() {
+	if (split>0. && cover69>0. && cover69<1.) {
 	float noise69 = fract(52.982 * fract(dot(floor(FRAGCOORD.xy), vec2(.06711056,.00583715))));
-	if (split>0. && (card ? cover69 <= noise69 : cover69 > noise69)) discard;
+	if (card ? cover69 <= noise69 : cover69 > noise69) discard;
+	}
 	vec4 texel = texture(leaf, UV);
 	if (!bark && texel.a < .42) discard;
 	SPECULAR = .06;

@@ -64,7 +64,13 @@ func _ready() -> void:
 	var copy:=Button.new()
 	copy.text="Kayıtları kopyala"
 	copy.pressed.connect(_copy610)
-	stack.add_child(copy)
+	var controls:=HBoxContainer.new()
+	stack.add_child(controls)
+	controls.add_child(copy)
+	_test=Button.new()
+	_test.text="FPS testi"
+	_test.pressed.connect(_toggle_run)
+	controls.add_child(_test)
 	add_child(_panel)
 
 var _buttons:Array[Button]=[]
@@ -94,6 +100,7 @@ func toggle_overlay() -> void:
 	_last_tick = 0
 	_panel.visible = _enabled
 	if not _enabled:
+		if _step>=0: _stop_run(false)
 		for b in _buttons: b.button_pressed=true
 	if _enabled:
 		_refresh_metrics()
@@ -105,10 +112,11 @@ var _cursor := 0
 func _process(delta: float) -> void:
 	if OS.has_feature("android"):
 		_update_android_rate()
-	_capture610(Time.get_ticks_usec())
+	if _step>=0: _measure_run()
+	else: _capture610(Time.get_ticks_usec())
 	if delta>.12 and _previous_us>_stall_next:
 		_stall_next=_previous_us+3000000
-		record610("STALL613 dt=%.3f physics_ticks=%d max_steps=%d"%[delta,Engine.physics_ticks_per_second,Engine.max_physics_steps_per_frame])
+		record610("STALL616 dt=%.3f physics_ticks=%d max_steps=%d"%[delta,Engine.physics_ticks_per_second,Engine.max_physics_steps_per_frame])
 	if not _enabled:
 		return
 	var now := Time.get_ticks_usec()
@@ -174,6 +182,7 @@ var _confirm_at := 0
 var _retry_at := 0
 var _attempts := 0
 func _notification(what: int) -> void:
+	if what==NOTIFICATION_APPLICATION_PAUSED and _step>=0: _stop_run(false)
 	if what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN:
 		_previous_us=0
 		_requested = -1
@@ -280,4 +289,100 @@ func _capture610(now:int)->void:
 	_heap=heap
 
 func _copy610()->void:
-	DisplayServer.clipboard_set("FORMNIX Dev6.15\n"+"\n".join(_events))
+	DisplayServer.clipboard_set("FORMNIX Dev6.16\n"+_report+"\n"+"\n".join(_events))
+
+# One changed factor per sample, with repeated baseline to expose drift.
+const PHASES=["base","lod","trees","grass","shadow","shade","water","terrain","repeat"]
+func _exit_tree()->void:
+	if _step>=0 and is_instance_valid(_open_world): _stop_run(false)
+
+var _test:Button
+var _step:=-1
+var _since:=0
+var _stamp:=0
+var _frames:=PackedFloat32Array()
+var _report:=""
+var _sums:=PackedFloat64Array()
+var _saved:Array[bool]=[]
+var _camera:Transform3D
+var _moved:=false
+
+func _toggle_run()->void:
+	if _step>=0:
+		_stop_run(false)
+		return
+	var camera:=get_viewport().get_camera_3d()
+	if not camera or _buttons.size()!=4: return
+	_camera=camera.global_transform
+	_saved.clear()
+	for b in _buttons:
+		_saved.append(b.button_pressed)
+		b.button_pressed=true
+		b.disabled=true
+	_report="viewport=%s hz=%.1f physics=%d cap=%d camera=%s\n"%[get_viewport().get_visible_rect().size,DisplayServer.screen_get_refresh_rate(),Engine.physics_ticks_per_second,Engine.max_fps,_camera]
+	_report+="phase,n,fps,p50_ms,p95_ms,p99_ms,cpu_ms,gpu_ms,phys_ms,draws,prims,stream_ms,thermal,moved,queue\n"
+	_step=0
+	_begin_sample()
+
+func _set_phase(active:bool)->void:
+	var kind:String=PHASES[_step]
+	if kind not in ["base","repeat"]: _probe(active,kind)
+
+func _begin_sample()->void:
+	_set_phase(false)
+	_since=Time.get_ticks_usec()
+	_stamp=0
+	_frames.clear()
+	_sums=PackedFloat64Array([0.,0.,0.,0.,0.,0.])
+	_moved=false
+	if _policy: _policy.markPhase(_step+1)
+	_test.text="Durdur %d/9"%(_step+1)
+
+func _measure_run()->void:
+	var now:=Time.get_ticks_usec()
+	var elapsed:=now-_since
+	if elapsed<2000000: return
+	if _stamp==0:
+		var state:Dictionary=_open_world.call("get_perf_stats")
+		if state.tree_queue>0 and elapsed<5000000: return
+		_stamp=now
+		_since=now-2000000
+		return
+	_frames.append((now-_stamp)*.001)
+	_stamp=now
+	var cam:=get_viewport().get_camera_3d()
+	if not cam or not cam.global_transform.is_equal_approx(_camera): _moved=true
+	var rid:=get_viewport().get_viewport_rid()
+	_sums[0]+=RenderingServer.viewport_get_measured_render_time_cpu(rid)
+	_sums[1]+=RenderingServer.viewport_get_measured_render_time_gpu(rid)
+	_sums[2]+=Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000.
+	_sums[3]+=Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
+	_sums[4]+=Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
+	_sums[5]+=float(_open_world.get("_stream_last_us"))*.001
+	if elapsed<6000000: return
+	_frames.sort()
+	var n:=_frames.size()
+	var stats:Dictionary=_open_world.call("get_perf_stats")
+	_report+="%s,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.0f,%.0f,%.3f,%d,%s,%d\n"%[PHASES[_step],n,n*1000000./(elapsed-2000000),_frames[ceili(n*.50)-1],_frames[ceili(n*.95)-1],_frames[ceili(n*.99)-1],_sums[0]/n,_sums[1]/n,_sums[2]/n,_sums[3]/n,_sums[4]/n,_sums[5]/n,_policy.getThermal() if _policy else -1,str(_moved),stats.tree_queue]
+	if _step==PHASES.size()-1:
+		_stop_run(true)
+		return
+	_set_phase(true)
+	_step+=1
+	_begin_sample()
+
+func _stop_run(done:bool)->void:
+	_set_phase(true)
+	_step=-1
+	_previous_us=0
+	if _policy: _policy.markPhase(0)
+	for i in _buttons.size():
+		_buttons[i].disabled=false
+		_buttons[i].button_pressed=_saved[i]
+	_test.text="Bitti · tekrar" if done else "FPS testi"
+	if done:
+		var file:=FileAccess.open("user://FORMNIX-Dev6.16.csv",FileAccess.WRITE)
+		if file:
+			file.store_string(_report)
+			file.close()
+		_copy610()
