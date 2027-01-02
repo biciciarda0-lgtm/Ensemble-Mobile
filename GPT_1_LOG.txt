@@ -14,3 +14,9 @@ Orman, fizik, izinler, kayıt koruması, HUD ve Android değişiklikleri. APK, C
 Kaynak dalı alpha-0.6.0-dev616-test. Ağaç sayısı korunarak LOD çizim aralığı, gövde ve kart shader'ları, arazi örneklemesi ve lastik parçacıkları optimize edildi. Dokuz aşamalı FPS testi eklendi. Debug ve ExportDebug 369'ar test, oturum smoke testi, Android derleme ve imza doğrulama başarılı. Cihaz FPS'si ölçülmedi. Sonraki adım 1080p düşük aynı sahnede FPS testi ve log karşılaştırması.
 Rapor reports/FORMNIX-Dev6.16-effefc5-GPT1-Calisma-Raporu.txt
 APK https://github.com/biciciarda0-lgtm/Ensemble-Mobile/actions/runs/53262706275/artifacts/18451309258
+
+2 Ocak 2027 • Dev6.17 • GPT_1
+effefc594f54e54fd80b0e47f0689d898e354b04 → 81a3a357ea82beea36929f2cf8c0c3271b752dc1
+alpha-0.6.0-dev617-test • 7.786 ağaç seçimi, bitki önbelleği, kuyruk sınırları, arazi ve çim sadeleştirmesi, sabit kamera testi ve süre ayrımı. İki yapılandırmada 369’ar test, oturum ve ARM64 derlemesi geçti. Sırada cihazda 1080p Ultra karşılaştırma ve sürüş kaydı var.
+reports/FORMNIX-Dev6.17-81a3a35-GPT1-Calisma-Raporu.txt
+https://github.com/biciciarda0-lgtm/Ensemble-Mobile/actions/runs/53267287169/artifacts/18453447431

@@ -1,0 +1,47 @@
+FORMNIX • Alpha 0.6.0 Dev6.17 • 2 Ocak 2027 • GPT_1
+Dal alpha-0.6.0-dev617-test
+Temel effefc594f54e54fd80b0e47f0689d898e354b04
+Yeni 81a3a357ea82beea36929f2cf8c0c3271b752dc1
+https://github.com/biciciarda0-lgtm/Ensemble-Mobile/compare/effefc59...81a3a357
+Main ve Dev6.16 dalı korunuyor. Dev6.16 temel alındı çünkü aynı cihazın kayıtları, Android entegrasyonu, mevcut fizik ve ölçüm altyapısı karşılaştırma için kullanılabilir.
+
+HEDEF
+Dev6.16 ölçümünde 1080p Ultra orman görüntüsünde GPU 58,33 ms, 17 FPS. Ayrı kayıtta 583,51 ms süren karede dünya güncellemesi 377,66 ms. 655,45 ms süren başka bir karede dünya güncellemesi 91,78 ms. Bu ikincisinin tamamını bölge yüklemeye bağlayamayız. Dört aşamalı eksik kayıtta kamera değişti. Bu nedenle her bileşenin kesin payı bilinmiyor.
+
+DOĞA VE ÇİZİM
+• forest617.gd, Dev6.15 maskesinin alt kümesi. 225 hücrede aynı sıralar korunarak hücre içindeki ağaçlar 617+hücre numarası tohumu ile karıştırıldı. Sıra puanı (sıra+0,5)/adet^0,72. Kalıcı 2D adaylarında puan 1,35 ile çarpıldı. En düşük 7.786 puan seçildi. Bu sayılar yol filtresinden önceki maske değerleri. Önbelleksiz yedek üretim aynı oranı yaklaşık uygular.
+• Ağaçlı 186 hücre korundu. En kalabalık hücre 423'ten 123'e indi. Önceden 1–25 ağaçlı hücrelerde toplam 265 → 192, 26–100 grubunda 5.114 → 2.571, 101–200 grubunda 7.351 → 2.870, 201 ve üzerinde 6.736 → 2.153. Model ve doku dosyaları aynı. Gövdelerin çarpışma ve görsel üretimi aynı seçimden geçiyor. Kalıcı kartlarda önceki çarpışmasız davranış sürüyor.
+• Tür seçimi 200 m hücrede paylaşılıyor. Yakın ağaçlarda mevcut doku kalitesi korunuyor. Uzakta basit aydınlatma, yakın ağaç gölgesi yalnız Ultra. Küçük taş ve kaktüs gölgeleri kapalı. Ultra'da grup merkezine göre tam model mesafesi 24 m, kart geçiş merkezi 76 m, bitki mesafesi ayar üst sınırı 490 m. Gerçek görünürlük grup boyutu ve geçiş paylarına bağlı.
+• Açık alanda çim denemeleri 7 → 4, gölgeli alanda 3 → 1. Yoğun örtüde çim atlanır. Ultra çim mesafesi 218 → 86 m. Eğrelti seçimi çalışan iş parçacığına taşındı. Orman zemini karartısı hafifletildi. Çift doku örnekleme mesafesi kısaltıldı.
+
+YÜKLEME
+• Uzaklık sıralı kuyruk, en fazla 10 arazi ve 5 bitki bölgesi işi. Ana iş parçacığında kare başına en fazla bir görsel arazi parçası, bir bitki bölgesi ve bir çim hücresi uygulanır. Bu bir zaman garantisi sağlamaz. Fizik döşemesi önceliği korunur.
+• Bölge kaldığı sürece ilk kullanımdan sonra iki temsil arasında görünürlük değişir. Grafik profili değişince mevcut ağaç bölgeleri kademeli yenilenir. Hareket ve bekleyen iş yokken yinelenen görsel tarama atlanır. Ultra arazi görüş üst sınırı 940 m. Uzak arazi ve ağaçlar daha erken kaybolabilir. Daha az model varyasyonu, seyrek zemin, LOD geçişi ve önbellek belleği cihazda kontrol edilmeli.
+• STREAM617 kaydı mikrosaniye cinsinden fizik döşemelerini uygulama, arazi ağı, bitki bölgesi, tarama ve yeşillik güncellemelerini ayrı verir. Tarama grubu fizik odağı ve ambiyansı da içerir.
+
+TEST
+Godot 4.8 başsız yalıtılmış ortamda kaynak kontrolü, gerçek süreli dokuz aşama, erken iptal, asıl kameraya geri dönüş ve 100 temsil değişimi geçti. Boş model gruplarıyla iki düğüm yeniden kullanıldı. Yedek arazi üretiminde fizik kapalıyken dört profil uygulamasında kuyruklar boşaldı ve iş sınırları korundu. Yerel testlerde üretim modeli yerine boş kaynak kullanıldı. Telefon FPS'si, üretim görselleri ve GPU maliyeti ölçülmedi.
+
+CİHAZ
+Ayrı paket io.github.biciciarda.ensemblemobile.dev617. Önceki kayıtlar otomatik taşınmaz. Game Turbo tercihini eşitleyin. Aynı ormanda 1080p Ultra ile durun. FPS testi sırasında paneli açık tutun, araç kullanmayın. Test kamerası sabittir, simülasyon devam eder. Zeminin kısa süre kaybolması beklenir. Dokuz aşama yaklaşık 54–99 saniye. Sonuç panoya ve user://FORMNIX-Dev6.17.csv dosyasına yazılır. Önce base ve repeat farkını, moved ve queue sütunlarını kontrol edin. Sürüş kaynaklı takılmalar için ayrı kayıt alın.
+
+DOSYALAR
+scenes/world/grove.gd
+scenes/world/open_world.gd
+scenes/world/world_perf_overlay.gd
+project.godot
+export_presets.cfg
+.github/workflows/android-arm64.yml
+.github/workflows/src.yml
+.github/workflows/cloc.yml
+shaders/open_world_terrain.gdshader
+scenes/world/forest617.gd
+
+GITHUB
+Debug 369/369, ExportDebug 369/369, sunucu derlemesi ve oturum testi başarılı.
+https://github.com/biciciarda0-lgtm/Ensemble-Mobile/actions/runs/53267287124
+ARM64 APK derlemesi, v2 imzası, ABI, HarfBuzz ve dev614 model doğrulaması başarılı. Godot dışa aktarma günlüğünde shutdown_adb_on_exit EditorSettings hatası sürüyor. Kurulum ve cihaz testi yapılmadı.
+APK SHA256 74f893c4bdd360310b57226fb97e97192300884aa9ffeb6fbe15033c6bf32c82
+ZIP sha256:811a09d45c1d74bfb4192e10d09a9aef0947c3057541a9da146ea4bb3b7eec8e
+https://github.com/biciciarda0-lgtm/Ensemble-Mobile/actions/runs/53267287169/artifacts/18453447431
+193.278.891 bayt. GitHub oturumu gerekebilir. 16 Ocak 2027 10.43 Türkiye saatine kadar.
