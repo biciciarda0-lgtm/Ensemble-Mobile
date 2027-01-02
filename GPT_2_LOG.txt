@@ -180,3 +180,62 @@ Dev6.13 paketine göre 5910754 bayt ek hacim. Android paket kimliği io.github.b
 Actions imza v2, ABI ve CREDITS.txt ile models.res içerik kontrolleri geçti. Arşiv indirildi. ZIP özeti, APK iç bütünlüğü, 53 doku ve iki sesin paketlenmiş kaynak yolları doğrulandı.
 C# testleri ve çok oyunculu sunucuya katılma testi geçti. https://github.com/biciciarda0-lgtm/Ensemble-Mobile/actions/runs/53178391019
 Telefon kurulumu, FPS, görsel kalite, cihazda Vulkan/VSync ve eski kayıtla sürüş doğrulanmadı.
+
+
+FORMNIX • Alpha 0.6.0 Dev6.18 • 2 Ocak 2027 • GPT_2
+Dal alpha-0.6.0-dev618-test
+Temel alpha-0.6.0-dev617-test @ 81a3a357ea82beea36929f2cf8c0c3271b752dc1
+Yeni 0b88772918a27e8b08c72dfc7ea427f3991118e6
+https://github.com/biciciarda0-lgtm/Ensemble-Mobile/compare/81a3a357...0b887729
+Main ve Dev6.17 dalları değiştirilmedi.
+
+ORTAM VE AĞAÇLAR
+Dev6.17 raporu ve ortak kayıtlar okundu. 225 bölgenin Forest617.KEEP maskesi ve stands.res değişmedi. validation/dev618/shade.gd -- --bake, _scatter ile oyunla aynı seçim ve patika süzgecini kullanıyor. Maske 7.786, sahne 7.786, kalıcı kart 326. Yeni 1536×1536 gri karartı, tür ve ölçekle değişen iki yumuşak dağılımı her gerçek gövdenin XZ konumunda topluyor. Tüm merkezlerde örtü var. PNG yeniden üretilen piksellerle eşleşti. APK'nın küçültülmüş .import dosyası üretim parametrelerini içermiyor. APK'dan çıkarılan .ctex doğrudan Godot ile açıldı ve 1536×1536, 10 alt mip seviyesi doğrulandı. Eski shade615.png kaldırıldı. Orman tabanı ve gölge aynı örneği kullanıyor. Çim üretimindeki tarihsel örtü ölçütü korunuyor.
+Arazi shader'ında ayrı canopy_map örneği ve sabit coğrafi dikdörtgenin ikinci orman dokusu kaldırıldı. Çift örnekleme sınırı 60 → 42 m. Ek kabartma yalnız Ultra'da 48 m içinde. Toprak ek örneği 110 → 85 m. Görüş sınırları Dev6.17 ile aynı.
+Mesafe sisi, yağışta daralan uzaklık, değişken ufuk, şafak ve gün batımında farklı sıcaklık, gece renkleri, ortam ışığı, güneş ve doygunluk eklendi veya düzenlendi. Hava geçişleri geçen süreyle ilerliyor. Su altında yoğun üstel sis korunuyor. Volumetrik sis, dinamik GI ve yeni ekran alanı geçişi eklenmedi.
+
+TAKILMA VE FİZİK
+Dev6.17'de _service_greenery bir çağrıda tüm yakın model gruplarını ve yeni çim hücresini üretebiliyordu. İlk kullanımda load çağrıları aynı iş parçacığındaydı. Dev6.18'de 37 bitki ve 6 doku çalışan iş parçacığında hazırlanıyor. Bölge dokuları bölge işi sırasında okunuyor. Yakın model kurulumu en fazla 4 hücre grubu ve her grup sonrasında 850 µs süre kontrolüyle ilerliyor. Bu bir mutlak kare süresi garantisi değildir. Hazır olana kadar kartlar kalıyor. Ek bellek ve ilk geçiş gecikmesi cihazda kontrol edilmeli.
+Gerçek modellerle en yoğun 123 ağaçlı bölgede 369 LOD örneği 11 servis adımında kuruldu. 100 temsil değişimi geçti. Ek yerel karşılaştırma, Godot 4.8 başsız, yüksek profil, sıcak önbellek, iki ısınma ve 30 tekrar. Aynı dönüşümlerle tek seferde iki Grove.place çağrısının medyanı 2,199 ms ve P95 3,727 ms. Kademeli kurulumda deneme başına en yavaş adımın medyanı 0,733 ms ve P95 1,031 ms. Bu ölçüm yalnız düğüm kurulumunu kapsar. Telefonun 97,96 ms örneğini yeniden üretmez, gerçek GPU ve Jolt kare süresini içermez.
+Öncelikli merkez döşemesi hazır kuyrukta varsa tekrar hesaplanmıyor. Aktif araçların ve oyuncuların anlık zemin garantisi korunuyor. Uzak döşeme sökümü tarama başına 6 ile sınırlı. Toplu ışınlanmada geride kalan döşemeler geçici olarak bellekte kalabilir. Fizik çözümleyicisi, araç katsayıları ve 60/90/120 Hz değiştirilmedi.
+STREAM618 toplam aşamaları gösterir. DETAIL618 mikrosaniye sırası odak kümesi, zorunlu merkez, planlama ve söküm, yakın model, temsil değişimi, çim. Fizik sıçraması ile bölge işini ayrı değerlendirin.
+
+ANDROID VE CİHAZ
+Arka planda ve odak yokken yenileme isteği erteleniyor. API 30 ve üstünde görünür ve geçerli SurfaceView olmadan ekran modu değiştirilmez. SURFACE618 kaydı yaşam döngüsü, VSync modu ve etkin Hz içerir. Mevcut C# katmanında aynı VSync isteğini tekrarlamama ve sürücü reddini kaydetme davranışı korundu. Android sürücüsünün VSync reddi veya VK_ERROR_SURFACE_LOST_KHR cihazda tekrarlanmadı. Kesin çözüm doğrulanmadı.
+900p Yüksek 70–80 FPS kullanıcı hedefidir. Aynı Game Turbo, yenileme ve sıcaklıkta sabit orman kamerası ile panel açıkken testi çalıştırın. base/repeat, moved, queue ve p95/p99 alanlarını karşılaştırın. Sürüşte ayrı kayıtta hızlı orman girişi, fizik ve bitki süreleri, ekran kilidi ve uygulamaya dönüş izlenmeli. Yeni Android paket kimliği io.github.biciciarda.ensemblemobile.dev618, önceki uygulamadan otomatik veri taşımaz.
+
+DOĞRULAMA
+Yerel standart Godot 4.8 başsız ortamı C# autoload yükleyemedi. C# ve gerçek oturum kontrolleri GitHub Actions üzerinde. validation/dev69.gd ile shader kaynakları, hava, ıslaklık, gece, su altı ve geri dönüş geçti. Dört profilde gün doğumu ve gün batımı farklı, gece ufku daha koyu. Görsel kalite telefonda doğrulanmadı.
+Gerçek zamanlı başsız panel testi boş sahnede dokuz aşama, erken iptal, asıl kameraya dönüş ve user://FORMNIX-Dev6.18.csv içeriğini doğruladı. validation/drive610.gd ile 36 serbest yuvarlanma denemesi ve validation/dev615/roads.gd ile 14.777 asfalt örneği geçti.
+
+DOSYALAR
+M .github/scripts/FramePolicy.java
+M .github/workflows/android-arm64.yml
+M .github/workflows/cloc.yml
+M .github/workflows/src.yml
+D assets/dev614/shade615.png
+A assets/dev614/shade618.png
+A assets/dev614/shade618.png.import
+M export_presets.cfg
+M project.godot
+M scenes/world/grove.gd
+M scenes/world/open_world.gd
+M scenes/world/world_graphics_controller.gd
+M scenes/world/world_perf_overlay.gd
+M shaders/open_world_terrain.gdshader
+A validation/dev618/shade.gd
+A validation/dev618/stream.gd
+
+FİZİK VE DERLEME
+validation/dev614/physics.gd 3.600 fizik döşemesinde 361.080 birleşim ve 15.998 şekil kontrolü geçti.
+https://github.com/biciciarda0-lgtm/Ensemble-Mobile/actions/runs/53271351924
+Debug ve ExportDebug testlerinin her birinde 369 başarılı, 1 atlandı, 0 başarısız. Sunucu derlemesi ve çok oyunculu oturum testi başarılı.
+https://github.com/biciciarda0-lgtm/Ensemble-Mobile/actions/runs/53271351883/artifacts/18454358757
+GitHub'da ayrı ARM64 test paketi. V2 imza, arm64-v8a, HarfBuzz, yeni karartı dokusu, model bankası ve kredi dosyası kontrolleri geçti. İndirilen ZIP özeti ve APK iç bütünlüğü doğrulandı. APK imzası test amaçlıdır.
+APK 255416403 bayt, SHA-256 dbdf39544468de0be8dfff9ad9affe0210622cb0fe3545d53607ba20272f6bb5
+ZIP 193657503 bayt, sha256:c7fddb5914c7152a4855b526c98b16248d817b62e3737dc06a60ef7e36e1ca38
+GitHub saklama sonu UTC 2027-01-16T08:24:28Z.
+Godot editörü shutdown_adb_on_exit ayarını erken okurken EditorSettings hatası günlüğe düştü. Dışa aktarım başarılı oldu.
+Telefon kurulumu, 900p performansı ve gerçek sürücü davranışı henüz doğrulanmadı.
+
+Ortak dalda eklenen rapor reports/FORMNIX-Dev6.18-0b88772-GPT2-Calisma-Raporu.txt ve güncellenen GPT_2_LOG.txt. Diğer kayıtlar korunuyor.
